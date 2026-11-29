@@ -3,6 +3,58 @@
 What changed in each release, for the people who use Daylo. Earlier versions are not
 listed: this file starts at 1.1.2, when the first change worth warning about arrived.
 
+## 1.6.1
+
+**The Today bar in the month view stands out more, and its corners are even.**
+It now has a darker green edge, so it is easier to find at a glance, and when "Yesterday is
+still open" sits next to it the corners of both come out clean. Closing a day with a tap no
+longer leaves a thick green outline around the bar; that outline now only appears when you
+move around with a keyboard.
+
+**On phones, the year's percentage now sits next to the days it comes from.**
+The line under the year bar used to show "Best: Oct" with the year's percentage right after
+it, so it was easy to read that number as October's. Now it reads "56 of 329 days so far ·
+17%" on the left, and "Best: Oct" stands on its own on the right.
+
+**Moving around with the keyboard now stays inside whatever is open.**
+With a day, Settings or another panel open, pressing Tab or Shift+Tab used to wander off
+into the calendar behind it. Now the first press goes into the panel and every press after
+that moves to the next button or field inside it, with an outline showing where you are,
+until you close it. This holds on a Mac too, where Tab used to skip buttons and slip out,
+and on Linux, where Shift+Tab slipped out of panels and left the menu open. Closing a panel
+you opened with the keyboard puts you back on the button that opened it: after Escape it is
+outlined so you can carry on, and after a tap outside it no outline is left behind.
+
+**The flame next to your streak now grows as the streak does.**
+It starts small on the first day and changes as the days add up: it lights up inside after a
+week, turns to fire after a month, becomes a bonfire after half a year and turns blue after a
+whole year. Until today is logged it still shows as an outline, in the colour it has reached.
+If the streak breaks, the flame starts small again.
+
+**The month view says Today once, and the Today bar now brings you back to this month.**
+The month used to show a Today button next to the arrows as well as the Today bar, and in
+this month the button did nothing. The button is gone, and the arrows stay on the right of
+the month card. When you look at another month, the Today bar stays in its place, in white
+with today's date; tap it to come back to this month. On your first day, before you add an
+activity, the year view no longer shows a second Today next to "Add your first activity".
+
+**The month view now says how the month is going, right by its name.**
+Under the month's name on a phone, and next to it on a computer, a short line reads "17 of
+25 days so far": the days you did something, out of the days the month has had. A month
+that is over reads "20 of 31 days", and it follows you as you move between months. When a
+month has no days done yet, the line stays out of the way. The month you started using
+Daylo now counts from your first day, so on day one with everything done it says "1 of 1"
+instead of "1 of 25", and the year you started counts from that day too. "This Month" in
+the statistics, that month's card in the year view and the year's progress bar count the
+same way, so they all agree.
+
+**Ticking a day no longer leaves a blank window when your saved data holds certain old
+dates.**
+Records brought in from some older backups could carry dates written in a way Daylo itself
+never uses, such as "2026/11/01". The app opened as usual, but the moment you ticked a day
+the whole window went white. Now ticking works as it should, and those records, and the
+backups that hold them, are kept exactly as they are.
+
 ## 1.6.0
 
 **The month view now shows the end of the month before when the 1st falls on a Sunday.**
