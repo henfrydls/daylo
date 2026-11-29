@@ -1,1 +1,1 @@
-Your run of days is now at the top, one tap from its summary, the Today bar shows at every window size, and after 3 days in a row a missed yesterday can be saved. On Android, the reminder opens today.
+Your flame now grows with your run, each month says how many days you have done so far, and the Today bar brings you back from any other month.
