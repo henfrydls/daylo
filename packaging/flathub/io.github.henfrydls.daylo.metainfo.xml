@@ -39,7 +39,7 @@
   </branding>
   <content_rating type="oars-1.1" />
   <releases>
-    <release version="1.6.1" date="2026-11-30">
+    <release version="1.6.1" date="2026-11-29">
       <url>https://github.com/henfrydls/daylo/releases/tag/v1.6.1</url>
       <description>
         <p>The flame next to your run now grows as the run does: it lights up inside after a week, turns to fire after a month, becomes a bonfire after half a year and turns blue after a whole year. Each month says how it is going, as in "17 of 25 days so far", and the month you started counts from your first day, the same in the statistics, the year view and the year bar. The month view has one Today: when you look at another month, the Today bar stays in its place in white and one click on it brings you back. The year's percentage now sits next to the days it comes from, with the best month on its own. Moving through the day panel or Settings with the keyboard stays inside the panel and shows which button is selected. Ticking a day no longer leaves a blank window when an older backup brought in dates written in an unusual way.</p>
