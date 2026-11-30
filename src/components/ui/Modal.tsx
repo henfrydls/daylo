@@ -78,6 +78,16 @@ interface ModalProps {
    * before this existed: the Import button sat at 698px with the modal ending at 570.
    */
   footer?: ReactNode
+  /**
+   * The id of the sentence that says what this is about. For a dialog that arrives by
+   * itself, where the title alone does not say why it is there.
+   */
+  describedBy?: string
+  /**
+   * Where the focus goes when it closes if what had the focus before cannot have it back,
+   * which is the page itself for a dialog nobody opened. See useFocusTrap.
+   */
+  fallbackFocus?: () => HTMLElement | null
   'data-testid'?: string
 }
 
@@ -87,6 +97,8 @@ export function Modal({
   title,
   children,
   footer,
+  describedBy,
+  fallbackFocus,
   'data-testid': testId,
 }: ModalProps) {
   const modalRef = useRef<HTMLDivElement>(null)
@@ -96,7 +108,7 @@ export function Modal({
   // there, measured at opacity 1 on the first frame it existed.
   const arrived = useArrival(isVisible)
 
-  useFocusTrap(modalRef, isOpen, { onEscape: onClose, autoFocus: false })
+  useFocusTrap(modalRef, isOpen, { onEscape: onClose, autoFocus: false, fallbackFocus })
   useCountsAsOpenDialog(isOpen)
 
   // A form opened from inside what the new day builds again keeps that mark, though the
@@ -128,6 +140,7 @@ export function Modal({
         role="dialog"
         aria-modal="true"
         aria-labelledby="modal-title"
+        aria-describedby={describedBy}
         data-testid={testId}
       >
         <div className="flex items-center justify-between mb-4 shrink-0">

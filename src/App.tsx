@@ -17,6 +17,7 @@ import {
   BellIcon,
   GearIcon,
   MoreIcon,
+  RefreshIcon,
   DropdownMenu,
   ErrorBoundary,
   ToastContainer,
@@ -35,6 +36,7 @@ import {
   useAppVersion,
   useCheckinFields,
   useMediaQuery,
+  useOpenDialogs,
   useReminderOfferOwed,
   useReminderOpensToday,
   useRemindersAvailable,
@@ -46,6 +48,7 @@ import { onScreen } from './lib/onScreen'
 import { BesideContext } from './lib/beside'
 import { UpdateDot } from './components/updates/UpdateDot'
 import { UpdateNotice } from './components/updates/UpdateNotice'
+import { UpdateSheet } from './components/updates/UpdateSheet'
 import { HeaderStreak } from './components/streak/HeaderStreak'
 import { sendComment, sendRating, sendShown } from './lib/feedback'
 import { FEEDBACK_MAILTO, openMailto, shouldInviteFeedback } from './lib/feedbackInvite'
@@ -198,6 +201,9 @@ function App() {
   // question waits for it the way it waits for the day sheet. The reminder's offer does not
   // need this: the sheet counts itself in useOpenDialogs, which is what the offer reads.
   const [streakOpenOn, setStreakOpenOn] = useState<'sheet' | 'panel' | null>(null)
+  // The loose APK's update sheet. When it may open is worked out further down, with the
+  // question with stars, which it has to stay clear of.
+  const [updateSheetOpen, setUpdateSheetOpen] = useState(false)
   const streakSheetOpen = streakOpenOn !== null
   const streakOpenChange = useMemo(
     () => ({
@@ -249,6 +255,10 @@ function App() {
   // The version still waiting once the card is no longer the one saying it, or null. The
   // cross means later, and this is where later lives.
   const updateWaiting = updates.waiting
+  // What the dot in the corner of the header says. On a desktop, the version behind the
+  // card's cross, as it always was. On the loose APK, the version out from the moment it is
+  // known: the sheet says it once and the dot and the menu go on saying it.
+  const dotVersion = updates.apk ? updates.offered : updateWaiting
   const feedbackAsked = useCalendarStore((state) => state._feedbackAsked)
   const { showToast } = useToast()
 
@@ -384,12 +394,14 @@ function App() {
   // the line to come back to.
   // The streak sheet is held to the same rule and for the same reason: the question would
   // open over it. It defers too, until the sheet is closed.
+  // Owed, wherever it is: on screen, or waiting for a sheet to get out of its way. The
+  // update sheet stays out of the way of both.
+  const questionDue =
+    canCheckIn && !questionClosed && (askedFromMenu || shouldInvite || feedbackAsked)
+  // And the question waits for the update sheet, if that is up first. The one gate that
+  // could open while it is up is the day changing under it.
   const questionIsOpen =
-    canCheckIn &&
-    !questionClosed &&
-    selectedDate === null &&
-    !streakSheetOpen &&
-    (askedFromMenu || shouldInvite || feedbackAsked)
+    questionDue && selectedDate === null && !streakSheetOpen && !updateSheetOpen
 
   // Whether it is in the page, which is not the same as whether it is being asked: it goes
   // on standing there with nothing drawn for as long as the leaving takes. See where it is
@@ -398,6 +410,53 @@ function App() {
     questionIsOpen,
     DIALOG_STAYS_FOR + 50
   )
+
+  // When the loose APK's update sheet may come up. It says something nobody asked about, so
+  // it takes a moment when nothing else is in front of the person and nothing else is about
+  // to be:
+  //
+  // - Not over anything: the day sheet, the activities panel, Settings, Export, Import, the
+  //   streak sheet or panel, the open menu, and every dialog that counts itself where it is
+  //   drawn (the activity form, a delete confirmation, the reminder offer).
+  // - Never beside the question with stars, which is the other thing that interrupts: not
+  //   while it is open, leaving or owed, and not at all in a session in which it was put,
+  //   so the two never come one straight after the other. The version waits for the next
+  //   launch; the dot and the menu entry have it meanwhile.
+  // - Not while the reminder offer is owed after a tick, which is that offer's moment.
+  // - Not before the first habit exists: the first day has its own door in the calendar,
+  //   and this would be the first thing Daylo ever said.
+  //
+  // It waits rather than gives up, and nothing is spent while it waits: the version is
+  // marked seen by the sheet coming up, not by the check that found it.
+  const otherDialogs = useOpenDialogs((state) => state.open)
+  const tickedThisSession = useCalendarStore((state) => state._tickedThisSession)
+  const [menuOpen, setMenuOpen] = useState(false)
+  const updateSheetMayOpen =
+    updates.apk &&
+    updates.notice !== null &&
+    hasActivities &&
+    selectedDate === null &&
+    !isBottomSheetOpen &&
+    settings === 'closed' &&
+    !isExportOpen &&
+    !isImportOpen &&
+    !streakSheetOpen &&
+    !menuOpen &&
+    otherDialogs === 0 &&
+    !questionDue &&
+    !questionInThePage &&
+    !feedbackAsked &&
+    !(reminderOfferOwed && tickedThisSession)
+  // Latched, as the reminder offer is: whether it may come up is read to open it, not to
+  // keep it open. Its own dialog counts in useOpenDialogs, which would otherwise close it
+  // the moment it opened. It closes on an answer, and `later` takes the notice away so it
+  // does not come back in this session.
+  if (updateSheetMayOpen && !updateSheetOpen) setUpdateSheetOpen(true)
+  const laterForUpdates = updates.later
+  const closeUpdateSheet = useCallback(() => {
+    setUpdateSheetOpen(false)
+    laterForUpdates()
+  }, [laterForUpdates])
 
   // Today's check-in, if the switch is on and today has not been tried. Only when somebody
   // has Daylo in front of them: when it opens, and when the window comes back or takes the
@@ -523,12 +582,12 @@ function App() {
    * dot for a waiting version rides on whichever of the two is there.
    */
   const headerControl = (pad: string) => {
-    const label = updateWaiting === null ? 'Settings' : 'Settings, update available'
+    const label = dotVersion === null ? 'Settings' : 'Settings, update available'
     // The gear is the control itself where it opens Settings in one press; where it opens a
     // menu it is three dots, because the thing behind it is a choice and not a destination.
     const inside = (icon: ReactNode) => (
       <>
-        {updateWaiting === null ? null : <UpdateDot className="absolute right-1.5 top-1.5" />}
+        {dotVersion === null ? null : <UpdateDot className="absolute right-1.5 top-1.5" />}
         {icon}
       </>
     )
@@ -552,17 +611,33 @@ function App() {
         trigger={
           <span
             className={shape}
-            aria-label={updateWaiting === null ? 'More options' : 'More options, update available'}
+            aria-label={dotVersion === null ? 'More options' : 'More options, update available'}
           >
             {inside(<MoreIcon className="w-5 h-5" aria-hidden="true" />)}
           </span>
         }
         items={menuItems}
+        onOpenChange={setMenuOpen}
+        data-testid="more-options"
       />
     )
   }
 
   const menuItems: DropdownMenuItem[] = [
+    // On the loose APK, first and with a line under it, for as long as a newer version is
+    // out: where the sheet's offer lives once the sheet is closed. It does what the sheet's
+    // Download does. Its name is its text; the dot beside it is decoration.
+    ...(updates.offered === null
+      ? []
+      : ([
+          {
+            label: `Update to ${updates.offered}`,
+            icon: <RefreshIcon className="w-4 h-4" aria-hidden="true" />,
+            trailing: <UpdateDot className="ml-auto" />,
+            onClick: updates.act,
+          },
+          { type: 'divider' },
+        ] satisfies DropdownMenuItem[])),
     {
       label: 'Daily reminder',
       icon: <BellIcon className="w-4 h-4" aria-hidden="true" />,
@@ -654,7 +729,8 @@ function App() {
           >
             {/* Under the header and above the calendar: the only place visible on every
               screen without scrolling, and the same place on a phone and on a desktop. */}
-            {updates.notice === null ? null : (
+            {/* Not on the loose APK, which says it in a sheet instead (see UpdateSheet). */}
+            {updates.notice === null || updates.apk ? null : (
               <UpdateNotice state={updates.notice} onAct={updates.act} onLater={updates.later} />
             )}
 
@@ -824,6 +900,26 @@ function App() {
               !questionIsOpen
             }
           />
+
+          {/* The loose APK's update sheet, when nothing else is in the way (see
+              updateSheetMayOpen). Download does what the card's Download did, and closes. */}
+          {updates.apk && updates.offered !== null ? (
+            <UpdateSheet
+              isOpen={updateSheetOpen}
+              version={updates.offered}
+              onDownload={() => {
+                updates.act()
+                closeUpdateSheet()
+              }}
+              onLater={closeUpdateSheet}
+              // Nothing had the focus when it came up by itself, so it goes to the corner
+              // that now holds the offer: the three dots, or the gear before the menu is
+              // known.
+              fallbackFocus={() =>
+                onScreen('[data-testid="more-options"] > button, [data-testid="settings-button"]')
+              }
+            />
+          ) : null}
 
           {/* The question, wherever it came from. Behind a Suspense with no fallback: it is
             asked for by a gate that has already waited a week, so a few milliseconds more

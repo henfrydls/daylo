@@ -210,6 +210,18 @@ describe('what a check turns into', () => {
   })
 })
 
+describe("the menu entry is the phone's", () => {
+  // A desktop has no menu to put it in, and its gear keeps the dot it always had.
+  it('offers nothing to a menu on a desktop', async () => {
+    check.mockResolvedValue(anUpdate())
+    const { result } = renderHook(() => useUpdates())
+    await waitFor(() => expect(result.current.notice).not.toBeNull())
+
+    expect(result.current.apk).toBe(false)
+    expect(result.current.offered).toBeNull()
+  })
+})
+
 describe('the cross and the dot', () => {
   it('moves the offer to the dot', async () => {
     check.mockResolvedValue(anUpdate())
@@ -502,6 +514,24 @@ describe('on a phone', () => {
     expect(invoked).not.toHaveBeenCalledWith('plugin:opener|open_url', {
       url: 'https://daylo.henfrydls.com/#download',
     })
+  })
+
+  // The sheet says it once; the dot and the menu entry say it for as long as it is true.
+  // So the version is there while the sheet is up and after it is closed, which `waiting`
+  // is not: that one is for the desktop's gear and is null while the card is showing.
+  it('keeps the version out for the menu, with the sheet up and after it closes', async () => {
+    source = 'apk'
+    published = '1.5.0'
+    const { result } = renderHook(() => useUpdates())
+    await waitFor(() => expect(result.current.notice).not.toBeNull())
+
+    expect(result.current.apk).toBe(true)
+    expect(result.current.offered).toBe('1.5.0')
+
+    act(() => result.current.later())
+
+    expect(result.current.notice).toBeNull()
+    expect(result.current.offered).toBe('1.5.0')
   })
 
   // Play keeps its own copies current, exactly as the Microsoft Store does. Not a quieter

@@ -639,4 +639,26 @@ describe('DropdownMenu', () => {
       expect(screen.getByText('Share').closest('button')).not.toHaveClass('bg-gray-100')
     })
   })
+
+  // So something beside the menu can wait for it: the update sheet must not come up over
+  // a menu somebody is in the middle of using.
+  describe('Telling whoever asked', () => {
+    it('says when it opens and when it closes', async () => {
+      const onOpenChange = vi.fn()
+      render(
+        <DropdownMenu
+          trigger={<span>Open Menu</span>}
+          items={createItems()}
+          onOpenChange={onOpenChange}
+        />
+      )
+      onOpenChange.mockClear()
+
+      await userEvent.click(screen.getByText('Open Menu'))
+      expect(onOpenChange).toHaveBeenLastCalledWith(true)
+
+      await userEvent.click(screen.getByText('Edit'))
+      expect(onOpenChange).toHaveBeenLastCalledWith(false)
+    })
+  })
 })

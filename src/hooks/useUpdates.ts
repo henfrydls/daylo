@@ -64,6 +64,17 @@ export interface Updates {
   check: () => void
   /** The cross. Later, not no: the dot keeps the offer. */
   later: () => void
+  /**
+   * The loose APK, which is told in a sheet rather than a card, and keeps the offer on the
+   * three dots and in the menu instead of only in Settings.
+   */
+  apk: boolean
+  /**
+   * On the loose APK, the version out for as long as it is out, whether or not the sheet is
+   * up: the dot and the menu entry hang off it. Null everywhere else, where `waiting` is
+   * what the gear's dot reads.
+   */
+  offered: string | null
 }
 
 /** What a check found and what may be done about it. */
@@ -241,5 +252,7 @@ export function useUpdates(): Updates {
     act,
     check,
     later,
+    apk: format === 'apk',
+    offered: format === 'apk' && found !== null ? found.version : null,
   }
 }
