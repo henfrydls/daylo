@@ -398,7 +398,7 @@ export function Settings({
                 >
                   <span className="min-w-0">
                     <span className="block text-gray-900">Your version</span>
-                    {/* Hidden from screen readers, who hear it from the region below
+                    {/* Hidden from screen readers, who read it in the region below
                         instead: inside the button it would also be part of the row's
                         name, and the same words would be said twice. */}
                     {quiet(updates.status) === null ? null : (
@@ -420,16 +420,20 @@ export function Settings({
                 </>
               )}
             </div>
-            {/* The one live region in About, in the page from the first frame and empty
-                until there is something to say: a live region that arrives at the same
-                moment as its text is one most screen readers do not read. Outside the row
-                that asks, so it is not part of that button's name. */}
-            <p className="sr-only" aria-live="polite" data-testid="settings-update-heard">
-              {updates.supported ? heard(updates.status) : ''}
-            </p>
-            {updates.supported ? (
-              <NewVersion status={updates.status} onInstall={updates.install} />
-            ) : null}
+            {/* The one live region in About, and it holds the content itself rather than a
+                copy of it, so each state is read once whether Settings opens on it or it
+                changes while Settings is open. It is in the page from the first frame,
+                because a live region that arrives with its text is one most screen readers
+                do not read; that is also why opening Settings announces nothing. Outside
+                the row that asks, so it is not part of that button's name. */}
+            <div aria-live="polite" data-testid="settings-update-heard">
+              {/* The quiet line for screen readers: the one under the label is hidden
+                  from them, or it would be read again as part of the row's name. */}
+              <p className="sr-only">{updates.supported ? (quiet(updates.status) ?? '') : ''}</p>
+              {updates.supported ? (
+                <NewVersion status={updates.status} onInstall={updates.install} />
+              ) : null}
+            </div>
             <div className="py-3">
               <p className="text-gray-900">Made by DLSLabs</p>
               <p className="mt-0.5 text-sm text-gray-500">Henfry De Los Santos</p>
@@ -483,20 +487,6 @@ function offer(status: UpdateStatus): string | null {
       return 'Restart to finish'
     default:
       return null
-  }
-}
-
-/** What a screen reader is told when the status changes: the words on screen, once. */
-function heard(status: UpdateStatus): string {
-  switch (status.kind) {
-    case 'available':
-      return `New version ${status.version}`
-    case 'working':
-      return 'Updating…'
-    case 'restart':
-      return 'Restart to finish'
-    default:
-      return quiet(status) ?? ''
   }
 }
 
