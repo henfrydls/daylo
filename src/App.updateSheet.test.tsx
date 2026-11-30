@@ -499,6 +499,21 @@ describe('on a desktop, nothing changes', () => {
     expect(sheet()).not.toBeInTheDocument()
   })
 
+  // The sheet's rule is the APK's alone. A desktop with its card up must not be holding a
+  // sheet that is never drawn, which would keep the question with stars waiting for ever.
+  it('leaves the question with stars free with the card up', async () => {
+    checkinFields.mockResolvedValue({ version: '1.6.1', os: 'linux', source: 'appimage' })
+    render(<App />)
+    await screen.findByTestId('update-notice')
+    await settle()
+
+    await act(async () => {
+      useCalendarStore.setState({ _feedbackAsked: true })
+    })
+
+    expect(await screen.findByTestId('feedback-rating')).toBeInTheDocument()
+  })
+
   it('moves the offer to the dot on the gear once the card is closed', async () => {
     render(<App />)
     await screen.findByTestId('update-notice')
