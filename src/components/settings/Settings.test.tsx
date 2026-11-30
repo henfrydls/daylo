@@ -421,10 +421,11 @@ describe('what it says about a new version', () => {
 })
 
 /**
- * What a screen reader hears. One live region for the whole of About, in the page from the
- * first frame (a live region that arrives with its text is one most screen readers do not
- * read), and the line under the label hidden from them so the same words are not heard
- * twice: once as the region and once as part of the row's name.
+ * What a screen reader hears. One live region in About, in the page from the first frame,
+ * and it is the content itself rather than a copy of it: the New version row lives inside
+ * it, and so does the quiet line, as text of its own (the line drawn under the label is
+ * hidden from screen readers, so it is not also part of the row's name). Whatever changes
+ * is announced once, and reading the page, opened or after a change, finds each thing once.
  */
 describe('what a screen reader hears about a new version', () => {
   const settingsWith = (status: UpdateStatus) => (
@@ -451,7 +452,7 @@ describe('what a screen reader hears about a new version', () => {
       [{ kind: 'checking' }, 'Checking…'],
       [{ kind: 'up-to-date' }, 'Up to date'],
       [{ kind: 'failed' }, 'Could not check just now.'],
-      [{ kind: 'available', version: '1.5.0', canInstall: true }, 'New version 1.5.0'],
+      [{ kind: 'available', version: '1.5.0', canInstall: true }, 'Update to 1.5.0'],
       [{ kind: 'working' }, 'Updating…'],
       [{ kind: 'restart' }, 'Restart to finish'],
     ]
@@ -460,6 +461,50 @@ describe('what a screen reader hears about a new version', () => {
       expect(screen.getByTestId('settings-update-heard')).toBe(region)
       expect(region).toHaveTextContent(words)
     }
+  })
+
+  /** The text of About a screen reader reads: everything but what is hidden from it. */
+  const readOut = () => {
+    const about = screen.getByTestId('settings-check').closest('section')!
+    const walker = document.createTreeWalker(about, NodeFilter.SHOW_TEXT)
+    let text = ''
+    for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
+      if (node.parentElement?.closest('[aria-hidden="true"]')) continue
+      text += ` ${node.textContent}`
+    }
+    return text
+  }
+  const times = (text: string, words: string) => text.split(words).length - 1
+
+  const once: [UpdateStatus, string][] = [
+    [{ kind: 'checking' }, 'Checking…'],
+    [{ kind: 'up-to-date' }, 'Up to date'],
+    [{ kind: 'failed' }, 'Could not check just now.'],
+    [{ kind: 'available', version: '1.5.0', canInstall: true }, '1.5.0'],
+    [{ kind: 'available', version: '1.5.0', canInstall: false }, '1.5.0'],
+    [{ kind: 'working' }, 'Updating…'],
+    [{ kind: 'restart' }, 'Restart to finish'],
+    [{ kind: 'restart' }, 'New version'],
+  ]
+  for (const [status, words] of once) {
+    it(`reads "${words}" once for ${status.kind}, opened that way and changed to it`, () => {
+      const { unmount } = render(settingsWith(status))
+      expect(times(readOut(), words)).toBe(1)
+      unmount()
+
+      const { rerender } = render(settingsWith({ kind: 'idle' }))
+      rerender(settingsWith(status))
+      expect(times(readOut(), words)).toBe(1)
+      // And what is read is inside the region, so the change is announced.
+      expect(screen.getByTestId('settings-update-heard')).toHaveTextContent(words)
+    })
+  }
+
+  // Inside the region the button still has a name of its own.
+  it('leaves the button its name', () => {
+    render(settingsWith({ kind: 'available', version: '1.5.0', canInstall: false }))
+
+    expect(screen.getByRole('button', { name: 'Download 1.5.0' })).toBeInTheDocument()
   })
 
   it('has no other live region in About', () => {
