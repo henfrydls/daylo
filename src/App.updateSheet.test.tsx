@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event'
 import App from './App'
 import { useCalendarStore } from './store'
 import { useOpenDialogs } from './hooks'
+import { formatDate } from './lib/dates'
 
 /**
  * The sheet that tells the loose APK a newer version is out, and the two things that keep
@@ -125,6 +126,48 @@ function holdTheManifest(): () => Promise<void> {
     release()
     await settle()
   }
+}
+
+/** Longer than a dialog takes to leave the page. */
+async function pastTheLeaving() {
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 500))
+  })
+  await settle()
+}
+
+const day = (back: number) => {
+  const d = new Date()
+  d.setDate(d.getDate() - back)
+  return formatDate(d)
+}
+
+/** Past the gate of the question with stars, as App.test.tsx puts it, not yet asked. */
+function owedTheQuestion() {
+  useCalendarStore.setState({
+    logs: [day(7), day(4), day(0)].map((date) => ({
+      id: date,
+      activityId: 'a1',
+      date,
+      completed: true,
+      createdAt: date,
+    })),
+    firstOpenedAt: day(7),
+    feedbackInviteSeen: false,
+    _loggedThisSession: true,
+  })
+}
+
+/** The reminder offer owed, with a tick in this session behind it. */
+function owedTheReminderOffer() {
+  useCalendarStore.setState({
+    reminderOffered: false,
+    reminderLastTickDay: day(0),
+    reminderOfferDismissals: 0,
+    reminderOfferDismissedOn: null,
+    _reminderOfferClosed: false,
+    _tickedThisSession: true,
+  })
 }
 
 const sheet = () => screen.queryByTestId('update-sheet')
@@ -354,29 +397,60 @@ describe('when it waits', () => {
 
     await userEvent.keyboard('{Escape}')
     await waitFor(() => expect(screen.queryByTestId('feedback-rating')).not.toBeInTheDocument())
-    await settle()
+    await pastTheLeaving()
 
     expect(sheet()).not.toBeInTheDocument()
     expect(menuButton()).toHaveAccessibleName('More options, update available')
     expect(useCalendarStore.getState().updateNoticeSeenFor).toBeNull()
   })
 
+  // Both owed, both waiting for the day sheet: when it closes they would be free in the
+  // same render, before the question has been marked as put.
+  it('does not come up with the question with stars when both were waiting', async () => {
+    owedTheQuestion()
+    useCalendarStore.setState({ selectedDate: '2026-11-01' })
+    render(<App />)
+    await settle()
+    expect(sheet()).not.toBeInTheDocument()
+
+    await act(async () => {
+      useCalendarStore.setState({ selectedDate: null })
+    })
+
+    expect(await screen.findByTestId('feedback-rating')).toBeInTheDocument()
+    await settle()
+    expect(sheet()).not.toBeInTheDocument()
+  })
+
   // Owed after a tick, which is the moment the reminder offer is for: that one goes, and
   // this one waits for another launch rather than queue behind it.
-  it('does not come up while the reminder offer is owed', async () => {
-    useCalendarStore.setState({
-      reminderOffered: false,
-      reminderLastTickDay: '2026-11-01',
-      reminderOfferDismissals: 0,
-      reminderOfferDismissedOn: null,
-      _reminderOfferClosed: false,
-      _tickedThisSession: true,
-    })
+  it('does not come up with the reminder offer when both were waiting', async () => {
+    owedTheReminderOffer()
+    useCalendarStore.setState({ selectedDate: '2026-11-01' })
     render(<App />)
+    await settle()
+    expect(sheet()).not.toBeInTheDocument()
+
+    await act(async () => {
+      useCalendarStore.setState({ selectedDate: null })
+    })
 
     expect(await screen.findByText('Remind me each evening?')).toBeInTheDocument()
     await settle()
     expect(sheet()).not.toBeInTheDocument()
+  })
+
+  it('does not come up straight after the reminder offer is answered', async () => {
+    owedTheReminderOffer()
+    render(<App />)
+    expect(await screen.findByText('Remind me each evening?')).toBeInTheDocument()
+
+    await userEvent.click(screen.getByText('Not now'))
+    await pastTheLeaving()
+
+    expect(screen.queryByText('Remind me each evening?')).not.toBeInTheDocument()
+    expect(sheet()).not.toBeInTheDocument()
+    expect(menuButton()).toHaveAccessibleName('More options, update available')
   })
 
   // The first day has its own door in the calendar, and a sheet over it on the first

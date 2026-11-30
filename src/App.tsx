@@ -415,14 +415,15 @@ function App() {
   // it takes a moment when nothing else is in front of the person and nothing else is about
   // to be:
   //
-  // - Not over anything: the day sheet, the activities panel, Settings, Export, Import, the
-  //   streak sheet or panel, the open menu, and every dialog that counts itself where it is
-  //   drawn (the activity form, a delete confirmation, the reminder offer).
+  // - Not over anything: the day sheet, the activities panel, Settings and the open menu,
+  //   which App holds, and every dialog that counts itself where it is drawn (Export,
+  //   Import, the streak sheet and panel, the activity form, a delete confirmation).
   // - Never beside the question with stars, which is the other thing that interrupts: not
-  //   while it is open, leaving or owed, and not at all in a session in which it was put,
-  //   so the two never come one straight after the other. The version waits for the next
-  //   launch; the dot and the menu entry have it meanwhile.
-  // - Not while the reminder offer is owed after a tick, which is that offer's moment.
+  //   while it is owed, wherever it is waiting, and not at all in a session in which it was
+  //   put, so the two never come one straight after the other. The version waits for the
+  //   next launch; the dot and the menu entry have it meanwhile.
+  // - The same for the reminder offer: not while it is owed after a tick, which is that
+  //   offer's moment, and not in a session in which it was made.
   // - Not before the first habit exists: the first day has its own door in the calendar,
   //   and this would be the first thing Daylo ever said.
   //
@@ -438,15 +439,12 @@ function App() {
     selectedDate === null &&
     !isBottomSheetOpen &&
     settings === 'closed' &&
-    !isExportOpen &&
-    !isImportOpen &&
-    !streakSheetOpen &&
     !menuOpen &&
     otherDialogs === 0 &&
     !questionDue &&
-    !questionInThePage &&
     !feedbackAsked &&
-    !(reminderOfferOwed && tickedThisSession)
+    !(reminderOfferOwed && tickedThisSession) &&
+    offerThisSession === null
   // Latched, as the reminder offer is: whether it may come up is read to open it, not to
   // keep it open. Its own dialog counts in useOpenDialogs, which would otherwise close it
   // the moment it opened. It closes on an answer, and `later` takes the notice away so it
