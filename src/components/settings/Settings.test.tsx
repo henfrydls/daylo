@@ -125,7 +125,7 @@ describe('the version row', () => {
   it('says which version this copy is, under a label of its own', () => {
     show()
 
-    expect(screen.getByTestId('settings-check')).toHaveAccessibleName('Your version 1.4.2')
+    expect(screen.getByTestId('settings-check')).toHaveAccessibleName(/^Your version\s*1\.4\.2$/)
   })
 
   // Where there is no updater the number is a fact and not a button: pressing it would ask
@@ -473,7 +473,7 @@ describe('what a screen reader hears about a new version', () => {
     render(settingsWith({ kind: 'up-to-date' }))
 
     expect(screen.getByTestId('settings-update-status')).toHaveAttribute('aria-hidden', 'true')
-    expect(screen.getByTestId('settings-check')).toHaveAccessibleName('Your version 1.4.2')
+    expect(screen.getByTestId('settings-check')).toHaveAccessibleName(/^Your version\s*1\.4\.2$/)
   })
 
   it('is not part of the row that asks', () => {

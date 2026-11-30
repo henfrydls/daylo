@@ -1031,9 +1031,6 @@ function App() {
             updates={{
               supported: updates.supported,
               status: updates.status,
-              // The same version the dot says, so Settings is not the one place without the
-              // offer while the sheet is waiting to come up.
-              waiting: dotVersion,
               check: updates.check,
               // Closing first, because the answer to "Update" is the card's progress and
               // this panel is drawn over it. Nothing is lost: the card is where it happens.
