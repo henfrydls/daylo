@@ -32,6 +32,14 @@ interface UpdateSheetProps {
 
 const BODY_ID = 'update-sheet-text'
 
+/**
+ * How long a press on the sheet is ignored once it has come up. It arrives with the
+ * calendar already on screen, when a finger may already be on its way to a day, and that
+ * press must not land on Later or Download instead. Long enough for a tap already under
+ * way, short enough that nobody reading the sheet has finished before it.
+ */
+export const UPDATE_SHEET_ARMS_AFTER = 350
+
 export function UpdateSheet({
   isOpen,
   version,
@@ -47,6 +55,30 @@ export function UpdateSheet({
   useEffect(() => {
     if (isOpen) markSeen(version)
   }, [isOpen, version, markSeen])
+
+  // A press that was already on its way when the sheet came up goes nowhere: not to the
+  // buttons, not to the cross and not to the veil, which would close it. Caught on the
+  // document before React sees it, because React listens on the page's containers below
+  // it. Keys are left alone, so Escape and Android's back close it at once.
+  useEffect(() => {
+    if (!isOpen) return
+    const swallow = (event: Event) => {
+      const target = event.target
+      if (!(target instanceof Element)) return
+      if (target.closest('[data-testid="update-sheet"], [data-backdrop]') === null) return
+      event.preventDefault()
+      event.stopPropagation()
+    }
+    const kinds = ['pointerdown', 'mousedown', 'click'] as const
+    for (const kind of kinds) document.addEventListener(kind, swallow, true)
+    const armed = setTimeout(() => {
+      for (const kind of kinds) document.removeEventListener(kind, swallow, true)
+    }, UPDATE_SHEET_ARMS_AFTER)
+    return () => {
+      clearTimeout(armed)
+      for (const kind of kinds) document.removeEventListener(kind, swallow, true)
+    }
+  }, [isOpen])
 
   // Nobody opened it, so nothing put the focus anywhere, and the focus left behind the veil
   // is somewhere nobody can see. It goes to the answer that changes nothing, without a ring

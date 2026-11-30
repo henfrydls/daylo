@@ -204,6 +204,9 @@ function App() {
   // The loose APK's update sheet. When it may open is worked out further down, with the
   // question with stars, which it has to stay clear of.
   const [updateSheetOpen, setUpdateSheetOpen] = useState(false)
+  // Whether it has come up in this session. The question with stars does not follow it
+  // in the same session, the way it does not follow the question.
+  const [updateSheetShown, setUpdateSheetShown] = useState(false)
   const streakSheetOpen = streakOpenOn !== null
   const streakOpenChange = useMemo(
     () => ({
@@ -398,10 +401,16 @@ function App() {
   // update sheet stays out of the way of both.
   const questionDue =
     canCheckIn && !questionClosed && (askedFromMenu || shouldInvite || feedbackAsked)
-  // And the question waits for the update sheet, if that is up first. The one gate that
-  // could open while it is up is the day changing under it.
+  // And the question waits for the update sheet: while it is up, and for the rest of a
+  // session in which it came up, so closing one never opens the other. Somebody who goes
+  // to Settings and asks for it is the exception: that is not an interruption, and "Send
+  // feedback" doing nothing would be a button that lies.
   const questionIsOpen =
-    questionDue && selectedDate === null && !streakSheetOpen && !updateSheetOpen
+    questionDue &&
+    selectedDate === null &&
+    !streakSheetOpen &&
+    !updateSheetOpen &&
+    (askedFromMenu || !updateSheetShown)
 
   // Whether it is in the page, which is not the same as whether it is being asked: it goes
   // on standing there with nothing drawn for as long as the leaving takes. See where it is
@@ -449,12 +458,32 @@ function App() {
   // keep it open. Its own dialog counts in useOpenDialogs, which would otherwise close it
   // the moment it opened. It closes on an answer, and `later` takes the notice away so it
   // does not come back in this session.
-  if (updateSheetMayOpen && !updateSheetOpen) setUpdateSheetOpen(true)
+  if (updateSheetMayOpen && !updateSheetOpen) {
+    setUpdateSheetOpen(true)
+    setUpdateSheetShown(true)
+  }
+  // And let go if the version it was saying is no longer there: a later check that found
+  // nothing newer takes the sheet out of the page, and a flag left on would hold the next
+  // version's sheet open from the moment it was found, past every rule above.
+  if (updateSheetOpen && (!updates.apk || updates.offered === null)) setUpdateSheetOpen(false)
   const laterForUpdates = updates.later
   const closeUpdateSheet = useCallback(() => {
     setUpdateSheetOpen(false)
     laterForUpdates()
   }, [laterForUpdates])
+  // The download from the menu and from Settings counts as the sheet's answer: the version
+  // is seen, and the sheet waiting for the menu or Settings to close does not then come up
+  // offering what was just downloaded. Only on the APK: on a desktop `later` would also
+  // stop the card narrating the install that has just started.
+  const markUpdateNoticeSeen = useCalendarStore((state) => state.markUpdateNoticeSeen)
+  const actForUpdates = updates.act
+  const offeredVersion = updates.offered
+  const downloadUpdate = useCallback(() => {
+    actForUpdates()
+    if (offeredVersion === null) return
+    markUpdateNoticeSeen(offeredVersion)
+    laterForUpdates()
+  }, [actForUpdates, offeredVersion, markUpdateNoticeSeen, laterForUpdates])
 
   // Today's check-in, if the switch is on and today has not been tried. Only when somebody
   // has Daylo in front of them: when it opens, and when the window comes back or takes the
@@ -632,7 +661,7 @@ function App() {
             label: `Update to ${updates.offered}`,
             icon: <RefreshIcon className="w-4 h-4" aria-hidden="true" />,
             trailing: <UpdateDot className="ml-auto" />,
-            onClick: updates.act,
+            onClick: downloadUpdate,
           },
           { type: 'divider' },
         ] satisfies DropdownMenuItem[])),
@@ -1002,13 +1031,16 @@ function App() {
             updates={{
               supported: updates.supported,
               status: updates.status,
-              waiting: updateWaiting,
+              // The same version the dot says, so Settings is not the one place without the
+              // offer while the sheet is waiting to come up.
+              waiting: dotVersion,
               check: updates.check,
               // Closing first, because the answer to "Update" is the card's progress and
               // this panel is drawn over it. Nothing is lost: the card is where it happens.
               install: () => {
                 setSettings('closed')
-                updates.act()
+                if (updates.apk) downloadUpdate()
+                else updates.act()
               },
             }}
           />

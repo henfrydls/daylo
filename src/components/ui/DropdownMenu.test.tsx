@@ -660,5 +660,40 @@ describe('DropdownMenu', () => {
       await userEvent.click(screen.getByText('Edit'))
       expect(onOpenChange).toHaveBeenLastCalledWith(false)
     })
+
+    // The header's corner turns from the menu into the gear when reminders turn out not to
+    // exist. An open menu taken away that way must still say it is closed.
+    it('says it closed when it is taken away open', async () => {
+      const onOpenChange = vi.fn()
+      const { unmount } = render(
+        <DropdownMenu
+          trigger={<span>Open Menu</span>}
+          items={createItems()}
+          onOpenChange={onOpenChange}
+        />
+      )
+      await userEvent.click(screen.getByText('Open Menu'))
+      expect(onOpenChange).toHaveBeenLastCalledWith(true)
+
+      unmount()
+
+      expect(onOpenChange).toHaveBeenLastCalledWith(false)
+    })
+
+    it('says nothing when it is taken away closed', () => {
+      const onOpenChange = vi.fn()
+      const { unmount } = render(
+        <DropdownMenu
+          trigger={<span>Open Menu</span>}
+          items={createItems()}
+          onOpenChange={onOpenChange}
+        />
+      )
+      onOpenChange.mockClear()
+
+      unmount()
+
+      expect(onOpenChange).not.toHaveBeenCalled()
+    })
   })
 })

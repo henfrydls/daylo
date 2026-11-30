@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event'
 import App from './App'
 import { useCalendarStore } from './store'
 import { useOpenDialogs } from './hooks'
+import { UPDATE_SHEET_ARMS_AFTER } from './components/updates/UpdateSheet'
 import { formatDate } from './lib/dates'
 
 /**
@@ -170,6 +171,25 @@ function owedTheReminderOffer() {
   })
 }
 
+/** The sheet on screen and past the moment its presses start to count. */
+async function sheetUp() {
+  const found = await screen.findByTestId('update-sheet')
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, UPDATE_SHEET_ARMS_AFTER + 50))
+  })
+  return found
+}
+
+/** The window coming back once more than an hour has passed, which asks again. */
+async function anHourLater(hours: number) {
+  const now = Date.now()
+  vi.spyOn(Date, 'now').mockReturnValue(now + hours * 60 * 60 * 1000)
+  await act(async () => {
+    document.dispatchEvent(new Event('visibilitychange'))
+  })
+  await settle()
+}
+
 const sheet = () => screen.queryByTestId('update-sheet')
 // Both triggers are in the page at once, one for a phone and one for wider screens; jsdom
 // applies no media queries, so the first is as good as the other.
@@ -187,7 +207,7 @@ describe('on the loose APK, with a newer version out', () => {
 
   it('opens that version file on Download, and closes', async () => {
     render(<App />)
-    await screen.findByTestId('update-sheet')
+    await sheetUp()
 
     await userEvent.click(screen.getByRole('button', { name: 'Download' }))
 
@@ -197,7 +217,7 @@ describe('on the loose APK, with a newer version out', () => {
 
   it('closes on Later and leaves the offer on the three dots', async () => {
     render(<App />)
-    await screen.findByTestId('update-sheet')
+    await sheetUp()
 
     await userEvent.click(screen.getByRole('button', { name: 'Later' }))
     await waitFor(() => expect(sheet()).not.toBeInTheDocument())
@@ -209,7 +229,7 @@ describe('on the loose APK, with a newer version out', () => {
 
   it('closes on Escape, and the focus goes to the three dots', async () => {
     render(<App />)
-    await screen.findByTestId('update-sheet')
+    await sheetUp()
     await waitFor(() =>
       expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Later' }))
     )
@@ -226,7 +246,7 @@ describe('on the loose APK, with a newer version out', () => {
   // same thing from the moment the version is known, not only once the sheet has gone.
   it('carries the dot on the three dots from the moment the version is known', async () => {
     render(<App />)
-    await screen.findByTestId('update-sheet')
+    await sheetUp()
 
     for (const button of screen.getAllByRole('button', {
       name: 'More options, update available',
@@ -238,7 +258,7 @@ describe('on the loose APK, with a newer version out', () => {
 
   it('puts "Update to" first in the menu, with a line under it, doing what Download does', async () => {
     render(<App />)
-    await screen.findByTestId('update-sheet')
+    await sheetUp()
     await userEvent.click(screen.getByRole('button', { name: 'Later' }))
     await waitFor(() => expect(sheet()).not.toBeInTheDocument())
 
@@ -466,7 +486,7 @@ describe('when it waits', () => {
 
   it('keeps the question with stars from opening over it', async () => {
     render(<App />)
-    await screen.findByTestId('update-sheet')
+    await sheetUp()
 
     await act(async () => {
       useCalendarStore.setState({ _feedbackAsked: true })
@@ -524,5 +544,97 @@ describe('on a desktop, nothing changes', () => {
     expect(screen.getAllByTestId('settings-button')[0]).toHaveAccessibleName(
       'Settings, update available'
     )
+  })
+})
+
+/** What review found on the first version of this change. */
+describe('after the first answer', () => {
+  // A later check that finds nothing newer takes the sheet out of the page. Its flag must
+  // go with it, or the next version's sheet would be up the moment it is found, over the
+  // day sheet or anything else.
+  it('lets go when the version is gone, so the next one waits its turn', async () => {
+    render(<App />)
+    await sheetUp()
+
+    platform.published = '1.6.1'
+    await anHourLater(2)
+    expect(sheet()).not.toBeInTheDocument()
+
+    await act(async () => {
+      useCalendarStore.setState({ selectedDate: day(0) })
+    })
+    platform.published = '1.6.3'
+    await anHourLater(4)
+
+    // Found, and waiting for the day sheet like any first arrival.
+    expect(
+      screen.getAllByRole('button', { name: 'More options, update available', hidden: true })
+    ).not.toEqual([])
+    expect(sheet()).not.toBeInTheDocument()
+  })
+
+  it('does not offer what was just downloaded from the menu', async () => {
+    const answer = holdTheManifest()
+    render(<App />)
+    await settle()
+    await userEvent.click(menuButton())
+    await answer()
+
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Update to 1.6.2' }))
+    await waitFor(() => expect(opened()).toEqual([{ url: APK_URL }]))
+    await settle()
+
+    expect(sheet()).not.toBeInTheDocument()
+    expect(useCalendarStore.getState().updateNoticeSeenFor).toBe('1.6.2')
+  })
+
+  // While the sheet waits for Settings to close, Settings has the offer as the dot does,
+  // and taking it there counts as the sheet's answer too.
+  it('offers the download in Settings while the sheet waits, and not again after it', async () => {
+    const answer = holdTheManifest()
+    render(<App />)
+    await settle()
+    await userEvent.click(menuButton())
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Settings' }))
+    await screen.findByTestId('settings')
+    await answer()
+
+    const download = screen.getByTestId('settings-update')
+    expect(download).toHaveTextContent('Download')
+    await userEvent.click(download)
+    await waitFor(() => expect(opened()).toEqual([{ url: APK_URL }]))
+    await pastTheLeaving()
+
+    expect(sheet()).not.toBeInTheDocument()
+    expect(useCalendarStore.getState().updateNoticeSeenFor).toBe('1.6.2')
+  })
+
+  // Owed while the sheet was up: it does not open the moment Later is pressed, nor later
+  // in that session. The next launch asks it.
+  it('does not let the question with stars follow it in the same session', async () => {
+    render(<App />)
+    await sheetUp()
+    await act(async () => {
+      useCalendarStore.setState({ _feedbackAsked: true })
+    })
+
+    await userEvent.click(screen.getByRole('button', { name: 'Later' }))
+    await pastTheLeaving()
+
+    expect(sheet()).not.toBeInTheDocument()
+    expect(screen.queryByTestId('feedback-rating')).not.toBeInTheDocument()
+  })
+
+  it('still opens the question when somebody asks for it in Settings', async () => {
+    render(<App />)
+    await sheetUp()
+    await userEvent.click(screen.getByRole('button', { name: 'Later' }))
+    await pastTheLeaving()
+
+    await userEvent.click(menuButton())
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Settings' }))
+    await userEvent.click(await screen.findByTestId('settings-feedback'))
+
+    expect(await screen.findByTestId('feedback-rating')).toBeInTheDocument()
   })
 })
