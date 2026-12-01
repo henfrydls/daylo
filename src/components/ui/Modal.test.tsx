@@ -139,6 +139,25 @@ describe('Modal', () => {
       opener.remove()
     })
 
+    // A field that takes the focus by itself keeps it: the dialog only puts the focus in
+    // when it is not in already.
+    it('leaves it on a field inside that took it first', async () => {
+      const { rerender } = render(
+        <Modal isOpen={false} onClose={() => {}} title="Test Modal" takeFocus>
+          <input aria-label="Name" />
+        </Modal>
+      )
+
+      rerender(
+        <Modal isOpen onClose={() => {}} title="Test Modal" takeFocus>
+          <input aria-label="Name" autoFocus />
+        </Modal>
+      )
+      await new Promise((resolve) => setTimeout(resolve, 20))
+
+      expect(screen.getByLabelText('Name')).toHaveFocus()
+    })
+
     it('stays where it was for a dialog that does not take it', async () => {
       const opener = document.createElement('button')
       document.body.appendChild(opener)

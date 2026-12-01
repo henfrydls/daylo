@@ -57,10 +57,8 @@ export function ConfirmDialog({
   useFocusTrap(dialogRef, isOpen, { onEscape: onClose, autoFocus: false })
   useCountsAsOpenDialog(isOpen)
 
-  // Cancel first, the safer default, once the dialog is on the page.
-  useFirstFocus(dialogRef, isOpen && shouldRender, (dialog) =>
-    dialog.querySelector<HTMLElement>('[data-testid="confirm-dialog-cancel"]')
-  )
+  // Cancel, the safer default, which is its first control, once the dialog is on the page.
+  useFirstFocus(dialogRef, isOpen && shouldRender)
 
   if (!shouldRender) return null
 
