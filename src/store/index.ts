@@ -6,8 +6,9 @@ import { firstFreeColor } from '../lib/colors'
 import { activityFault, isPlainObject, logFault } from '../lib/recordShape'
 import { earliest, oldestDone } from '../lib/firstDay'
 import { mergeData } from '../lib/dataExport'
-// Import estatico a proposito: Toast.tsx ya importa este modulo de forma estatica,
-// asi que un import() dinamico aqui no partiria el bundle -- solo retrasaria el aviso.
+// Import estatico a proposito: SaveNotice.tsx ya importa este modulo de forma estatica
+// (por COULD_NOT_SAVE), asi que un import() dinamico aqui no partiria el bundle -- solo
+// retrasaria el aviso.
 import { useSaveNotice } from './saveNotice'
 import { useRescueStore, whatIsOnDisk } from './rescue'
 

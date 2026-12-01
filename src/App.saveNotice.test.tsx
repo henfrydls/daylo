@@ -51,6 +51,10 @@ vi.mock('@tauri-apps/api/core', async (importOriginal) => ({
 }))
 vi.mock('@tauri-apps/api/app', () => ({ getVersion: () => Promise.resolve('1.6.1') }))
 vi.mock('@tauri-apps/plugin-updater', () => ({ check: () => check() }))
+// The relaunch that does not happen by itself, which is what leaves the card on Restart.
+vi.mock('@tauri-apps/plugin-process', () => ({
+  relaunch: () => Promise.reject(new Error('no relaunch here')),
+}))
 
 vi.mock('./lib/feedback', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./lib/feedback')>()),
@@ -312,5 +316,44 @@ describe('on a desktop, with the update card up', () => {
     await userEvent.click(within(card()!).getByRole('button', { name: 'Dismiss' }))
 
     expect(await screen.findByTestId('update-notice')).toBeInTheDocument()
+  })
+
+  // Only the offer waits behind it. Once an update is being taken the card is narrating
+  // something that is happening, and "Daylo will close and open again" hidden behind it
+  // would be the app restarting without a word, losing what Export was there to save.
+  it('stands beside the update card while the update downloads, installs and asks to restart', async () => {
+    let downloaded = () => {}
+    let installed = () => {}
+    check.mockResolvedValue({
+      version: '1.6.2',
+      download: (onEvent: (e: unknown) => void) => {
+        onEvent({ event: 'Started', data: { contentLength: null } })
+        return new Promise<void>((resolve) => (downloaded = resolve))
+      },
+      install: () => new Promise<void>((resolve) => (installed = resolve)),
+    })
+    render(<App />)
+    await screen.findByTestId('update-notice')
+    writeFailed()
+    expect(await screen.findByTestId('save-notice')).toBeInTheDocument()
+    expect(screen.queryByTestId('update-notice')).not.toBeInTheDocument()
+
+    // The card's Update is behind the save card, so it is taken from Settings, which
+    // closes to show the progress.
+    await userEvent.click(screen.getAllByTestId('settings-button')[0])
+    await userEvent.click(await screen.findByTestId('settings-update'))
+
+    const both = async (text: string) => {
+      expect(await screen.findByTestId('update-notice')).toHaveTextContent(text)
+      expect(screen.getByTestId('save-notice')).toBeInTheDocument()
+    }
+    await both('Downloading…')
+
+    await act(async () => downloaded())
+    await both('Installing. Daylo will close and open again.')
+
+    await act(async () => installed())
+    await settle()
+    await both('Done. Restart Daylo to finish.')
   })
 })
