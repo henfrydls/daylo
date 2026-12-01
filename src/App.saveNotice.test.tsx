@@ -305,7 +305,11 @@ describe('on a desktop, with the update card up', () => {
     })
   })
 
-  it('takes the place of the update card while it is up, and gives it back when closed', async () => {
+  // Closing a notice does not bring up another one behind it in the same session: the offer
+  // that waited behind the save card stays down until the next launch. Settings still has
+  // it. Absence is read only after the card is gone and the leaving is over, so it is not
+  // read in the same tick as the click, before anything could have come back.
+  it('takes the place of the update card while it is up, and does not give it back in that session', async () => {
     render(<App />)
     await screen.findByTestId('update-notice')
     writeFailed()
@@ -314,13 +318,16 @@ describe('on a desktop, with the update card up', () => {
     expect(screen.queryByTestId('update-notice')).not.toBeInTheDocument()
 
     await userEvent.click(within(card()!).getByRole('button', { name: 'Dismiss' }))
+    await waitFor(() => expect(card()).not.toBeInTheDocument())
+    await pastTheLeaving()
 
-    expect(await screen.findByTestId('update-notice')).toBeInTheDocument()
+    expect(screen.queryByTestId('update-notice')).not.toBeInTheDocument()
   })
 
   // A copy the updater will not replace (here a .deb) is offered the downloads page instead.
-  // That is an offer too, and waits behind the save card like "Update" does.
-  it('keeps the offer of the downloads page behind it, and gives it back when closed', async () => {
+  // That is an offer too, and waits behind the save card like "Update" does, and does not
+  // come back once it is closed.
+  it('keeps the offer of the downloads page behind it, and does not give it back in that session', async () => {
     platform.format = 'deb'
     render(<App />)
     expect(await screen.findByTestId('update-notice')).toHaveTextContent(
@@ -332,9 +339,53 @@ describe('on a desktop, with the update card up', () => {
     expect(screen.queryByTestId('update-notice')).not.toBeInTheDocument()
 
     await userEvent.click(within(card()!).getByRole('button', { name: 'Dismiss' }))
+    await waitFor(() => expect(card()).not.toBeInTheDocument())
+    await pastTheLeaving()
 
-    expect(await screen.findByTestId('update-notice')).toHaveTextContent(
-      'Get it from the downloads page'
+    expect(screen.queryByTestId('update-notice')).not.toBeInTheDocument()
+  })
+
+  // The other way the card goes: a write that went through takes it down by itself. That
+  // is a notice closing too, and the offer stays down the same way.
+  it('does not give the offer back when the card goes by itself either', async () => {
+    render(<App />)
+    await screen.findByTestId('update-notice')
+    writeFailed()
+    expect(await screen.findByTestId('save-notice')).toBeInTheDocument()
+
+    act(() => useSaveNotice.getState().close())
+    await waitFor(() => expect(card()).not.toBeInTheDocument())
+    await pastTheLeaving()
+
+    expect(screen.queryByTestId('update-notice')).not.toBeInTheDocument()
+  })
+
+  // What stays down is the card's offer, not the update: Update in Settings still takes it,
+  // and the card comes up to say how it goes, because that is narrating, not offering.
+  it('still lets the update be taken from Settings once the card is closed', async () => {
+    check.mockResolvedValue({
+      version: '1.6.2',
+      download: (onEvent: (e: unknown) => void) => {
+        onEvent({ event: 'Started', data: { contentLength: null } })
+        return new Promise<void>(() => {})
+      },
+      install: vi.fn(),
+    })
+    render(<App />)
+    await screen.findByTestId('update-notice')
+    writeFailed()
+    await userEvent.click(
+      within(await screen.findByTestId('save-notice')).getByRole('button', { name: 'Dismiss' })
+    )
+    await waitFor(() => expect(card()).not.toBeInTheDocument())
+    await pastTheLeaving()
+    expect(screen.queryByTestId('update-notice')).not.toBeInTheDocument()
+
+    await userEvent.click(screen.getAllByTestId('settings-button')[0])
+    await userEvent.click(await screen.findByTestId('settings-update'))
+
+    await waitFor(() =>
+      expect(screen.getByTestId('update-notice')).toHaveTextContent('Downloading…')
     )
   })
 

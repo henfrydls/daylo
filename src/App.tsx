@@ -777,17 +777,19 @@ function App() {
             {/* Under the header and above the calendar: the only place visible on every
               screen without scrolling, and the same place on a phone and on a desktop. */}
             {/* Not on the loose APK, which says it in a sheet instead (see UpdateSheet). */}
-            {/* The card that says a write failed goes first. Only the update's offers
-                (isOffer: Update, the downloads page) wait behind it and come back when it
-                is closed. Once an update is being taken
-                (downloading, installing, asking for a restart, or saying how it went) the
-                update card stands under it: it is narrating something that is happening,
-                and "Daylo will close and open again" hidden would be the app restarting
-                without a word, losing what Export was there to save. */}
+            {/* The card that says a write failed goes first. The update's offers (isOffer:
+                Update, the downloads page) wait behind it, and do not come back when it is
+                closed, by the person or by a write that went through: closing a notice
+                never brings up another one behind it in the same session. The offer is back
+                on the next launch, and Update in Settings has it meanwhile. Once an update
+                is being taken (downloading, installing, asking for a restart, or saying how
+                it went) the update card stands under it: it is narrating something that is
+                happening, and "Daylo will close and open again" hidden would be the app
+                restarting without a word, losing what Export was there to save. */}
             {saveNoticeUp ? <SaveNotice onExport={openExport} /> : null}
             {updates.notice === null ||
             updates.apk ||
-            (saveNoticeUp && isOffer(updates.notice)) ? null : (
+            (saveNoticeShown && isOffer(updates.notice)) ? null : (
               <UpdateNotice state={updates.notice} onAct={updates.act} onLater={updates.later} />
             )}
 
