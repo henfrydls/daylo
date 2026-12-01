@@ -2,6 +2,7 @@ import { useState, useRef, useEffect, useCallback, useMemo } from 'react'
 import type { ReactNode } from 'react'
 import { useAnimatedPresence } from '../../hooks'
 import { isTab } from '../../lib/keys'
+import { onAndroidBack } from '../../lib/androidBack'
 
 export interface DropdownMenuActionItem {
   type?: 'action'
@@ -66,6 +67,13 @@ export function DropdownMenu({
   const triggerRef = useRef<HTMLButtonElement>(null)
   const menuRef = useRef<HTMLDivElement>(null)
   const [focusedIndex, setFocusedIndex] = useState(-1)
+
+  // Android's back takes the menu away, the way Escape does, and not Daylo with it (#204).
+  // On the stack only while open: with nothing there, back goes on closing the app.
+  useEffect(() => {
+    if (!isOpen) return
+    return onAndroidBack(() => setIsOpen(false))
+  }, [isOpen])
 
   // Close on click outside
   useEffect(() => {

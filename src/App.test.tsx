@@ -12,6 +12,13 @@ import App from './App'
 import { STORAGE_KEY, useCalendarStore } from './store'
 import { useRescueStore } from './store/rescue'
 import { formatDate } from './lib/dates'
+import { QUICK_LOG_ARMS_AFTER } from './components/activities/QuickLog'
+
+/** Past the moment the day's sheet ignores presses once it opens (#215). */
+const sheetArrived = () =>
+  act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, QUICK_LOG_ARMS_AFTER + 50))
+  })
 
 const NOW = '2026-09-01T00:00:00.000Z'
 
@@ -356,6 +363,7 @@ describe('the first day', () => {
     const input = await screen.findByTestId('quicklog-new-activity-input')
     await waitFor(() => expect(input).toHaveFocus())
     await userEvent.type(input, 'Read')
+    await sheetArrived()
     await userEvent.click(screen.getByTestId('quicklog-add-activity'))
 
     expect(screen.getByTestId('first-day-line')).toHaveTextContent(

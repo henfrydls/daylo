@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test'
+import { daySheetTakesPresses } from './day-sheet-takes-presses'
 
 /**
  * Settings, by whichever way in this platform has.
@@ -178,6 +179,7 @@ test.describe('Activity Tracker App', () => {
     await openYearView(page)
     const dayCell = page.getByTestId('day-cell').first()
     await dayCell.click()
+    await daySheetTakesPresses(page)
 
     const quickLog = page.getByTestId('quicklog-modal')
     await expect(quickLog).toBeVisible()
@@ -189,6 +191,7 @@ test.describe('Activity Tracker App', () => {
     await openYearView(page)
     const dayCell = page.getByTestId('day-cell').first()
     await dayCell.click()
+    await daySheetTakesPresses(page)
 
     const quickLog = page.getByTestId('quicklog-modal')
     await expect(quickLog).toBeVisible()
@@ -209,6 +212,7 @@ test.describe('Activity Tracker App', () => {
     await openYearView(page)
     const dayCell = page.getByTestId('day-cell').first()
     await dayCell.click()
+    await daySheetTakesPresses(page)
 
     await expect(page.getByTestId('quicklog-modal')).toBeVisible()
 
@@ -223,6 +227,7 @@ test.describe('Activity Tracker App', () => {
     await openYearView(page)
     const dayCell = page.getByTestId('day-cell').first()
     await dayCell.click()
+    await daySheetTakesPresses(page)
 
     const quickLog = page.getByTestId('quicklog-modal')
     await expect(quickLog).toBeVisible()
@@ -249,6 +254,7 @@ test.describe('Activity Tracker App', () => {
     await openYearView(page)
     const dayCell = page.getByTestId('day-cell').first()
     await dayCell.click()
+    await daySheetTakesPresses(page)
 
     const activityCheckbox = page.getByTestId('quicklog-activity-checkbox').first()
     await activityCheckbox.click()
@@ -372,6 +378,7 @@ test.describe('Activity Tracker App', () => {
     await openYearView(page)
     const dayCell = page.getByTestId('day-cell').first()
     await dayCell.click()
+    await daySheetTakesPresses(page)
 
     const checkbox = page.getByTestId('quicklog-activity-checkbox').first()
     await checkbox.click()
@@ -412,6 +419,7 @@ test.describe('Activity Tracker App', () => {
       // Through the first day's door, which is the same road at both widths, opens today's
       // sheet on the form and leaves the first activity logged for today.
       await page.locator('[data-testid="first-day-door"]:visible').click()
+      await daySheetTakesPresses(page)
       await page.getByTestId('quicklog-new-activity-input').fill('Read')
       await page.getByTestId('quicklog-add-activity').click()
       await page.getByTestId('quicklog-done-button').click()
@@ -475,6 +483,7 @@ test.describe('Activity Tracker App', () => {
     await openYearView(page)
     const dayCell = page.getByTestId('day-cell').first()
     await dayCell.click()
+    await daySheetTakesPresses(page)
 
     const checkbox = page.getByTestId('quicklog-activity-checkbox').first()
     await checkbox.click()
@@ -1440,6 +1449,7 @@ async function tickADay(page: import('@playwright/test').Page) {
     String(d.getDate()).padStart(2, '0'),
   ].join('-')
   await page.getByRole('button', { name: new RegExp(`^${today},`) }).click()
+  await daySheetTakesPresses(page)
   await page.getByTestId('quicklog-activity-checkbox').first().click()
   await page.getByTestId('quicklog-done-button').click()
   await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== 'running'))

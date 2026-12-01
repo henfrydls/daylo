@@ -1,4 +1,5 @@
 import { test, expect, devices, type Page } from '@playwright/test'
+import { daySheetTakesPresses } from './day-sheet-takes-presses'
 
 /**
  * A new day with Daylo left open, in a real browser and without reloading.
@@ -117,6 +118,7 @@ async function itIsTheNextDay(page: Page) {
 
   await page.locator(BAR).click()
   await expect(page.locator(SHEET)).toBeVisible()
+  await daySheetTakesPresses(page)
   await page.getByTestId('quicklog-activity-checkbox').check()
   await page.getByTestId('quicklog-done-button').click()
   await expect(page.locator(SHEET)).toHaveCount(0)
