@@ -1,4 +1,5 @@
 import { test, expect, type Locator } from '@playwright/test'
+import { daySheetTakesPresses } from './day-sheet-takes-presses'
 
 /**
  * The pointer over what can be pressed.
@@ -61,6 +62,7 @@ test('shows a hand over the things a person presses on a computer', async ({ pag
 
 test('does not show a hand over a button that cannot be pressed', async ({ page }) => {
   await page.getByRole('button', { name: /^\d{4}-\d{2}-15, / }).click()
+  await daySheetTakesPresses(page)
   await page.getByTestId('quicklog-new-activity-button').click()
 
   // Add, with no name typed yet.
