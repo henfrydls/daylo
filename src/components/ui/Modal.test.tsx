@@ -71,4 +71,48 @@ describe('Modal', () => {
     expect(dialog).toHaveAttribute('aria-modal', 'true')
     expect(dialog).toHaveAttribute('aria-labelledby', 'modal-title')
   })
+
+  // A dialog that arrives by itself has to say why it is there, and the sentence under the
+  // title is that. Without it TalkBack reads the title and the first button and stops.
+  it('is described by the sentence it is given', () => {
+    render(
+      <Modal isOpen={true} onClose={() => {}} title="Test Modal" describedBy="the-body">
+        <p id="the-body">Why it is here.</p>
+      </Modal>
+    )
+
+    expect(screen.getByRole('dialog')).toHaveAccessibleDescription('Why it is here.')
+  })
+
+  it('is described by nothing when it is given nothing', () => {
+    render(
+      <Modal isOpen={true} onClose={() => {}} title="Test Modal">
+        Content
+      </Modal>
+    )
+
+    expect(screen.getByRole('dialog')).not.toHaveAttribute('aria-describedby')
+  })
+
+  // Opened by nobody: what had the focus was the page itself, and the page is not
+  // somewhere to give it back to. The caller says where it goes instead.
+  it('gives the focus to the fallback when it was opened from nowhere', async () => {
+    const fallback = document.createElement('button')
+    document.body.appendChild(fallback)
+    const { rerender } = render(
+      <Modal isOpen={true} onClose={() => {}} title="Test Modal" fallbackFocus={() => fallback}>
+        <button>Inside</button>
+      </Modal>
+    )
+    screen.getByText('Inside').focus()
+
+    rerender(
+      <Modal isOpen={false} onClose={() => {}} title="Test Modal" fallbackFocus={() => fallback}>
+        <button>Inside</button>
+      </Modal>
+    )
+
+    expect(document.activeElement).toBe(fallback)
+    fallback.remove()
+  })
 })

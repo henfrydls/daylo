@@ -33,10 +33,31 @@ export interface DropdownMenuProps {
   trigger: ReactNode
   items: DropdownMenuItem[]
   'data-testid'?: string
+  /** Told when it opens and closes, so what must not come up over it can wait. */
+  onOpenChange?: (open: boolean) => void
 }
 
-export function DropdownMenu({ trigger, items, 'data-testid': testId }: DropdownMenuProps) {
+export function DropdownMenu({
+  trigger,
+  items,
+  'data-testid': testId,
+  onOpenChange,
+}: DropdownMenuProps) {
   const [isOpen, setIsOpen] = useState(false)
+  // In a ref, so a caller that writes the function inline is not told again on every render.
+  const tell = useRef(onOpenChange)
+  useEffect(() => {
+    tell.current = onOpenChange
+  })
+  useEffect(() => {
+    tell.current?.(isOpen)
+    // Taken out of the page while open (the corner turning from a menu into the gear): it
+    // says it closed, or whoever was waiting for it waits for ever. Only an open one says
+    // so, which is also what lets two of these share one listener: the copy that is never
+    // opened never speaks after it mounts.
+    if (!isOpen) return
+    return () => tell.current?.(false)
+  }, [isOpen])
   const { shouldRender: shouldRenderMenu, isVisible: isMenuVisible } = useAnimatedPresence(
     isOpen,
     100
