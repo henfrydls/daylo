@@ -69,6 +69,9 @@ export const YearProgressBar = memo(function YearProgressBar({
       monthCounts[monthIdx]++
     })
 
+    // "Best: Nov" in the first month of using Daylo names the only month there is. A best
+    // month needs another to be better than, so it waits for a second month with a day in it.
+    const monthsWithData = monthCounts.filter((n) => n > 0).length
     let bestMonthIdx = 0
     let bestMonthCount = 0
     for (let i = 0; i < 12; i++) {
@@ -82,7 +85,7 @@ export const YearProgressBar = memo(function YearProgressBar({
       activeDays: active,
       totalDaysElapsed: elapsed,
       percentage: pct,
-      bestMonth: bestMonthCount > 0 ? MONTHS_SHORT[bestMonthIdx] : null,
+      bestMonth: monthsWithData > 1 ? MONTHS_SHORT[bestMonthIdx] : null,
     }
   }, [year, logsByDate, today, firstDay])
 

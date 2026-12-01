@@ -5,6 +5,7 @@ import { parseImportFileWithValidation } from '../../lib/dataExport'
 import type { Activity, ActivityLog } from '../../types'
 import type { ValidationError } from '../../lib/dataExport'
 import { count } from '../../lib/plural'
+import { useMediaQuery } from '../../hooks/useMediaQuery'
 
 interface ImportModalProps {
   isOpen: boolean
@@ -27,6 +28,10 @@ export function ImportModal({ isOpen, onClose }: ImportModalProps) {
   const [showConfirm, setShowConfirm] = useState(false)
   const [isImporting, setIsImporting] = useState(false)
   const fileInputRef = useRef<HTMLInputElement>(null)
+  // A phone has nothing to drop a file from and no mouse to click with, so the zone speaks
+  // in the one verb that fits a finger. Asked of the pointer and not the width: a narrow
+  // window on a computer can still have a file dropped on it.
+  const touchOnly = useMediaQuery('(hover: none) and (pointer: coarse)')
 
   const { activities, logs } = useCalendarStore()
 
@@ -278,7 +283,9 @@ export function ImportModal({ isOpen, onClose }: ImportModalProps) {
                   </svg>
                 </div>
                 <p className="text-sm font-medium text-gray-900">File validated</p>
-                <p className="text-sm text-gray-500">Click to select a different file</p>
+                <p className="text-sm text-gray-500">
+                  {touchOnly ? 'Choose a different file' : 'Click to select a different file'}
+                </p>
               </div>
             ) : (
               <div className="space-y-2">
@@ -297,8 +304,14 @@ export function ImportModal({ isOpen, onClose }: ImportModalProps) {
                     />
                   </svg>
                 </div>
-                <p className="text-sm font-medium text-gray-900">Drop your backup file here</p>
-                <p className="text-sm text-gray-500">or click to browse</p>
+                {touchOnly ? (
+                  <p className="text-sm font-medium text-gray-900">Choose your backup file</p>
+                ) : (
+                  <>
+                    <p className="text-sm font-medium text-gray-900">Drop your backup file here</p>
+                    <p className="text-sm text-gray-500">or click to browse</p>
+                  </>
+                )}
                 <p className="text-xs text-gray-400 mt-1">Supports JSON files only</p>
               </div>
             )}

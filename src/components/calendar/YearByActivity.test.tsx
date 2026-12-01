@@ -71,9 +71,11 @@ describe('the rows', () => {
 
     expect(row('Hiking')).toHaveTextContent('3 days')
     expect(row('Hiking')).toHaveTextContent('3 day streak')
-    // One day in January, and nothing since: the run is over.
+    // One day in January, and nothing since: the run is over, and a run of nothing is not
+    // said ("0 day streak" told nobody anything). The line is the days alone.
     expect(row('Walk')).toHaveTextContent('1 day')
-    expect(row('Walk')).toHaveTextContent('0 day streak')
+    expect(row('Walk')).not.toHaveTextContent(/streak/)
+    expect(row('Walk')).not.toHaveTextContent('·')
   })
 
   // An unticked log is a day with a note on it, not a day the thing was done. Counting it

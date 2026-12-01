@@ -53,7 +53,10 @@ export const ActivityWeekStrip = memo(function ActivityWeekStrip({
           {name}
         </span>
         <span className="text-xs whitespace-nowrap text-gray-500">
-          {count(days, 'day', 'days')} · {streak} streak
+          {/* A run of nothing is not a run: "0 streak" said nothing, so the days stand
+              alone until one is going. */}
+          {count(days, 'day', 'days')}
+          {streak > 0 ? ` · ${streak} streak` : null}
         </span>
       </div>
 

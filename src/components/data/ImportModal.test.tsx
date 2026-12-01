@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { useState } from 'react'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -120,6 +120,63 @@ describe('restoring a backup without a mouse', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Import' }))
 
     await waitFor(() => expect(useCalendarStore.getState().activities).toHaveLength(2))
+  })
+})
+
+/**
+ * On a phone there is nothing to drop and nothing to click. "Drop your backup file here",
+ * "or click to browse" and "Click to select a different file" asked for a mouse on a
+ * screen that only has a finger. A device whose only pointer is a finger reads verbs that
+ * fit it; a computer keeps the words it had.
+ */
+describe('the words on a phone', () => {
+  const zone = () => document.querySelector('label') as HTMLLabelElement
+  const touchOnly = (yes: boolean) =>
+    vi.spyOn(window, 'matchMedia').mockImplementation(
+      (query: string) =>
+        ({
+          matches: yes && query === '(hover: none) and (pointer: coarse)',
+          media: query,
+          onchange: null,
+          addListener: () => {},
+          removeListener: () => {},
+          addEventListener: () => {},
+          removeEventListener: () => {},
+          dispatchEvent: () => false,
+        }) as MediaQueryList
+    )
+
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  it('asks for the backup without dropping or clicking', () => {
+    touchOnly(true)
+    render(<ImportModal isOpen onClose={vi.fn()} />)
+
+    expect(zone()).toHaveTextContent('Choose your backup file')
+    expect(zone()).not.toHaveTextContent(/drop|click/i)
+  })
+
+  it('offers another file without clicking once one is in', async () => {
+    touchOnly(true)
+    render(<ImportModal isOpen onClose={vi.fn()} />)
+    await load(backup())
+
+    expect(zone()).toHaveTextContent('Choose a different file')
+    expect(zone()).not.toHaveTextContent(/click/i)
+  })
+
+  it('keeps the words a computer had', async () => {
+    touchOnly(false)
+    render(<ImportModal isOpen onClose={vi.fn()} />)
+
+    expect(zone()).toHaveTextContent('Drop your backup file here')
+    expect(zone()).toHaveTextContent('or click to browse')
+    expect(zone()).not.toHaveTextContent('Choose your backup file')
+
+    await load(backup())
+    expect(zone()).toHaveTextContent('Click to select a different file')
   })
 })
 

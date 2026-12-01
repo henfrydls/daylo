@@ -42,6 +42,17 @@ describe('the strip', () => {
     expect(screen.getByTestId('strip-Hiking')).toHaveTextContent('1 day · 1 streak')
   })
 
+  // "4 days · 0 streak" said nothing a person could use: a run of nothing is not a run.
+  // With no run going, the line is the days alone.
+  it('says nothing about a run when there is none', () => {
+    paint({ days: 4, streak: 0 })
+
+    const strip = screen.getByTestId('strip-Hiking')
+    expect(strip).toHaveTextContent('4 days')
+    expect(strip).not.toHaveTextContent(/streak/)
+    expect(strip).not.toHaveTextContent('·')
+  })
+
   // Without this the strip is twenty six anonymous rectangles: a phone has no hover, so
   // the block itself has to carry what it means.
   it('tells a screen reader what a block holds', () => {

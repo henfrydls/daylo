@@ -66,7 +66,9 @@ export const YearByActivity = memo(function YearByActivity({
             />
             <span className="text-sm font-semibold text-gray-800">{activity.name}</span>
             <span className="text-xs text-gray-500">
-              {count(days, 'day', 'days')} · {streak} day streak
+              {/* As in the phone's strip: no run, nothing said about one. */}
+              {count(days, 'day', 'days')}
+              {streak > 0 ? ` · ${streak} day streak` : null}
             </span>
           </div>
 
