@@ -5,10 +5,19 @@ import { useToday } from '../../lib/today'
 import { onScreen } from '../../lib/onScreen'
 import { ACTIVITY_COLORS, firstFreeColor } from '../../lib/colors'
 import { Button, Checkbox, ColorPicker, PlusIcon, XIcon } from '../ui'
-import { useFocusTrap, useAnimatedPresence } from '../../hooks'
+import { useFocusTrap, useAnimatedPresence, useIgnorePressesAtFirst } from '../../hooks'
 import { useShallow } from 'zustand/react/shallow'
 import { LONGEST_NAME } from '../../lib/limits'
 import { YesterdayLine } from './YesterdayLine'
+
+/**
+ * How long a press on the sheet is ignored once a day has opened it. Most desktop
+ * calendars open a day on a double click, and the sheet comes up right under the pointer:
+ * the second click landed on it and ticked an activity, opened the form to create one, or
+ * hit the veil and shut the sheet again (#215). The same moment as the update sheet's: long
+ * enough for a second click, short enough that nobody has read the sheet before it ends.
+ */
+export const QUICK_LOG_ARMS_AFTER = 350
 
 export const QuickLog = memo(function QuickLog() {
   // Use individual selectors to prevent over-subscription
@@ -70,6 +79,14 @@ export const QuickLog = memo(function QuickLog() {
 
   const isOpen = !!selectedDate
   const { shouldRender, isVisible } = useAnimatedPresence(isOpen, 250)
+
+  // The sheet and its veil, which is all inside this piece. Keys are left alone, so Escape
+  // and Android's back close it at once.
+  useIgnorePressesAtFirst(
+    isOpen,
+    '[data-testid="quicklog-modal"], [data-backdrop]',
+    QUICK_LOG_ARMS_AFTER
+  )
 
   // When the sheet opens straight on the form, the field is not on the page yet as
   // `isCreating` turns true: the sheet is put there a render later. So this waits for the
