@@ -164,6 +164,36 @@ describe('YearProgressBar', () => {
       expect(screen.getByText(/Best:/).textContent).toBe('Best: Mar')
     })
 
+    // "Only one month with data" is the first month of using Daylo, not the first month of
+    // every year. Somebody with years behind them would otherwise lose "Best" all January.
+    it('is named in a January that follows months done in the years before', () => {
+      vi.setSystemTime(new Date(2025, 0, 20))
+      const logsByDate = new Map<string, number>([
+        ['2024-11-05', 1],
+        ['2024-12-10', 1],
+      ])
+      for (let d = 1; d <= 15; d++) {
+        logsByDate.set(`2025-01-${String(d).padStart(2, '0')}`, 1)
+      }
+
+      render(<YearProgressBar {...defaultProps} year={2025} logsByDate={logsByDate} />)
+
+      expect(screen.getByText(/Best:/).textContent).toBe('Best: Jan')
+    })
+
+    // Months done in other years let "Best" be named, but only a month of the year on
+    // screen can be it: a year with nothing done in it has no best month.
+    it('is not named for a year with nothing done, whatever came before', () => {
+      const logsByDate = new Map<string, number>([
+        ['2023-03-05', 1],
+        ['2023-04-10', 1],
+      ])
+
+      render(<YearProgressBar {...defaultProps} logsByDate={logsByDate} />)
+
+      expect(screen.getByTestId('year-progress-bar')).not.toHaveTextContent(/Best/)
+    })
+
     // A day still to come is not a month with data: it is not counted anywhere else.
     it('does not count a month only a day still to come is in', () => {
       const logsByDate = new Map<string, number>([['2024-09-02', 1]])

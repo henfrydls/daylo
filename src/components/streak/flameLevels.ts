@@ -10,8 +10,12 @@
  * Each step adds to the one before, with one exception. The heart is lit at 7 and grows at
  * 14, the whole flame is fire at 30, then there are two and three of them. At 180 the three
  * flames give way to a single bonfire, wider and taller than any one of them; after that come
- * embers over it, a blue bonfire at a year and two of them at two years. The wait for each step is never
- * shorter than the one before: 2, 4, 7, 16, 30, 40, 80, 90, 95 and 365 days.
+ * embers over it, a blue bonfire at a year and two of them at two years.
+ *
+ * The chip only appears from two days in a row (`isARun` in lib/streaks), so the first step,
+ * the ember, counted from 1, is seen on day 2 alone before the flame of day 3. Beyond that
+ * first one, the waits run 4, 7, 16, 30, 40, 80, 90, 95 and 365 days, each never shorter than
+ * the one before.
  */
 
 /** What is drawn: a small flame, the flame, or the wider bonfire, with embers over it or not. */
@@ -48,8 +52,8 @@ export const FLAME_LEVELS: readonly FlameLevel[] = [
 ]
 
 /**
- * The step for a run of so many days. Below one day it is the first step: there is no chip
- * with no run, but whoever asks always gets a step back.
+ * The step for a run of so many days. Below the first step's day it is the first step: the
+ * chip is not drawn for a run of 0 or 1, but whoever asks always gets a step back.
  */
 export function flameLevelFor(days: number): FlameLevel {
   let level = FLAME_LEVELS[0]

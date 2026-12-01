@@ -424,14 +424,19 @@ test.describe('Activity Tracker App', () => {
       await page.getByTestId('quicklog-add-activity').click()
       await page.getByTestId('quicklog-done-button').click()
 
-      // One day is not a run yet, so nothing at either width.
+      // One day is not a run yet, so nothing at either width. Today is waited for first:
+      // a count of nothing read before the day is drawn as done would pass for any pill.
       const chip = page.locator('[data-testid="streak-chip"]:visible')
+      await expect(page.locator('[data-testid="today-tile"]:visible')).toHaveClass(/bg-emerald-700/)
       await expect(page.getByTestId('streak-chip')).toHaveCount(0)
 
-      // Yesterday as well makes two in a row, and the run is there.
-      await page.evaluate(() => {
+      // Yesterday as well makes two in a row, and the run is there. Written as the next
+      // page starts, not into this one: Daylo writes its state when the page is left, and
+      // that write would put back the days without yesterday.
+      await page.addInitScript(() => {
         const key = 'simple-calendar-storage'
         const saved = JSON.parse(localStorage.getItem(key)!)
+        if (saved.state.logs.some((log: { id: string }) => log.id === 'yesterday')) return
         const day = new Date()
         day.setDate(day.getDate() - 1)
         const date = [
