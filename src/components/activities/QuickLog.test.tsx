@@ -127,6 +127,18 @@ describe('QuickLog', () => {
       render(<QuickLog />)
       expect(screen.getByTestId('quicklog-done-button')).toBeInTheDocument()
     })
+
+    // The grey bar at the top of a sheet says "drag me down", and this sheet does not move
+    // when dragged: it closes with the cross, Done or a tap outside. A bar that does
+    // nothing reads as broken, so the sheet opens straight on its title. The activities
+    // sheet, which does close on a drag, keeps its bar (BottomSheet.test.tsx).
+    it('opens on its title, with no drag handle above it', () => {
+      setupStoreWithActivities()
+      render(<QuickLog />)
+      const sheet = screen.getByTestId('quicklog-modal')
+      expect(sheet.firstElementChild).toContainElement(screen.getByRole('heading', { level: 2 }))
+      expect(sheet.querySelector('.rounded-full.bg-gray-300')).toBeNull()
+    })
   })
 
   describe('Activity List', () => {
