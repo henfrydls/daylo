@@ -939,6 +939,80 @@ describe('what opened it, after a click that did not focus it', () => {
     stop()
   })
 
+  // Settings on the Mac: the click left the focus on <body>, nothing inside took it, and
+  // Escape closed it with the focus still there. Nothing moved it, so it is the click's.
+  it('gives it back when the focus never left the page the click dropped it on', () => {
+    const stop = followInputModality(window)
+    const { rerender } = render(<Page open={false} />)
+    fireEvent.pointerDown(byId('opener'))
+    rerender(<Page open />)
+
+    rerender(<Page open={false} />)
+
+    expect(document.activeElement).toBe(byId('opener'))
+    stop()
+  })
+
+  // The Today sheet on the Mac: the click put the focus on the calendar's <main>, around the
+  // bar, and it was still there when Escape closed the sheet.
+  it('gives it back when the focus is still on the box the click put it on', () => {
+    const stop = followInputModality(window)
+    function Boxed({ open }: { open: boolean }) {
+      return (
+        <main tabIndex={-1} data-testid="box">
+          <Page open={open} />
+        </main>
+      )
+    }
+    const { rerender } = render(<Boxed open={false} />)
+    fireEvent.pointerDown(byId('opener'))
+    act(() => byId('box').focus())
+    rerender(<Boxed open />)
+
+    rerender(<Boxed open={false} />)
+
+    expect(document.activeElement).toBe(byId('opener'))
+    stop()
+  })
+
+  // The Mac's Done: a click on it does not focus it either, and drops the focus from the
+  // box the first click put it on to <body>.
+  it('gives it back when the focus fell from that box to the page', () => {
+    const stop = followInputModality(window)
+    function Boxed({ open }: { open: boolean }) {
+      return (
+        <main tabIndex={-1} data-testid="box">
+          <Page open={open} />
+        </main>
+      )
+    }
+    const { rerender } = render(<Boxed open={false} />)
+    fireEvent.pointerDown(byId('opener'))
+    act(() => byId('box').focus())
+    rerender(<Boxed open />)
+    fireEvent.pointerDown(byId('inside'))
+    act(() => byId('box').blur())
+
+    rerender(<Boxed open={false} />)
+
+    expect(document.activeElement).toBe(byId('opener'))
+    stop()
+  })
+
+  // Moved on purpose after the click, it stays where it was moved.
+  it('leaves it where it was moved after the click', () => {
+    const stop = followInputModality(window)
+    const { rerender } = render(<Page open={false} />)
+    fireEvent.pointerDown(byId('opener'))
+    rerender(<Page open />)
+    act(() => byId('other').focus())
+
+    rerender(<Page open={false} />)
+
+    expect(document.activeElement).toBe(byId('other'))
+    stop()
+  })
+
   it('gives it back with the ring when Escape closed it', () => {
     const stop = followInputModality(window)
     const { rerender } = render(<Page open={false} />)
