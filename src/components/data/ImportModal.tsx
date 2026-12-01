@@ -171,6 +171,7 @@ export function ImportModal({ isOpen, onClose }: ImportModalProps) {
         isOpen={isOpen}
         onClose={handleClose}
         title="Import Data"
+        takeFocus
         footer={
           <div className="flex gap-3">
             <Button variant="secondary" onClick={handleClose} className="flex-1">

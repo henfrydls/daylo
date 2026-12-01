@@ -2,7 +2,13 @@ import { useContext, useRef } from 'react'
 import { createPortal } from 'react-dom'
 import { DayScopeContext } from '../../lib/dayScope'
 import type { ReactNode } from 'react'
-import { useFocusTrap, useAnimatedPresence, useArrival, useCountsAsOpenDialog } from '../../hooks'
+import {
+  useFocusTrap,
+  useFirstFocus,
+  useAnimatedPresence,
+  useArrival,
+  useCountsAsOpenDialog,
+} from '../../hooks'
 import { XIcon } from './Icons'
 
 /**
@@ -88,6 +94,13 @@ interface ModalProps {
    * which is the page itself for a dialog nobody opened. See useFocusTrap.
    */
   fallbackFocus?: () => HTMLElement | null
+  /**
+   * Whether the focus goes into it as it opens, to its first control. For a dialog somebody
+   * opened, who should then be in it (#246): Import, Export, the form that edits an
+   * activity. Not for one that arrives by itself (the question with stars, the update
+   * sheet), which would take the focus from whatever they were doing.
+   */
+  takeFocus?: boolean
   'data-testid'?: string
 }
 
@@ -99,6 +112,7 @@ export function Modal({
   footer,
   describedBy,
   fallbackFocus,
+  takeFocus = false,
   'data-testid': testId,
 }: ModalProps) {
   const modalRef = useRef<HTMLDivElement>(null)
@@ -109,6 +123,7 @@ export function Modal({
   const arrived = useArrival(isVisible)
 
   useFocusTrap(modalRef, isOpen, { onEscape: onClose, autoFocus: false, fallbackFocus })
+  useFirstFocus(modalRef, takeFocus && isOpen && shouldRender)
   useCountsAsOpenDialog(isOpen)
 
   // A form opened from inside what the new day builds again keeps that mark, though the

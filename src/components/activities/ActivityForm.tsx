@@ -132,6 +132,8 @@ export const ActivityForm = memo(function ActivityForm({
       onClose={handleClose}
       title={activity ? 'Edit Activity' : 'New Activity'}
       data-testid="activity-form-modal"
+      // New, the name field takes the focus by itself (its autoFocus); editing, the dialog.
+      takeFocus={isEditing}
       footer={
         <div className="flex justify-end gap-3">
           <Button type="button" variant="ghost" onClick={handleClose}>
