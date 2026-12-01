@@ -95,10 +95,13 @@ interface ModalProps {
    */
   fallbackFocus?: () => HTMLElement | null
   /**
-   * Whether the focus goes into it as it opens, to its first control. For a dialog somebody
-   * opened, who should then be in it (#246): Import, Export, the form that edits an
-   * activity. Not for one that arrives by itself (the question with stars, the update
-   * sheet), which would take the focus from whatever they were doing.
+   * Whether the focus goes into it as it opens, to the dialog itself, which says its title.
+   * Not to the close button: a reader heard "Close modal" before anything said what had
+   * opened, and an Enter pressed a moment too late closed it again. The first Tab goes to
+   * the close button. For a dialog somebody opened, who should then be in it (#246): Import,
+   * Export, the form that edits an activity (a new one keeps its name field's autoFocus).
+   * Not for one that arrives by itself (the question with stars, the update sheet), which
+   * would take the focus from whatever they were doing, and which is not made focusable.
    */
   takeFocus?: boolean
   'data-testid'?: string
@@ -123,7 +126,7 @@ export function Modal({
   const arrived = useArrival(isVisible)
 
   useFocusTrap(modalRef, isOpen, { onEscape: onClose, autoFocus: false, fallbackFocus })
-  useFirstFocus(modalRef, takeFocus && isOpen && shouldRender)
+  useFirstFocus(modalRef, takeFocus && isOpen && shouldRender, 'itself')
   useCountsAsOpenDialog(isOpen)
 
   // A form opened from inside what the new day builds again keeps that mark, though the
@@ -147,7 +150,10 @@ export function Modal({
       />
       <div
         ref={modalRef}
-        className={`relative bg-white rounded-t-xl sm:rounded-xl shadow-xl max-w-md w-full mx-0 sm:mx-4 px-6 pt-4 sm:pt-6 pb-[calc(1rem_+_var(--inset-bottom))] sm:pb-[calc(1.5rem_+_var(--inset-bottom))] max-h-[90dvh] flex flex-col overflow-hidden motion-safe:transition-[translate,scale,opacity] duration-[250ms] ${DIALOG_CURVE} ${
+        // Focusable by script only, and only for a dialog that takes the focus, without the
+        // ring: the ring is for a control, and the focus on the dialog means it has opened.
+        tabIndex={takeFocus ? -1 : undefined}
+        className={`relative ${takeFocus ? 'focus:outline-none ' : ''}bg-white rounded-t-xl sm:rounded-xl shadow-xl max-w-md w-full mx-0 sm:mx-4 px-6 pt-4 sm:pt-6 pb-[calc(1rem_+_var(--inset-bottom))] sm:pb-[calc(1.5rem_+_var(--inset-bottom))] max-h-[90dvh] flex flex-col overflow-hidden motion-safe:transition-[translate,scale,opacity] duration-[250ms] ${DIALOG_CURVE} ${
           arrived
             ? 'translate-y-0 opacity-100 sm:scale-100'
             : 'translate-y-full opacity-0 sm:translate-y-0 sm:scale-95'
