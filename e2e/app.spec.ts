@@ -433,9 +433,18 @@ test.describe('Activity Tracker App', () => {
       // Yesterday as well makes two in a row, and the run is there. Written as the next
       // page starts, not into this one: Daylo writes its state when the page is left, and
       // that write would put back the days without yesterday.
+      // What is saved has to be there to add to; said here, where a failure can say so,
+      // because an error inside the next page's script would only show as a missing pill.
+      await expect
+        .poll(() => page.evaluate(() => localStorage.getItem('simple-calendar-storage')), {
+          message: 'nothing saved under simple-calendar-storage after logging today',
+        })
+        .not.toBeNull()
       await page.addInitScript(() => {
         const key = 'simple-calendar-storage'
-        const saved = JSON.parse(localStorage.getItem(key)!)
+        const raw = localStorage.getItem(key)
+        if (raw === null) return
+        const saved = JSON.parse(raw)
         if (saved.state.logs.some((log: { id: string }) => log.id === 'yesterday')) return
         const day = new Date()
         day.setDate(day.getDate() - 1)
