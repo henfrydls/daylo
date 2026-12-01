@@ -77,6 +77,41 @@ describe('the streak chip', () => {
     expect(screen.getByTestId('streak-chip')).toHaveTextContent(/^2 days$/)
   })
 
+  // Not for a single frame either. The walk would be put right by the effect before jsdom
+  // could be asked, so this watches the DOM itself for a 1 being drawn and then replaced.
+  it('never draws the 1 it is not showing, on the way to 2', () => {
+    const { container, rerender } = render(<StreakChip streak={1} todayDone={false} />)
+    const watching = new MutationObserver(() => {})
+    watching.observe(container, {
+      subtree: true,
+      childList: true,
+      characterData: true,
+      characterDataOldValue: true,
+    })
+    rerender(<StreakChip streak={2} todayDone />)
+    const replaced = watching
+      .takeRecords()
+      .filter((record) => record.type === 'characterData')
+      .map((record) => record.oldValue)
+    watching.disconnect()
+
+    expect(replaced).not.toContain('1')
+    expect(screen.getByTestId('streak-chip')).toHaveTextContent(/^2 days$/)
+  })
+
+  // Yesterday and today logged together take a run of one to three. Nothing walks up from
+  // a number that was never on screen: it says 3 and stays there.
+  it('jumps from a run of one, rather than walking through 2', () => {
+    const { rerender } = render(<StreakChip streak={1} todayDone={false} />)
+    rerender(<StreakChip streak={3} todayDone />)
+
+    expect(screen.getByTestId('streak-chip')).toHaveTextContent(/^3 days$/)
+    act(() => void vi.advanceTimersByTime(100))
+    expect(screen.getByTestId('streak-chip')).toHaveTextContent(/^3 days$/)
+    act(() => void vi.advanceTimersByTime(1000))
+    expect(screen.getByTestId('streak-chip')).toHaveTextContent(/^3 days$/)
+  })
+
   // Nothing to say and nothing said. A chip reading "0 days" tells somebody who has just
   // missed a day that they have nothing, in the one place they cannot look away from.
   it('is not there at all with no run', () => {
