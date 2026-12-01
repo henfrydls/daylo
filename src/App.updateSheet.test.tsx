@@ -202,7 +202,13 @@ describe('on the loose APK, with a newer version out', () => {
     const dialog = await screen.findByRole('dialog', { name: 'Daylo 1.6.2 is out' })
     expect(dialog).toHaveAccessibleDescription('Your habits and your days stay as they are.')
     expect(screen.queryByTestId('update-notice')).not.toBeInTheDocument()
-    expect(useCalendarStore.getState().updateNoticeSeenFor).toBe('1.6.2')
+    // Marked by the sheet's useEffect, which React runs in a task of its own after the
+    // commit that put the dialog in the page. findByRole returns on that commit, so when
+    // React's scheduler yields between the two (a render longer than its 5 ms frame), the
+    // test used to read the store first and find null, about one run in ten. Nothing in
+    // the app reads it in that gap: in WebKitGTK the version was on disk 70 ms after the
+    // sheet entered the page, and the next launch did not show it again.
+    await waitFor(() => expect(useCalendarStore.getState().updateNoticeSeenFor).toBe('1.6.2'))
   })
 
   it('opens that version file on Download, and closes', async () => {
