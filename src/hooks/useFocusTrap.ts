@@ -127,7 +127,11 @@ export function useFocusTrap(
 
     // What opened it: where the focus is, or the button a click landed on when the engine
     // did not focus it (Safari, the Mac app). See whatOpened.
-    previousActiveElement.current = whatOpened(document.activeElement)
+    const focusedAtOpen = document.activeElement
+    previousActiveElement.current = whatOpened(focusedAtOpen)
+    // Where that click left the focus instead, <body> or a box around the button, for as
+    // long as nothing has moved it: still the opener's focus, to give back.
+    const clickLeftIt = previousActiveElement.current !== focusedAtOpen ? focusedAtOpen : null
 
     // Capture container node for cleanup (React hooks/exhaustive-deps rule)
     const container = containerRef.current
@@ -148,7 +152,7 @@ export function useFocusTrap(
     // The last thing that had the focus, so that focus found on <body> at the end can be
     // told apart: dropped there from the sheet or from its opener (a tap on the backdrop),
     // or from somewhere else on the page. <body> never gets a focusin of its own.
-    let lastFocused: Element | null = document.activeElement
+    let lastFocused: Element | null = focusedAtOpen
     const onFocusIn = (e: FocusEvent) => {
       lastFocused = e.target as Element
     }
@@ -191,6 +195,10 @@ export function useFocusTrap(
         (within(lastFocused) ||
           lastFocused === previousActiveElement.current ||
           (lastFocused !== null && !lastFocused.isConnected))
+      // Never moved from where the click left it, or dropped from there to <body>: the Mac
+      // after a click on the Today bar or the gear, closed with Escape or with Done.
+      const leftByTheClick =
+        clickLeftIt !== null && lastFocused === clickLeftIt && (lost || active === clickLeftIt)
 
       // Back to what opened it, when somebody could still be there. <body> is not
       // somewhere to go back to: the door in Year has gone into the hidden view by the time
@@ -202,7 +210,7 @@ export function useFocusTrap(
         // giving it back scrolled the page to the opener and lit a ring after a tap;
         // giveFocusBack does neither, and <body> is where Tab starts again from the top of
         // the page. Focus taken by something else on the page, or dropped from it, stays.
-        if (inside || fellFromHere) giveFocusBack(before)
+        if (inside || fellFromHere || leftByTheClick) giveFocusBack(before)
         return
       }
       // Nowhere to go back to. From inside, or lost to the page when what held it went
