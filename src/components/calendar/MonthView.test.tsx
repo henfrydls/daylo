@@ -628,11 +628,24 @@ describe('MonthView', () => {
     // Un ayer normal no lleva anillo, pero tampoco puede quedarse sin color: la condicion
     // excluia todos los ayeres en vez de solo el que lleva anillo, asi que un ayer corriente
     // heredaba el color de donde cayera.
+    // A mediados de mes a proposito: el dia 1, ayer cae en el mes anterior y es gris solo por
+    // eso, que es la pregunta de la prueba siguiente y no la de esta.
     it('leaves an ordinary yesterday the colour of any other day', () => {
-      useCalendarStore.setState({ activities: oneHabit, logs: loggedOn([1, 2]) })
-      render(<MonthView />)
+      vi.useFakeTimers({ toFake: ['Date'] })
+      vi.setSystemTime(new Date(2026, 10, 18, 10, 0))
+      try {
+        useCalendarStore.setState({
+          activities: oneHabit,
+          logs: loggedOn([1, 2]),
+          selectedYear: 2026,
+          selectedMonth: 10,
+        })
+        render(<MonthView />)
 
-      expect(cellFor(daysBack(1)).className).toContain('text-gray-900')
+        expect(cellFor('2026-11-17').className).toContain('text-gray-900')
+      } finally {
+        vi.useRealTimers()
+      }
     })
 
     // El dia 1 del mes, ayer cae en el mes anterior, asi que el ayer con anillo cogia a la
