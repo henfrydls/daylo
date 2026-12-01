@@ -422,12 +422,8 @@ function App() {
   // below, which marks it closed).
   const otherDialogs = useOpenDialogs((state) => state.open)
   const [questionUp, setQuestionUp] = useState(false)
-  const nothingElseOpen =
-    !isBottomSheetOpen &&
-    settings === 'closed' &&
-    !isExportOpen &&
-    !isImportOpen &&
-    otherDialogs === 0
+  // Export, Import and the dialogs count themselves; the panel and Settings do not.
+  const nothingElseOpen = !isBottomSheetOpen && settings === 'closed' && otherDialogs === 0
   const questionIsOpen =
     questionDue &&
     selectedDate === null &&
