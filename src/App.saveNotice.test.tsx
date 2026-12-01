@@ -1,10 +1,9 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { act, render, screen, waitFor, within } from '@testing-library/react'
+import { act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import App from './App'
 import { useCalendarStore } from './store'
 import { useOpenDialogs } from './hooks'
-import { UPDATE_SHEET_ARMS_AFTER } from './components/updates/UpdateSheet'
 import { formatDate } from './lib/dates'
 import { useSaveNotice } from './store/saveNotice'
 import { COULD_NOT_SAVE } from './store'
@@ -73,11 +72,6 @@ vi.mock('./lib/reminders', async (importOriginal) => ({
   reconcileReminder: vi.fn().mockResolvedValue(undefined),
 }))
 
-const APK_URL =
-  'https://github.com/henfrydls/daylo/releases/download/v1.6.2/Daylo-android-arm64.apk'
-const opened = () =>
-  invoked.mock.calls.filter(([command]) => command === 'plugin:opener|open_url').map(([, a]) => a)
-
 const anActivity = { id: 'a1', name: 'Read', color: '#10B981', createdAt: NOW, updatedAt: NOW }
 
 beforeEach(() => {
@@ -145,22 +139,6 @@ const day = (back: number) => {
   return formatDate(d)
 }
 
-/** Past the gate of the question with stars, as App.test.tsx puts it, not yet asked. */
-function owedTheQuestion() {
-  useCalendarStore.setState({
-    logs: [day(7), day(4), day(0)].map((date) => ({
-      id: date,
-      activityId: 'a1',
-      date,
-      completed: true,
-      createdAt: date,
-    })),
-    firstOpenedAt: day(7),
-    feedbackInviteSeen: false,
-    _loggedThisSession: true,
-  })
-}
-
 /** The reminder offer owed, with a tick in this session behind it. */
 function owedTheReminderOffer() {
   useCalendarStore.setState({
@@ -171,25 +149,6 @@ function owedTheReminderOffer() {
     _reminderOfferClosed: false,
     _tickedThisSession: true,
   })
-}
-
-/** The sheet on screen and past the moment its presses start to count. */
-async function sheetUp() {
-  const found = await screen.findByTestId('update-sheet')
-  await act(async () => {
-    await new Promise((resolve) => setTimeout(resolve, UPDATE_SHEET_ARMS_AFTER + 50))
-  })
-  return found
-}
-
-/** The window coming back once more than an hour has passed, which asks again. */
-async function anHourLater(hours: number) {
-  const now = Date.now()
-  vi.spyOn(Date, 'now').mockReturnValue(now + hours * 60 * 60 * 1000)
-  await act(async () => {
-    document.dispatchEvent(new Event('visibilitychange'))
-  })
-  await settle()
 }
 
 const sheet = () => screen.queryByTestId('update-sheet')
