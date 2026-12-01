@@ -215,6 +215,104 @@ describe('the card that says a write failed', () => {
   })
 })
 
+// The likeliest moment for a write to fail is a tick, and a tick happens in the day sheet.
+// The card's place above the calendar is behind that sheet, so while anything covers the
+// page the card is pinned to the top of the screen, over it, and goes back to its place
+// when nothing does. jsdom draws nothing, so what is pinned is read from the card's own
+// mark and from where it is in the page, and what can be pressed is pressed.
+describe('while something covers the page', () => {
+  beforeEach(() => {
+    remindersAvailable.mockResolvedValue(false)
+    platform.published = null
+  })
+
+  const today = () => day(0)
+
+  it('shows the card over the day sheet, where Export and the cross can be pressed', async () => {
+    render(<App />)
+    await settle()
+    act(() => useCalendarStore.getState().setSelectedDate(today()))
+    expect(await screen.findByTestId('quicklog-modal')).toBeInTheDocument()
+
+    writeFailed()
+
+    const shown = await screen.findByTestId('save-notice')
+    // Pinned: drawn at the top of the screen over the sheet. jsdom draws nothing, so where
+    // it lands is measured in WebKitGTK; what is pinned here is the card's own mark.
+    expect(shown).toHaveAttribute('data-pinned', 'true')
+
+    await userEvent.click(within(shown).getByRole('button', { name: 'Export' }))
+    expect(await screen.findByRole('dialog', { name: /export/i })).toBeInTheDocument()
+    // Export opens over the sheet, and the sheet with its ticks is still there under it.
+    expect(screen.getByTestId('quicklog-modal')).toBeInTheDocument()
+  })
+
+  it('can be closed over the day sheet, and the sheet stays', async () => {
+    render(<App />)
+    await settle()
+    act(() => useCalendarStore.getState().setSelectedDate(today()))
+    await screen.findByTestId('quicklog-modal')
+    writeFailed()
+
+    await userEvent.click(
+      within(await screen.findByTestId('save-notice')).getByRole('button', { name: 'Dismiss' })
+    )
+
+    await waitFor(() => expect(card()).not.toBeInTheDocument())
+    expect(screen.getByTestId('quicklog-modal')).toBeInTheDocument()
+  })
+
+  it('goes back to its place above the calendar when the sheet closes', async () => {
+    render(<App />)
+    await settle()
+    act(() => useCalendarStore.getState().setSelectedDate(today()))
+    await screen.findByTestId('quicklog-modal')
+    writeFailed()
+    expect(await screen.findByTestId('save-notice')).toHaveAttribute('data-pinned', 'true')
+
+    act(() => useCalendarStore.getState().setSelectedDate(null))
+
+    await waitFor(() => expect(card()).toHaveAttribute('data-pinned', 'false'))
+    expect(card()!.closest('main')).not.toBeNull()
+  })
+
+  it('is pinned over Settings too', async () => {
+    render(<App />)
+    await settle()
+    await userEvent.click(screen.getAllByTestId('settings-button')[0])
+    await screen.findByTestId('settings-surface')
+
+    writeFailed()
+
+    expect(await screen.findByTestId('save-notice')).toHaveAttribute('data-pinned', 'true')
+  })
+})
+
+describe('closed from the keyboard', () => {
+  beforeEach(() => {
+    remindersAvailable.mockResolvedValue(false)
+    platform.published = null
+  })
+
+  // The cross takes itself away, and the focus with it. Left there it falls to the top of
+  // the page, and the next Tab starts again from the skip link. It goes to the title of
+  // the view under the card instead, the next thing there is to read.
+  it('gives the focus to the title of the view under it', async () => {
+    render(<App />)
+    await settle()
+    writeFailed()
+    const cross = within(await screen.findByTestId('save-notice')).getByRole('button', {
+      name: 'Dismiss',
+    })
+    act(() => cross.focus())
+
+    await userEvent.keyboard('{Enter}')
+
+    await waitFor(() => expect(card()).not.toBeInTheDocument())
+    expect(document.activeElement).toBe(screen.getAllByTestId('month-title-button')[0])
+  })
+})
+
 describe('in front of everything else that interrupts', () => {
   it('keeps the update sheet down while it is up, and for the rest of the session', async () => {
     const release = holdTheManifest()

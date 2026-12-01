@@ -474,6 +474,17 @@ function App() {
     !(reminderOfferOwed && tickedThisSession) &&
     offerThisSession === null &&
     !saveNoticeShown
+  // Whether anything covers the page, which is where the card that says a write failed is
+  // drawn: in its place above the calendar, or pinned over whatever is in front (see
+  // SaveNotice). The day sheet, the activities panel, Settings, the streak sheet or panel,
+  // and every dialog that counts itself (Export, Import, the activity form, a delete
+  // confirmation, the question, the update sheet, the reminder offer).
+  const pageCovered =
+    selectedDate !== null ||
+    isBottomSheetOpen ||
+    settings === 'open' ||
+    streakSheetOpen ||
+    otherDialogs > 0
   // Latched, as the reminder offer is: whether it may come up is read to open it, not to
   // keep it open. Its own dialog counts in useOpenDialogs, which would otherwise close it
   // the moment it opened. It closes on an answer, and `later` takes the notice away so it
@@ -786,7 +797,17 @@ function App() {
                 it went) the update card stands under it: it is narrating something that is
                 happening, and "Daylo will close and open again" hidden would be the app
                 restarting without a word, losing what Export was there to save. */}
-            {saveNoticeUp ? <SaveNotice onExport={openExport} /> : null}
+            {saveNoticeUp ? (
+              <SaveNotice
+                onExport={openExport}
+                pinned={pageCovered}
+                focusAfter={() =>
+                  onScreen(
+                    '[data-testid="update-notice"] button, [data-testid="month-title-button"], [data-testid="year-title"]'
+                  )
+                }
+              />
+            ) : null}
             {updates.notice === null ||
             updates.apk ||
             (saveNoticeShown && isOffer(updates.notice)) ? null : (
