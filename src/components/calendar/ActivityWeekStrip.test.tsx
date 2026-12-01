@@ -12,7 +12,7 @@ function paint(props: Partial<Parameters<typeof ActivityWeekStrip>[0]> = {}) {
       done={new Set(['2026-09-06', '2026-09-07', '2026-09-08'])}
       end={WEDNESDAY}
       days={102}
-      streak={1}
+      streak={2}
       {...props}
     />
   )
@@ -33,13 +33,31 @@ describe('the strip', () => {
 
     const strip = screen.getByTestId('strip-Hiking')
     expect(strip).toHaveTextContent('Hiking')
-    expect(strip).toHaveTextContent('102 days · 1 streak')
+    expect(strip).toHaveTextContent('102 days · 2 streak')
   })
 
   it('says one day, not one days', () => {
-    paint({ days: 1 })
+    paint({ days: 1, streak: 0 })
 
-    expect(screen.getByTestId('strip-Hiking')).toHaveTextContent('1 day · 1 streak')
+    expect(screen.getByTestId('strip-Hiking')).toHaveTextContent('1 day')
+    expect(screen.getByTestId('strip-Hiking')).not.toHaveTextContent('1 days')
+  })
+
+  // The rule of the pill in the header: one day is not a run yet. "1 streak" beside every
+  // activity done yesterday or today said a run was going where there was only a day.
+  it('says nothing about a run of one day', () => {
+    paint({ days: 4, streak: 1 })
+
+    const strip = screen.getByTestId('strip-Hiking')
+    expect(strip).toHaveTextContent('4 days')
+    expect(strip).not.toHaveTextContent(/streak/)
+    expect(strip).not.toHaveTextContent('·')
+  })
+
+  it('says the run from two days in a row', () => {
+    paint({ days: 4, streak: 2 })
+
+    expect(screen.getByTestId('strip-Hiking')).toHaveTextContent('4 days · 2 streak')
   })
 
   // "4 days · 0 streak" said nothing a person could use: a run of nothing is not a run.

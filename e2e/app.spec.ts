@@ -404,7 +404,7 @@ test.describe('Activity Tracker App', () => {
     ['a phone', { width: 360, height: 800 }],
     ['a desktop window', { width: 1200, height: 800 }],
   ] as const) {
-    test(`should show the run in the header once today is logged, on ${where}`, async ({
+    test(`should show the run in the header from two days in a row, on ${where}`, async ({
       page,
     }) => {
       await page.setViewportSize(viewport)
@@ -416,9 +416,33 @@ test.describe('Activity Tracker App', () => {
       await page.getByTestId('quicklog-add-activity').click()
       await page.getByTestId('quicklog-done-button').click()
 
+      // One day is not a run yet, so nothing at either width.
       const chip = page.locator('[data-testid="streak-chip"]:visible')
+      await expect(page.getByTestId('streak-chip')).toHaveCount(0)
+
+      // Yesterday as well makes two in a row, and the run is there.
+      await page.evaluate(() => {
+        const key = 'simple-calendar-storage'
+        const saved = JSON.parse(localStorage.getItem(key)!)
+        const day = new Date()
+        day.setDate(day.getDate() - 1)
+        const date = [
+          day.getFullYear(),
+          String(day.getMonth() + 1).padStart(2, '0'),
+          String(day.getDate()).padStart(2, '0'),
+        ].join('-')
+        saved.state.logs.push({
+          id: 'yesterday',
+          activityId: saved.state.activities[0].id,
+          date,
+          completed: true,
+          createdAt: date,
+        })
+        localStorage.setItem(key, JSON.stringify(saved))
+      })
+      await page.reload()
       await expect(chip).toHaveCount(1)
-      await expect(chip).toHaveText('1 day')
+      await expect(chip).toHaveText('2 days')
     })
   }
 

@@ -283,9 +283,9 @@ export function ImportModal({ isOpen, onClose }: ImportModalProps) {
                   </svg>
                 </div>
                 <p className="text-sm font-medium text-gray-900">File validated</p>
-                <p className="text-sm text-gray-500">
-                  {touchOnly ? 'Choose a different file' : 'Click to select a different file'}
-                </p>
+                {/* The same words with a mouse or a finger: "Click to select" asked for a
+                    mouse, and choosing is what both do. */}
+                <p className="text-sm text-gray-500">Choose a different file</p>
               </div>
             ) : (
               <div className="space-y-2">

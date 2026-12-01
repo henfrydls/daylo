@@ -167,7 +167,9 @@ describe('the words on a phone', () => {
     expect(zone()).not.toHaveTextContent(/click/i)
   })
 
-  it('keeps the words a computer had', async () => {
+  // Empty, a computer keeps the words it had: a file can be dropped there and a mouse can
+  // click. Once a file is in, it offers another in the same words as a phone.
+  it('keeps the empty words a computer had, and offers another file as a phone does', async () => {
     touchOnly(false)
     render(<ImportModal isOpen onClose={vi.fn()} />)
 
@@ -176,7 +178,8 @@ describe('the words on a phone', () => {
     expect(zone()).not.toHaveTextContent('Choose your backup file')
 
     await load(backup())
-    expect(zone()).toHaveTextContent('Click to select a different file')
+    expect(zone()).toHaveTextContent('Choose a different file')
+    expect(zone()).not.toHaveTextContent(/click/i)
   })
 })
 

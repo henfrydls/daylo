@@ -5,6 +5,7 @@ import { habitsThatExistedOn, summariseActivities } from '../../lib/activityYear
 import { useTodayDate } from '../../lib/today'
 import type { Activity, ActivityLog, HeatmapLevel } from '../../types'
 import { count } from '../../lib/plural'
+import { isARun } from '../../lib/streaks'
 
 interface YearByActivityProps {
   year: number
@@ -66,9 +67,10 @@ export const YearByActivity = memo(function YearByActivity({
             />
             <span className="text-sm font-semibold text-gray-800">{activity.name}</span>
             <span className="text-xs text-gray-500">
-              {/* As in the phone's strip: no run, nothing said about one. */}
+              {/* As in the phone's strip: under two days in a row, nothing said about a
+                  run. */}
               {count(days, 'day', 'days')}
-              {streak > 0 ? ` · ${streak} day streak` : null}
+              {isARun(streak) ? ` · ${streak} day streak` : null}
             </span>
           </div>
 

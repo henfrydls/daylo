@@ -48,13 +48,33 @@ describe('the streak chip', () => {
     )
   })
 
-  it('says one day in the singular, because a chip that says 1 days is a chip nobody wrote', () => {
-    render(<StreakChip streak={1} todayDone />)
+  // One day is not a run yet. The pill comes from the second day in a row, at every width,
+  // so the first thing it ever says is "2 days", and the hollow ember that sat in the header
+  // the morning after a single day is gone with it.
+  it.each([true, false])('is not there with a run of one day (today in: %s)', (todayDone) => {
+    render(<StreakChip streak={1} todayDone={todayDone} />)
 
-    expect(screen.getByTestId('streak-chip')).toHaveTextContent(/^1 day$/)
+    expect(screen.queryByTestId('streak-chip')).not.toBeInTheDocument()
+  })
+
+  it('is there from two days in a row', () => {
+    render(<StreakChip streak={2} todayDone />)
+
+    expect(screen.getByTestId('streak-chip')).toHaveTextContent(/^2 days$/)
     expect(screen.getByTestId('streak-chip')).toHaveAccessibleName(
-      '1 day in a row, today included. Show your streak'
+      '2 days in a row, today included. Show your streak'
     )
+  })
+
+  // The second day is where the pill arrives, and it arrives saying 2. Walking up from a
+  // 1 that was never on screen would show "1 day" for a tenth of a second.
+  it('says 2 from its first frame when a run of one becomes two', () => {
+    const { rerender } = render(<StreakChip streak={1} todayDone={false} />)
+    rerender(<StreakChip streak={2} todayDone />)
+
+    expect(screen.getByTestId('streak-chip')).toHaveTextContent(/^2 days$/)
+    act(() => void vi.advanceTimersByTime(2000))
+    expect(screen.getByTestId('streak-chip')).toHaveTextContent(/^2 days$/)
   })
 
   // Nothing to say and nothing said. A chip reading "0 days" tells somebody who has just
@@ -81,11 +101,11 @@ describe('the streak chip', () => {
   // And it stops there. A counter that walks past its target is a counter that was written
   // with a timer and never watched.
   it('stops at the number it was given', () => {
-    const { rerender } = render(<StreakChip streak={1} todayDone={false} />)
-    rerender(<StreakChip streak={2} todayDone />)
+    const { rerender } = render(<StreakChip streak={2} todayDone={false} />)
+    rerender(<StreakChip streak={3} todayDone />)
 
     act(() => void vi.advanceTimersByTime(2000))
-    expect(screen.getByTestId('streak-chip')).toHaveTextContent('2 days')
+    expect(screen.getByTestId('streak-chip')).toHaveTextContent('3 days')
   })
 
   // The accessible name is the real number from the first frame. Somebody listening should
@@ -183,7 +203,7 @@ describe('the streak chip', () => {
   // The flame grows with the run, and says whether today is in at every size: filled once it
   // is, hollow in the same colour while it is not.
   it.each([
-    [1, 'ember'],
+    [2, 'ember'],
     [3, 'flame'],
     [7, 'heart'],
     [14, 'big-heart'],
@@ -245,12 +265,15 @@ describe('the streak chip', () => {
     expect(front!.contains(embers)).toBe(true)
   })
 
-  // A broken run goes back to the first step, at once and without a word.
+  // A broken run goes back to the first step, at once and without a word: the pill goes,
+  // and comes back on the ember once there are two days again.
   it('goes back to the ember when the run breaks', () => {
     const { rerender } = render(<StreakChip streak={730} todayDone />)
     rerender(<StreakChip streak={1} todayDone />)
+    expect(screen.queryByTestId('streak-chip')).not.toBeInTheDocument()
 
-    expect(screen.getByTestId('streak-chip')).toHaveTextContent(/^1 day$/)
+    rerender(<StreakChip streak={2} todayDone />)
+    expect(screen.getByTestId('streak-chip')).toHaveTextContent(/^2 days$/)
     expect(screen.getByTestId('streak-flame')).toHaveAttribute('data-level', 'ember')
   })
 
