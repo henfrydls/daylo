@@ -8,7 +8,7 @@ import { earliest, oldestDone } from '../lib/firstDay'
 import { mergeData } from '../lib/dataExport'
 // Import estatico a proposito: Toast.tsx ya importa este modulo de forma estatica,
 // asi que un import() dinamico aqui no partiria el bundle -- solo retrasaria el aviso.
-import { useToastStore } from './toast'
+import { useSaveNotice } from './saveNotice'
 import { useRescueStore, whatIsOnDisk } from './rescue'
 
 /**
@@ -162,7 +162,7 @@ function wrongField(stored: Record<string, unknown>): string | null {
  * was not written is still in memory and Export still works.
  */
 export const COULD_NOT_SAVE =
-  'Daylo could not save your last changes. Open Settings and export a backup so nothing is lost.'
+  'Daylo could not save your last changes. Export a backup now so nothing is lost.'
 
 /**
  * How long a closed notice about failed writes stays closed while the writes go on failing,
@@ -181,8 +181,9 @@ const createDeferredStorage = (): StateStorage => {
   let pendingKey: string | null = null
   let scheduledWrite: ReturnType<typeof setTimeout> | number | null = null
   let useIdleCallback = false
-  // The notice about failed writes, while it is on the screen.
-  let noticeId: string | null = null
+  // Whether this adapter put the notice about failed writes on the screen and it is still
+  // there. The card itself is drawn by App, from useSaveNotice.
+  let noticeUp = false
   // When the person closed it, during a run of failures. Null when there is no run: before
   // the first failure, and again after any write that goes through.
   let noticeClosedAt: number | null = null
@@ -195,12 +196,13 @@ const createDeferredStorage = (): StateStorage => {
 
   const showNotice = () => {
     noticeClosedAt = null
-    noticeId = useToastStore.getState().addToast(COULD_NOT_SAVE, 'error', { untilDismissed: true })
+    noticeUp = true
+    useSaveNotice.getState().show()
     // Watched so that the five minutes start when it goes, which is when the person closed
     // it: nothing else takes it down while the writes keep failing.
-    stopWatchingNotice = useToastStore.subscribe((state) => {
-      if (noticeId !== null && !state.toasts.some((t) => t.id === noticeId)) {
-        noticeId = null
+    stopWatchingNotice = useSaveNotice.subscribe((state) => {
+      if (noticeUp && !state.up) {
+        noticeUp = false
         noticeClosedAt = Date.now()
         stopWatching()
       }
@@ -252,8 +254,8 @@ const createDeferredStorage = (): StateStorage => {
         // The disk works again: a notice still asking for a backup is no longer true, and
         // if it fails after this, that is news, and is said again.
         stopWatching()
-        if (noticeId !== null) useToastStore.getState().removeToast(noticeId)
-        noticeId = null
+        if (noticeUp) useSaveNotice.getState().close()
+        noticeUp = false
         noticeClosedAt = null
       } catch (error) {
         // Not swallowed: losing data without a word is the worst thing an app can do when
@@ -267,7 +269,7 @@ const createDeferredStorage = (): StateStorage => {
         const sinceClosed = noticeClosedAt === null ? null : Date.now() - noticeClosedAt
         const closedLongEnough =
           sinceClosed === null || sinceClosed < 0 || sinceClosed >= SAY_IT_AGAIN_AFTER_MS
-        if (noticeId === null && closedLongEnough) showNotice()
+        if (!noticeUp && closedLongEnough) showNotice()
       }
     }
     scheduledWrite = null
