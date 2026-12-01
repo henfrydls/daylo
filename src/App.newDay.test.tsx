@@ -4,6 +4,13 @@ import userEvent from '@testing-library/user-event'
 import App from './App'
 import { useCalendarStore, STORAGE_KEY } from './store'
 import { formatDate } from './lib/dates'
+import { QUICK_LOG_ARMS_AFTER } from './components/activities/QuickLog'
+
+/** Past the moment the day's sheet ignores presses once it opens (#215). */
+const sheetArrived = () =>
+  act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, QUICK_LOG_ARMS_AFTER + 50))
+  })
 
 /**
  * A new day, with the app left open.
@@ -262,6 +269,7 @@ describe('while the new day is waiting', () => {
     useCalendarStore.setState({ selectedDate: '2026-11-13' })
     render(<App />)
     await act(async () => {})
+    await sheetArrived()
     // Halfway through naming a new habit in the sheet of the 13th: words not yet saved.
     await userEvent.click(screen.getByTestId('quicklog-new-activity-button'))
     await userEvent.type(screen.getByTestId('quicklog-new-activity-input'), 'Walk')
@@ -508,6 +516,7 @@ describe('what the new day leaves alone', () => {
       useCalendarStore.setState({ selectedDate: '2026-11-13' })
       render(<App />)
       await act(async () => {})
+      await sheetArrived()
       await userEvent.click(screen.getByTestId('quicklog-new-activity-button'))
       await userEvent.type(screen.getByTestId('quicklog-new-activity-input'), 'Walk')
       await act(async () => show('hidden'))
@@ -705,6 +714,7 @@ describe('a yesterday that is still open', () => {
 
     await user.click(row()!)
     const sheet = screen.getByTestId('quicklog-modal')
+    await sheetArrived()
     expect(within(sheet).getByTestId('yesterday-line')).toHaveTextContent(
       'Yesterday is still open. Log any activity to make 4 days in a row.'
     )

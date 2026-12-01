@@ -1,10 +1,22 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, fireEvent, waitFor, act } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { QuickLog } from './QuickLog'
+import { QUICK_LOG_ARMS_AFTER, QuickLog } from './QuickLog'
 import { useCalendarStore } from '../../store'
 import { formatDate } from '../../lib/dates'
 import { tabbable } from '../../lib/tabbable'
+
+/** Past the moment the sheet ignores presses once it opens (#215). On fake timers. */
+const arrive = () =>
+  act(() => {
+    vi.advanceTimersByTime(QUICK_LOG_ARMS_AFTER)
+  })
+
+/** The same on real timers. */
+const arriveForReal = () =>
+  act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, QUICK_LOG_ARMS_AFTER + 50))
+  })
 
 // Helper to reset store state before each test
 const resetStore = () => {
@@ -127,6 +139,18 @@ describe('QuickLog', () => {
       render(<QuickLog />)
       expect(screen.getByTestId('quicklog-done-button')).toBeInTheDocument()
     })
+
+    // The grey bar at the top of a sheet says "drag me down", and this sheet does not move
+    // when dragged: it closes with the cross, Done or a tap outside. A bar that does
+    // nothing reads as broken, so the sheet opens straight on its title. The activities
+    // sheet, which does close on a drag, keeps its bar (BottomSheet.test.tsx).
+    it('opens on its title, with no drag handle above it', () => {
+      setupStoreWithActivities()
+      render(<QuickLog />)
+      const sheet = screen.getByTestId('quicklog-modal')
+      expect(sheet.firstElementChild).toContainElement(screen.getByRole('heading', { level: 2 }))
+      expect(sheet.querySelector('.rounded-full.bg-gray-300')).toBeNull()
+    })
   })
 
   describe('Activity List', () => {
@@ -153,6 +177,7 @@ describe('QuickLog', () => {
     it('bounces the checkbox and not the row it sits in', async () => {
       setupStoreWithActivities()
       render(<QuickLog />)
+      arrive()
 
       const checkbox = screen.getAllByTestId('quicklog-activity-checkbox')[0]
       await userEvent.click(checkbox)
@@ -223,6 +248,7 @@ describe('QuickLog', () => {
         })
       })
       render(<QuickLog />)
+      arrive()
 
       await user.click(screen.getByTestId('quicklog-create-first-activity'))
 
@@ -334,6 +360,7 @@ describe('QuickLog', () => {
       const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
       render(<QuickLog />)
       open(todayStr())
+      arrive()
 
       await user.click(screen.getByTestId('quicklog-cancel-create'))
 
@@ -355,6 +382,7 @@ describe('QuickLog', () => {
       const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
       render(<QuickLog />)
       open(todayStr())
+      arrive()
 
       await user.type(screen.getByTestId('quicklog-new-activity-input'), 'Read')
       await user.click(screen.getByTestId('quicklog-add-activity'))
@@ -377,6 +405,7 @@ describe('QuickLog', () => {
       const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
       render(<QuickLog />)
       open(todayStr())
+      arrive()
 
       await user.type(screen.getByTestId('quicklog-new-activity-input'), 'Read')
       await user.click(screen.getByTestId('quicklog-add-activity'))
@@ -396,6 +425,7 @@ describe('QuickLog', () => {
       const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
       render(<QuickLog />)
       open(todayStr())
+      arrive()
 
       await user.type(screen.getByTestId('quicklog-new-activity-input'), 'Read')
       await user.click(screen.getByTestId('quicklog-add-activity'))
@@ -416,6 +446,7 @@ describe('QuickLog', () => {
       const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
       render(<QuickLog />)
       open(otherDay())
+      arrive()
 
       await user.click(screen.getByTestId('quicklog-create-first-activity'))
       await user.type(screen.getByTestId('quicklog-new-activity-input'), 'Read')
@@ -433,6 +464,7 @@ describe('QuickLog', () => {
       act(() => useCalendarStore.setState({ activities: [habit] }))
       render(<QuickLog />)
       open(todayStr())
+      arrive()
 
       await user.click(screen.getByTestId('quicklog-new-activity-button'))
       await user.type(screen.getByTestId('quicklog-new-activity-input'), 'Read')
@@ -448,6 +480,7 @@ describe('QuickLog', () => {
       const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
       setupStoreWithActivities()
       render(<QuickLog />)
+      arrive()
 
       const checkboxes = screen.getAllByTestId('quicklog-activity-checkbox')
       expect(checkboxes[0]).not.toBeChecked()
@@ -461,6 +494,7 @@ describe('QuickLog', () => {
       const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
       setupStoreWithLogs()
       render(<QuickLog />)
+      arrive()
 
       const checkboxes = screen.getAllByTestId('quicklog-activity-checkbox')
       expect(checkboxes[0]).toBeChecked()
@@ -474,6 +508,7 @@ describe('QuickLog', () => {
       const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
       setupStoreWithActivities()
       render(<QuickLog />)
+      arrive()
 
       const checkboxes = screen.getAllByTestId('quicklog-activity-checkbox')
       await user.click(checkboxes[0])
@@ -490,6 +525,7 @@ describe('QuickLog', () => {
       const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
       setupStoreWithActivities()
       render(<QuickLog />)
+      arrive()
 
       await user.click(screen.getByTestId('quicklog-new-activity-button'))
 
@@ -502,6 +538,7 @@ describe('QuickLog', () => {
       const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
       setupStoreWithActivities()
       render(<QuickLog />)
+      arrive()
 
       await user.click(screen.getByTestId('quicklog-new-activity-button'))
 
@@ -512,6 +549,7 @@ describe('QuickLog', () => {
       const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
       setupStoreWithActivities()
       render(<QuickLog />)
+      arrive()
 
       await user.click(screen.getByTestId('quicklog-new-activity-button'))
       await user.type(screen.getByTestId('quicklog-new-activity-input'), 'New Activity')
@@ -523,6 +561,7 @@ describe('QuickLog', () => {
       const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
       setupStoreWithActivities()
       render(<QuickLog />)
+      arrive()
 
       await user.click(screen.getByTestId('quicklog-new-activity-button'))
       await user.type(screen.getByTestId('quicklog-new-activity-input'), 'New Activity')
@@ -544,6 +583,7 @@ describe('QuickLog', () => {
       const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
       setupStoreWithActivities()
       render(<QuickLog />)
+      arrive()
 
       await user.click(screen.getByTestId('quicklog-new-activity-button'))
       await user.type(screen.getByTestId('quicklog-new-activity-input'), 'Enter Activity')
@@ -558,6 +598,7 @@ describe('QuickLog', () => {
       const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
       setupStoreWithActivities()
       render(<QuickLog />)
+      arrive()
 
       await user.click(screen.getByTestId('quicklog-new-activity-button'))
       expect(screen.getByTestId('quicklog-new-activity-input')).toBeInTheDocument()
@@ -583,6 +624,7 @@ describe('QuickLog', () => {
       })
 
       render(<QuickLog />)
+      arrive()
 
       await user.click(screen.getByTestId('quicklog-new-activity-button'))
       expect(screen.getByTestId('quicklog-new-activity-input')).toBeInTheDocument()
@@ -606,6 +648,7 @@ describe('QuickLog', () => {
       setupStoreWithActivities()
       const initialCount = useCalendarStore.getState().activities.length
       render(<QuickLog />)
+      arrive()
 
       await user.click(screen.getByTestId('quicklog-new-activity-button'))
       await user.type(screen.getByTestId('quicklog-new-activity-input'), '   ')
@@ -620,6 +663,7 @@ describe('QuickLog', () => {
       const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
       setupStoreWithActivities()
       render(<QuickLog />)
+      arrive()
 
       await user.click(screen.getByTestId('quicklog-new-activity-button'))
       await user.type(screen.getByTestId('quicklog-new-activity-input'), '  Trimmed Activity  ')
@@ -647,6 +691,7 @@ describe('QuickLog', () => {
       })
 
       render(<QuickLog />)
+      arrive()
 
       expect(screen.getByTestId('quicklog-modal')).toBeInTheDocument()
 
@@ -669,6 +714,7 @@ describe('QuickLog', () => {
       })
 
       render(<QuickLog />)
+      arrive()
 
       expect(screen.getByTestId('quicklog-modal')).toBeInTheDocument()
 
@@ -715,6 +761,7 @@ describe('QuickLog', () => {
       })
 
       render(<QuickLog />)
+      arrive()
 
       expect(screen.getByTestId('quicklog-modal')).toBeInTheDocument()
 
@@ -795,6 +842,7 @@ describe('QuickLog', () => {
       const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
       setupStoreWithActivities()
       render(<QuickLog />)
+      arrive()
 
       await user.click(screen.getByTestId('quicklog-new-activity-button'))
 
@@ -807,6 +855,7 @@ describe('QuickLog', () => {
       const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
       setupStoreWithActivities()
       render(<QuickLog />)
+      arrive()
 
       await user.click(screen.getByTestId('quicklog-new-activity-button'))
 
@@ -819,6 +868,7 @@ describe('QuickLog', () => {
       const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
       setupStoreWithActivities()
       render(<QuickLog />)
+      arrive()
 
       await user.click(screen.getByTestId('quicklog-new-activity-button'))
 
@@ -845,6 +895,7 @@ describe('QuickLog', () => {
         })
       })
       render(<QuickLog />)
+      arrive()
 
       await user.click(screen.getByTestId('quicklog-new-activity-button'))
       expect(screen.getByTestId('quicklog-color-blue')).toHaveAttribute('aria-checked', 'true')
@@ -863,6 +914,7 @@ describe('QuickLog', () => {
       const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
       setupStoreWithActivities()
       render(<QuickLog />)
+      arrive()
 
       await user.click(screen.getByTestId('quicklog-new-activity-button'))
       expect(screen.getByTestId('quicklog-color-pink')).toHaveAttribute('aria-checked', 'true')
@@ -892,6 +944,7 @@ describe('QuickLog', () => {
       const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
       setupStoreWithActivities()
       render(<QuickLog />)
+      arrive()
 
       await user.click(screen.getByTestId('quicklog-new-activity-button'))
       await user.type(screen.getByTestId('quicklog-new-activity-input'), 'Gym')
@@ -907,6 +960,7 @@ describe('QuickLog', () => {
       act(() => useCalendarStore.setState({ selectedDate: '2024-01-16' }))
 
       expect(screen.queryByTestId('quicklog-new-activity-input')).not.toBeInTheDocument()
+      arrive()
 
       await user.click(screen.getByTestId('quicklog-new-activity-button'))
       expect(screen.getByTestId('quicklog-new-activity-input')).toHaveValue('')
@@ -917,6 +971,7 @@ describe('QuickLog', () => {
       const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
       setupStoreWithActivities()
       render(<QuickLog />)
+      arrive()
 
       // Green, blue and purple are taken; making one more must not leave the next form
       // on the color just used.
@@ -1144,9 +1199,10 @@ describe("yesterday's sheet, while yesterday is still open", () => {
   // The instant of the rescue happens where the person is looking. The line is the same
   // element before and after, so its reserved height stays and the list does not move
   // under the finger.
-  it('turns into the run it made once something is ticked, in the same place', () => {
+  it('turns into the run it made once something is ticked, in the same place', async () => {
     render(<QuickLog />)
     openOn('2026-11-12')
+    await arriveForReal()
     const before = line()
     const firstBox = screen.getAllByTestId('quicklog-activity-checkbox')[0]
 
@@ -1159,9 +1215,10 @@ describe("yesterday's sheet, while yesterday is still open", () => {
     expect(screen.getAllByTestId('quicklog-activity-checkbox')[0]).toBe(firstBox)
   })
 
-  it('offers again if what was ticked is unticked', () => {
+  it('offers again if what was ticked is unticked', async () => {
     render(<QuickLog />)
     openOn('2026-11-12')
+    await arriveForReal()
     const box = screen.getAllByTestId('quicklog-activity-checkbox')[0]
 
     fireEvent.click(box)
@@ -1170,9 +1227,10 @@ describe("yesterday's sheet, while yesterday is still open", () => {
     expect(line()).toHaveTextContent(offer)
   })
 
-  it('says nothing once yesterday is logged and the sheet is opened again', () => {
+  it('says nothing once yesterday is logged and the sheet is opened again', async () => {
     render(<QuickLog />)
     openOn('2026-11-12')
+    await arriveForReal()
     fireEvent.click(screen.getAllByTestId('quicklog-activity-checkbox')[0])
     act(() => {
       useCalendarStore.setState({ selectedDate: null })
@@ -1238,6 +1296,7 @@ describe('the focus when what opened the sheet is gone', () => {
     )
     act(() => useCalendarStore.setState({ selectedDate: formatDate(new Date()) }))
     await screen.findByTestId('quicklog-modal')
+    await arriveForReal()
 
     closeWithTheFocusInside()
 
@@ -1255,6 +1314,7 @@ describe('the focus when what opened the sheet is gone', () => {
     )
     act(() => useCalendarStore.setState({ selectedDate: formatDate(new Date()) }))
     await screen.findByTestId('quicklog-modal')
+    await arriveForReal()
 
     closeWithTheFocusInside()
 
@@ -1365,6 +1425,7 @@ describe('Tab with the sheet open', () => {
 
   it('gives the focus back to the opener after Done', async () => {
     const { opener } = await openFromTheOpener(today)
+    await arriveForReal()
     const done = screen.getByTestId('quicklog-done-button')
     done.focus()
 
@@ -1376,6 +1437,7 @@ describe('Tab with the sheet open', () => {
   // A tap on the backdrop takes the focus off the opener and drops it on the page.
   it('gives the focus back to the opener after a tap on the backdrop', async () => {
     const { opener, sheet } = await openFromTheOpener(today)
+    await arriveForReal()
     act(() => opener.blur())
     const backdrop = sheet.parentElement!.querySelector<HTMLElement>('[data-backdrop]')!
 
