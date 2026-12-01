@@ -101,9 +101,9 @@ describe('ActivityForm', () => {
 
       rerender(<ActivityForm isOpen onClose={() => {}} activity={mockActivity} />)
 
-      await waitFor(() =>
-        expect(screen.getByRole('dialog')).toContainElement(document.activeElement as HTMLElement)
-      )
+      // To the dialog itself, which says "Edit Activity", rather than somewhere inside it.
+      // It used to accept any control inside, which was the close button.
+      await waitFor(() => expect(screen.getByRole('dialog')).toHaveFocus())
     })
 
     it('should not show date logging section in edit mode', () => {

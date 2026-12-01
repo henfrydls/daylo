@@ -147,9 +147,9 @@ describe('the focus as Export opens', () => {
 
     rerender(<ExportModal isOpen onClose={vi.fn()} />)
 
-    await waitFor(() =>
-      expect(screen.getByRole('dialog')).toContainElement(document.activeElement as HTMLElement)
-    )
+    // To the dialog itself, which says its title, rather than somewhere inside it. It used
+    // to accept any control inside, which was the close button.
+    await waitFor(() => expect(screen.getByRole('dialog')).toHaveFocus())
     opener.remove()
   })
 })

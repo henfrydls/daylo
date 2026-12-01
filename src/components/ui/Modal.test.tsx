@@ -1,6 +1,23 @@
-import { describe, it, expect, vi } from 'vitest'
+import { describe, it, expect, vi, onTestFinished } from 'vitest'
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import { Modal } from './Modal'
+import { followInputModality } from '../../lib/quietFocus'
+
+/**
+ * WebKit after a click, which gives no ring to focus moved by script: :focus-visible never
+ * matches, so a ring the page owes shows only as `data-focus-keyboard`. Same as in
+ * useFocusTrap.test.tsx.
+ */
+const asWebKitAfterAClick = () => {
+  const matches = Element.prototype.matches
+  const engine = vi.spyOn(Element.prototype, 'matches').mockImplementation(function (
+    this: Element,
+    selector: string
+  ) {
+    return selector !== ':focus-visible' && matches.call(this, selector)
+  })
+  onTestFinished(() => engine.mockRestore())
+}
 
 describe('Modal', () => {
   it('should not render when isOpen is false', () => {
@@ -127,7 +144,10 @@ describe('Modal', () => {
       </Modal>
     )
 
-    it('goes to its first control when it takes the focus', async () => {
+    // To the dialog itself, which says its title, and not to the close button: on the X a
+    // reader heard "Close modal" before anything said what had opened, and an Enter pressed
+    // a moment too late closed what had just opened.
+    it('goes to the dialog itself when it takes the focus', async () => {
       const opener = document.createElement('button')
       document.body.appendChild(opener)
       opener.focus()
@@ -135,8 +155,56 @@ describe('Modal', () => {
 
       rerender(dialog(true, true))
 
-      await waitFor(() => expect(screen.getByLabelText('Close modal')).toHaveFocus())
+      await waitFor(() => expect(screen.getByRole('dialog')).toHaveFocus())
       opener.remove()
+    })
+
+    // The dialog is not a control, and the ring is for a control: opened with a key, the
+    // focus is in it without the mark that draws one.
+    it('puts no ring on the dialog when a key opened it', async () => {
+      asWebKitAfterAClick()
+      const stop = followInputModality(window)
+      onTestFinished(stop)
+      const opener = document.createElement('button')
+      document.body.appendChild(opener)
+      onTestFinished(() => opener.remove())
+      opener.focus()
+      fireEvent.keyDown(opener, { key: 'Enter' })
+      const { rerender } = render(dialog(false, true))
+
+      rerender(dialog(true, true))
+
+      await waitFor(() => expect(screen.getByRole('dialog')).toHaveFocus())
+      expect(screen.getByRole('dialog')).not.toHaveAttribute('data-focus-keyboard')
+    })
+
+    // From the dialog the first Tab goes to its first control, the close button, and shows
+    // where it is.
+    it('sends the first Tab to the close button, with its ring', async () => {
+      asWebKitAfterAClick()
+      const stop = followInputModality(window)
+      onTestFinished(stop)
+      const opener = document.createElement('button')
+      document.body.appendChild(opener)
+      onTestFinished(() => opener.remove())
+      opener.focus()
+      fireEvent.keyDown(opener, { key: 'Enter' })
+      const { rerender } = render(dialog(false, true))
+      rerender(dialog(true, true))
+      await waitFor(() => expect(screen.getByRole('dialog')).toHaveFocus())
+
+      fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Tab' })
+
+      expect(screen.getByLabelText('Close modal')).toHaveFocus()
+      expect(screen.getByLabelText('Close modal')).toHaveAttribute('data-focus-keyboard')
+    })
+
+    // The question with stars and the update sheet arrive by themselves and do not take the
+    // focus: they are not made focusable either.
+    it('leaves a dialog that does not take the focus out of the focus altogether', () => {
+      render(dialog(true))
+
+      expect(screen.getByRole('dialog')).not.toHaveAttribute('tabindex')
     })
 
     // A field that takes the focus by itself keeps it: the dialog only puts the focus in
