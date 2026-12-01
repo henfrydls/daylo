@@ -384,10 +384,6 @@ export const QuickLog = memo(function QuickLog() {
         aria-modal="true"
         aria-labelledby="quicklog-title"
       >
-        {/* Drag handle - mobile only */}
-        <div className="flex justify-center pt-3 pb-1 sm:hidden" aria-hidden="true">
-          <div className="w-10 h-1 bg-gray-300 rounded-full" />
-        </div>
         <div className="flex items-center justify-between mb-4">
           <h2 id="quicklog-title" className="text-base sm:text-lg font-semibold text-gray-900">
             {day === todayStr ? formatTodayTitle(date) : formatDisplayDate(date)}
