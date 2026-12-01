@@ -194,6 +194,50 @@ describe('a tap on the reminder with Export or Import open (#277)', () => {
     expect(daySheet()).toBeInTheDocument()
   })
 
+  // The replace confirmation follows its own flag, not Import's. Closed from outside
+  // without a full close, it stayed open behind today's sheet, and "Replace All" replaced
+  // everything from an Import nobody could see.
+  it('closes Import completely: the confirmation goes, and Import opens again empty', async () => {
+    render(<App />)
+    await settle()
+    await openFromSettings('settings-import')
+    const backup = new File(
+      [
+        JSON.stringify({
+          version: '1.0',
+          exportedAt: NOW,
+          activities: [
+            { id: 'b1', name: 'Walk', color: '#3B82F6', createdAt: NOW, updatedAt: NOW },
+          ],
+          logs: [],
+        }),
+      ],
+      'daylo-backup.json',
+      { type: 'application/json' }
+    )
+    fireEvent.change(document.querySelector('input[type="file"]') as HTMLInputElement, {
+      target: { files: [backup] },
+    })
+    await waitFor(() => expect(screen.getByRole('button', { name: /Import Data/ })).toBeEnabled())
+    await userEvent.click(screen.getByRole('radio', { name: /Replace all/ }))
+    await userEvent.click(screen.getByRole('button', { name: /Import Data/ }))
+    expect(await screen.findByText('Replace All Data?')).toBeInTheDocument()
+
+    await tapTheReminder()
+    await pastTheLeaving()
+    expect(screen.queryByText('Replace All Data?')).not.toBeInTheDocument()
+    expect(daySheet()).toBeInTheDocument()
+
+    await act(async () => useCalendarStore.setState({ selectedDate: null }))
+    await pastTheLeaving()
+    expect(screen.queryByRole('button', { name: 'Replace All' })).not.toBeInTheDocument()
+    expect(useCalendarStore.getState().activities.map((a) => a.id)).toEqual(['a1'])
+
+    await openFromSettings('settings-import')
+    expect(screen.getByRole('button', { name: /Import Data/ })).toBeDisabled()
+    expect(screen.queryByText('Replace All Data?')).not.toBeInTheDocument()
+  })
+
   // Something typed or half decided is kept, on purpose, as before.
   it('leaves the activity form open', async () => {
     render(<App />)

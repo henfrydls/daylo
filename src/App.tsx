@@ -315,8 +315,10 @@ function App() {
   // goes first, so the sheet is on top and the first back or Escape closes it and not
   // something hiding it (#270): Settings, the activities panel, the streak sheet or panel.
   // Export and Import go too (#277): left open, they sat over today's sheet and the first
-  // back closed a sheet nobody saw. Neither holds anything that closing loses: the file is
-  // chosen again. Not the activity form or the delete confirmation the sidebar opens:
+  // back closed a sheet nobody saw. Closing them this way is a full close, the same as
+  // Cancel: Import drops the chosen file, the replace choice and its confirmation when its
+  // prop goes false (ImportModal), so nothing half decided waits behind today's sheet or
+  // comes back the next time it opens. Export keeps only the format picked, as Cancel does. Not the activity form or the delete confirmation the sidebar opens:
   // those hold something typed or a decision half made, and stay where they are. (On a
   // phone the form and the confirmation live in the activities panel, which goes.)
   const clearTheWayForToday = useCallback(() => {

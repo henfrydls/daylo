@@ -30,17 +30,35 @@ export function ImportModal({ isOpen, onClose }: ImportModalProps) {
 
   const { activities, logs } = useCalendarStore()
 
-  const resetState = useCallback(() => {
+  const clearState = () => {
     setParsedData(null)
     setError(null)
     setValidationErrors([])
     setImportMode('merge')
     setShowConfirm(false)
     setIsImporting(false)
+  }
+
+  const resetState = useCallback(() => {
+    clearState()
     if (fileInputRef.current) {
       fileInputRef.current.value = ''
     }
   }, [])
+
+  // Closed from outside, by the prop, and not through Cancel: a tap on the daily reminder
+  // does that to open today's sheet (#277). Stays mounted, as App keeps it so the leaving
+  // frames happen, so the close has to be as complete as Cancel's. Without this the
+  // "Replace All Data?" confirmation, which follows its own flag and not the prop, stayed
+  // open behind today's sheet, and the file and the replace choice were still there the
+  // next time Import opened. Done during the render, so no frame shows the old state. The
+  // file input needs nothing: Modal takes its content out of the page once it has left, so
+  // the next open draws a new, empty one.
+  const [wasOpen, setWasOpen] = useState(isOpen)
+  if (wasOpen !== isOpen) {
+    setWasOpen(isOpen)
+    if (!isOpen) clearState()
+  }
 
   const handleClose = () => {
     resetState()
