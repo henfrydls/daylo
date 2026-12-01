@@ -1,4 +1,4 @@
-import { ExclamationCircleIcon, XIcon } from '../ui'
+import { WarningIcon, XIcon } from '../ui'
 import { COULD_NOT_SAVE } from '../../store'
 import { useSaveNotice } from '../../store/saveNotice'
 
@@ -24,14 +24,13 @@ export function SaveNotice({ onExport }: SaveNoticeProps) {
       role="alert"
       aria-labelledby="save-notice-text"
       data-testid="save-notice"
-      className="mb-4 sm:mb-6 rounded-xl border border-gray-200 bg-white px-4 py-3 sm:px-5 sm:py-4"
+      className="mb-4 sm:mb-6 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 sm:px-5 sm:py-4"
     >
       <div className="flex min-h-7 items-start gap-3">
-        {/* The icon the notice carried as a toast, in the grey the card's icons use. */}
-        <ExclamationCircleIcon
-          className="mt-0.5 h-4 w-4 shrink-0 text-gray-500"
-          aria-hidden="true"
-        />
+        {/* It sits where the update card sits and has the same shape, so it tells itself
+            apart from that card by the shape of its icon and by its colour: a warning
+            triangle on amber, not a white card. */}
+        <WarningIcon className="h-5 w-5 shrink-0 text-amber-700" aria-hidden="true" />
         <p className="min-w-0 flex-1 text-sm text-gray-600">
           <span id="save-notice-text" className="font-medium text-gray-900">
             {COULD_NOT_SAVE}
@@ -47,7 +46,7 @@ export function SaveNotice({ onExport }: SaveNoticeProps) {
         <button
           onClick={close}
           aria-label="Dismiss"
-          className="-m-2 flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-lg p-2 text-gray-500 hover:bg-gray-100 hover:text-gray-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+          className="-m-2 flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-lg p-2 text-gray-500 hover:bg-amber-100 hover:text-gray-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
           data-testid="save-notice-dismiss"
         >
           <XIcon className="h-5 w-5" />

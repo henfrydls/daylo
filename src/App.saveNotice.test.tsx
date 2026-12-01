@@ -177,6 +177,10 @@ describe('the card that says a write failed', () => {
 
     const shown = await screen.findByTestId('save-notice')
     expect(shown).toHaveTextContent(COULD_NOT_SAVE)
+    // What a screen reader hears is the sentence, not the icon: the triangle is decoration,
+    // and the colour that sets the card apart says nothing to somebody who cannot see it.
+    expect(screen.getByRole('alert', { name: COULD_NOT_SAVE })).toBe(shown)
+    expect(shown.querySelectorAll('svg:not([aria-hidden="true"])')).toHaveLength(0)
     expect(within(shown).getByRole('button', { name: 'Export' })).toBeInTheDocument()
 
     await userEvent.click(within(shown).getByRole('button', { name: 'Dismiss' }))
