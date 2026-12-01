@@ -1028,6 +1028,12 @@ function App() {
           <Settings
             isOpen={settings !== 'closed'}
             at={settings === 'reminders' ? 'reminders' : undefined}
+            // Back to the corner that opened it, whichever entry was tapped: the entry the
+            // tap focused is gone by the time Settings closes, and without this the focus
+            // fell on <body> and a screen reader started again from the top.
+            fallbackFocus={() =>
+              onScreen('[data-testid="more-options"] > button, [data-testid="settings-button"]')
+            }
             onClose={() => setSettings('closed')}
             onExport={() => {
               setExportAsked(true)

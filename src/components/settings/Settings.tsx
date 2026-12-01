@@ -41,6 +41,11 @@ interface SettingsProps {
    * into view and its switch takes the focus, so the entry lands somewhere of its own.
    */
   at?: 'reminders'
+  /**
+   * Where the focus goes on closing when what opened Settings has left the page: a tap on
+   * a menu entry focuses the entry, and the menu takes it away a moment later.
+   */
+  fallbackFocus?: () => HTMLElement | null
   /** False on the web and wherever the check-in was compiled out. */
   canCheckIn: boolean
   updates: {
@@ -184,6 +189,7 @@ export function Settings({
   onFeedback,
   hasReminders,
   at,
+  fallbackFocus,
   canCheckIn,
   updates,
   version,
@@ -191,7 +197,7 @@ export function Settings({
   const { shouldRender, isVisible } = useAnimatedPresence(isOpen, TAKES)
   const arrived = useArrival(isVisible)
   const surfaceRef = useRef<HTMLDivElement>(null)
-  useFocusTrap(surfaceRef, isOpen, { onEscape: onClose, autoFocus: false })
+  useFocusTrap(surfaceRef, isOpen, { onEscape: onClose, autoFocus: false, fallbackFocus })
 
   const counts = useCalendarStore(
     useShallow((s) => ({ activities: s.activities.length, logs: s.logs.length }))

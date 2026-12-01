@@ -271,6 +271,52 @@ describe('the menu on Android', () => {
     expect(document.activeElement).not.toBe(toggle)
   })
 
+  // A tap focuses the entry, the trap notes it as what opened Settings, and the menu takes
+  // it out of the page a moment later: with nowhere to go back to, the focus fell on <body>
+  // and a screen reader started again from the top of the page.
+  it.each(['Daily reminder', 'Settings'])(
+    'gives the focus back to the menu, without a ring, when Settings opened by a tap on %s closes',
+    async (entry) => {
+      onAndroid()
+      remindersAvailable.mockResolvedValue(true)
+      const stop = followInputModality(window)
+      render(<App />)
+      await act(async () => {})
+      const trigger = screen.getAllByLabelText('More options')[0].closest('button')!
+
+      await openTheMenu()
+      await userEvent.click(screen.getAllByText(entry)[0])
+      await screen.findByTestId('reminder-switch')
+      // Past the moment the menu takes its entries out of the page.
+      await waitFor(() => expect(screen.queryByRole('menu')).not.toBeInTheDocument())
+      await userEvent.click(screen.getByTestId('settings-close'))
+
+      await waitFor(() => expect(document.activeElement).toBe(trigger))
+      expect(ringed(trigger)).toBe(false)
+      stop()
+    }
+  )
+
+  it('gives the focus back to the menu with the ring when it was all done with the keyboard', async () => {
+    onAndroid()
+    remindersAvailable.mockResolvedValue(true)
+    const stop = followInputModality(window)
+    render(<App />)
+    await act(async () => {})
+    const trigger = screen.getAllByLabelText('More options')[0].closest('button')!
+
+    trigger.focus()
+    await userEvent.keyboard('{Enter}')
+    await userEvent.keyboard('{ArrowDown}{Enter}')
+    await screen.findByTestId('reminder-switch')
+    await waitFor(() => expect(screen.queryByRole('menu')).not.toBeInTheDocument())
+    await userEvent.keyboard('{Escape}')
+
+    await waitFor(() => expect(document.activeElement).toBe(trigger))
+    expect(ringed(trigger)).toBe(true)
+    stop()
+  })
+
   it('is the menu from the first frame, before anything has said there are reminders', () => {
     onAndroid()
     remindersAvailable.mockReturnValue(new Promise(() => {}))
