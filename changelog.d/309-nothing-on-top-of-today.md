@@ -6,4 +6,5 @@ is what you see.
 **The "How is it going?" question no longer pops up over other screens.**
 It used to appear on top of Import, or disappear when you opened a day and come back when
 you closed it. Now it waits until nothing else is open, and if something hides it, it does
-not come back until the next time you open Daylo.
+not come back on its own. You can still answer it any time from "Send feedback" in
+Settings.
