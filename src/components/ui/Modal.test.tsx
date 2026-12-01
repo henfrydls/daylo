@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest'
-import { render, screen, fireEvent } from '@testing-library/react'
+import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import { Modal } from './Modal'
 
 describe('Modal', () => {
@@ -114,5 +114,42 @@ describe('Modal', () => {
 
     expect(document.activeElement).toBe(fallback)
     fallback.remove()
+  })
+
+  // Import, Export and the form that edits an activity were opened by somebody who then
+  // was not in them: the focus stayed on what opened them, behind the dialog (#246).
+  // Opened again after closing, the dialog is put on the page a render after it opens, so
+  // the first focus waits for it.
+  describe('the focus as it opens', () => {
+    const dialog = (isOpen: boolean, takeFocus?: boolean) => (
+      <Modal isOpen={isOpen} onClose={() => {}} title="Test Modal" takeFocus={takeFocus}>
+        <button>Inside</button>
+      </Modal>
+    )
+
+    it('goes to its first control when it takes the focus', async () => {
+      const opener = document.createElement('button')
+      document.body.appendChild(opener)
+      opener.focus()
+      const { rerender } = render(dialog(false, true))
+
+      rerender(dialog(true, true))
+
+      await waitFor(() => expect(screen.getByLabelText('Close modal')).toHaveFocus())
+      opener.remove()
+    })
+
+    it('stays where it was for a dialog that does not take it', async () => {
+      const opener = document.createElement('button')
+      document.body.appendChild(opener)
+      opener.focus()
+      const { rerender } = render(dialog(false))
+
+      rerender(dialog(true))
+      await new Promise((resolve) => setTimeout(resolve, 20))
+
+      expect(opener).toHaveFocus()
+      opener.remove()
+    })
   })
 })

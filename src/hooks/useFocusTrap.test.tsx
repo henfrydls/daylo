@@ -918,3 +918,141 @@ describe('keeping Tab inside', () => {
     expect(document.activeElement).toBe(byId('add'))
   })
 })
+
+/**
+ * Safari and the Mac app do not focus a button on a click. The Mac test of 1.6.1 opened the
+ * Today sheet and Settings with a click, closed them with Escape, and found the focus on
+ * the calendar's <main> and on <body>: what the trap had taken for the opener.
+ */
+describe('what opened it, after a click that did not focus it', () => {
+  it('gives the focus back to the button the click landed on', () => {
+    const stop = followInputModality(window)
+    const { rerender } = render(<Page open={false} />)
+    fireEvent.pointerDown(byId('opener'))
+    expect(document.activeElement).toBe(document.body)
+    rerender(<Page open />)
+    act(() => byId('inside').focus())
+
+    rerender(<Page open={false} />)
+
+    expect(document.activeElement).toBe(byId('opener'))
+    stop()
+  })
+
+  it('gives it back with the ring when Escape closed it', () => {
+    const stop = followInputModality(window)
+    const { rerender } = render(<Page open={false} />)
+    fireEvent.pointerDown(byId('opener'))
+    rerender(<Page open />)
+    act(() => byId('inside').focus())
+    fireEvent.keyDown(byId('inside'), { key: 'Escape' })
+    const focus = vi.spyOn(byId('opener'), 'focus')
+
+    rerender(<Page open={false} />)
+
+    expect(focus).toHaveBeenCalledWith({ preventScroll: true })
+    expect(document.activeElement).toBe(byId('opener'))
+    stop()
+  })
+})
+
+/**
+ * The sheet's own content can leave the page before the sheet does: the control that had
+ * the focus is taken away and the focus drops to <body>. That is still the sheet's focus
+ * to give back, and the opener is still there to take it.
+ */
+describe('focus that fell with what held it', () => {
+  function Holder({ open, held }: { open: boolean; held: boolean }) {
+    const ref = useRef<HTMLDivElement>(null)
+    useFocusTrap(ref, open, { autoFocus: false })
+    return (
+      <>
+        <button data-testid="opener">Opener</button>
+        <div ref={ref}>{held ? <button data-testid="inside">Inside</button> : null}</div>
+      </>
+    )
+  }
+
+  it('gives it back to the opener', () => {
+    const { rerender } = render(<Holder open={false} held />)
+    byId('opener').focus()
+    rerender(<Holder open held />)
+    act(() => byId('inside').focus())
+    rerender(<Holder open held={false} />)
+    expect(document.activeElement).toBe(document.body)
+
+    rerender(<Holder open={false} held={false} />)
+
+    expect(document.activeElement).toBe(byId('opener'))
+  })
+})
+
+/**
+ * One stack for "which trap is in front", read by Tab and by Escape alike. There were two,
+ * filled by different effects, and they could disagree.
+ */
+function Front({
+  inner,
+  outerRestores = true,
+  innerEscape = true,
+  onOuter,
+  onInner,
+}: {
+  inner: boolean
+  outerRestores?: boolean
+  innerEscape?: boolean
+  onOuter: () => void
+  onInner: () => void
+}) {
+  const outer = useRef<HTMLDivElement>(null)
+  useFocusTrap(outer, true, { autoFocus: false, restoreFocus: outerRestores, onEscape: onOuter })
+  return (
+    <div ref={outer} data-testid="outer">
+      <button data-testid="add">+ Add</button>
+      <FrontInner open={inner} onEscape={innerEscape ? onInner : undefined} />
+    </div>
+  )
+}
+function FrontInner({ open, onEscape }: { open: boolean; onEscape?: () => void }) {
+  const ref = useRef<HTMLDivElement>(null)
+  useFocusTrap(ref, open, { autoFocus: false, onEscape })
+  return open ? (
+    <div ref={ref}>
+      <button data-testid="confirm">Delete</button>
+    </div>
+  ) : null
+}
+
+describe('the trap in front', () => {
+  // A trap underneath whose effect ran again (one of its options changed) put itself back
+  // on top of the stack Tab reads, while Escape's stack still had the one in front on top.
+  it('stays underneath when its own options change', () => {
+    const onOuter = vi.fn()
+    const onInner = vi.fn()
+    const { rerender } = render(<Front inner={false} onOuter={onOuter} onInner={onInner} />)
+    rerender(<Front inner onOuter={onOuter} onInner={onInner} />)
+    rerender(<Front inner outerRestores={false} onOuter={onOuter} onInner={onInner} />)
+    act(() => byId('confirm').focus())
+
+    fireEvent.keyDown(byId('confirm'), { key: 'Tab' })
+    fireEvent.keyDown(byId('confirm'), { key: 'Escape' })
+
+    expect(document.activeElement).toBe(byId('confirm'))
+    expect(onInner).toHaveBeenCalledTimes(1)
+    expect(onOuter).not.toHaveBeenCalled()
+  })
+
+  // Escape skipped a trap in front that does not answer it, and closed the one behind it.
+  it('is the one Escape goes to, even when it does not answer Escape', () => {
+    const onOuter = vi.fn()
+    const { rerender } = render(
+      <Front inner={false} innerEscape={false} onOuter={onOuter} onInner={() => {}} />
+    )
+    rerender(<Front inner innerEscape={false} onOuter={onOuter} onInner={() => {}} />)
+    act(() => byId('confirm').focus())
+
+    fireEvent.keyDown(byId('confirm'), { key: 'Escape' })
+
+    expect(onOuter).not.toHaveBeenCalled()
+  })
+})

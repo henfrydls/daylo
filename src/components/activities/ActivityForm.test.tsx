@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { act, render, screen, fireEvent } from '@testing-library/react'
+import { act, render, screen, fireEvent, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { ActivityForm } from './ActivityForm'
 import { useCalendarStore } from '../../store'
@@ -90,6 +90,20 @@ describe('ActivityForm', () => {
       expect(screen.getByText('Edit Activity')).toBeInTheDocument()
       expect(screen.getByTestId('activity-name-input')).toHaveValue('Test Activity')
       expect(screen.getByTestId('activity-form-submit')).toHaveTextContent('Save Changes')
+    })
+
+    // Opened from the pencil beside an activity, it left the focus on the pencil, behind
+    // the dialog (#246). New, its name field takes it by itself.
+    it('takes the focus into the dialog in edit mode', async () => {
+      const { rerender } = render(
+        <ActivityForm isOpen={false} onClose={() => {}} activity={mockActivity} />
+      )
+
+      rerender(<ActivityForm isOpen onClose={() => {}} activity={mockActivity} />)
+
+      await waitFor(() =>
+        expect(screen.getByRole('dialog')).toContainElement(document.activeElement as HTMLElement)
+      )
     })
 
     it('should not show date logging section in edit mode', () => {

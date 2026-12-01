@@ -207,3 +207,24 @@ describe('the focus after confirming an import', () => {
     await waitFor(() => expect(opener).toHaveFocus())
   })
 })
+
+/**
+ * Import did not take the focus as it opened (#246): it stayed on what opened it, Settings'
+ * row or the line under the empty month, and Tab went on behind the dialog. Somebody on a
+ * keyboard or a screen reader opened Import and was not in it.
+ */
+describe('the focus as Import opens', () => {
+  it('goes into the dialog', async () => {
+    const opener = document.createElement('button')
+    document.body.append(opener)
+    opener.focus()
+    const { rerender } = render(<ImportModal isOpen={false} onClose={vi.fn()} />)
+
+    rerender(<ImportModal isOpen onClose={vi.fn()} />)
+
+    await waitFor(() =>
+      expect(screen.getByRole('dialog')).toContainElement(document.activeElement as HTMLElement)
+    )
+    opener.remove()
+  })
+})

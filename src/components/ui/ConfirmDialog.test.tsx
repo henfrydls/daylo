@@ -180,6 +180,18 @@ describe('ConfirmDialog', () => {
   })
 
   describe('Focus management', () => {
+    // In the app it is in the page closed and then opened, and the dialog is put on the
+    // page a render after that: the cancel button was looked for before it was there.
+    it('focuses the cancel button when it opens after being closed', async () => {
+      const { rerender } = render(<ConfirmDialog {...defaultProps} isOpen={false} />)
+
+      rerender(<ConfirmDialog {...defaultProps} isOpen />)
+
+      await waitFor(() => {
+        expect(screen.getByTestId('confirm-dialog-cancel')).toHaveFocus()
+      })
+    })
+
     it('should focus the cancel button when dialog opens', async () => {
       render(<ConfirmDialog {...defaultProps} />)
 
