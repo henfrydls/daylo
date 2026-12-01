@@ -60,7 +60,21 @@ export function giveFocusBack(element: HTMLElement): void {
     element.focus({ preventScroll: true })
     return
   }
-  element.focus({ preventScroll: true, focusVisible: false } as FocusOptions)
+  focusQuietly(element, true)
+}
+
+/**
+ * Focus sent somewhere new for whoever is driving: the ring for the keyboard, none after a
+ * press or a tap. Unlike giving it back, the engine scrolls the element into view, because
+ * here the point is to show the person where they were taken.
+ */
+export function focusAsDriven(element: HTMLElement): void {
+  if (keyboard) focusFromKeyboard(element)
+  else focusQuietly(element, false)
+}
+
+function focusQuietly(element: HTMLElement, preventScroll: boolean): void {
+  element.focus({ preventScroll, focusVisible: false } as FocusOptions)
   if (!element.matches(':focus-visible')) return
   element.setAttribute('data-focus-quiet', '')
   element.addEventListener('blur', () => element.removeAttribute('data-focus-quiet'), {

@@ -12,6 +12,7 @@ import App from './App'
 import { STORAGE_KEY, useCalendarStore } from './store'
 import { useRescueStore } from './store/rescue'
 import { formatDate } from './lib/dates'
+import { followInputModality } from './lib/quietFocus'
 
 const NOW = '2026-09-01T00:00:00.000Z'
 
@@ -199,6 +200,106 @@ describe('the way into settings', () => {
     await openSettings()
 
     expect(screen.queryByTestId('reminder-switch')).not.toBeInTheDocument()
+  })
+})
+
+// #204: the two entries of the menu were one door. "Daily reminder" now opens Settings at
+// the reminder, and the corner of an Android phone is the menu from the first frame rather
+// than a gear that turns into one when the answer about reminders arrives.
+describe('the menu on Android', () => {
+  const PHONE = 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 Version/4.0 wv'
+
+  function onAndroid() {
+    inTheApp.yes = true
+    vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue(PHONE)
+  }
+
+  /** Whether index.css draws the ring on it: the engine's own, or the marks quietFocus leaves. */
+  function ringed(element: HTMLElement) {
+    return (
+      (element.matches(':focus-visible') && !element.hasAttribute('data-focus-quiet')) ||
+      element.hasAttribute('data-focus-keyboard')
+    )
+  }
+
+  it('puts the focus on the reminder switch, without a ring after a tap', async () => {
+    onAndroid()
+    remindersAvailable.mockResolvedValue(true)
+    const stop = followInputModality(window)
+    render(<App />)
+    await act(async () => {})
+
+    await openTheMenu()
+    await userEvent.click(screen.getByText('Daily reminder'))
+
+    const toggle = await screen.findByTestId('reminder-switch')
+    await waitFor(() => expect(document.activeElement).toBe(toggle))
+    expect(ringed(toggle)).toBe(false)
+    stop()
+  })
+
+  it('gives the reminder switch the ring when it was chosen with the keyboard', async () => {
+    onAndroid()
+    remindersAvailable.mockResolvedValue(true)
+    const stop = followInputModality(window)
+    render(<App />)
+    await act(async () => {})
+
+    screen.getAllByLabelText('More options')[0].closest('button')!.focus()
+    await userEvent.keyboard('{Enter}')
+    // The first entry is the reminder: there is no update waiting here.
+    await userEvent.keyboard('{ArrowDown}{Enter}')
+
+    const toggle = await screen.findByTestId('reminder-switch')
+    await waitFor(() => expect(document.activeElement).toBe(toggle))
+    expect(ringed(toggle)).toBe(true)
+    stop()
+  })
+
+  it('leaves the focus alone when Settings is what was chosen', async () => {
+    onAndroid()
+    remindersAvailable.mockResolvedValue(true)
+    render(<App />)
+    await act(async () => {})
+
+    await openTheMenu()
+    await userEvent.click(screen.getByText('Settings'))
+
+    const toggle = await screen.findByTestId('reminder-switch')
+    // Long enough for the reminder's way in to have done its work, were it to.
+    await act(async () => {})
+    expect(document.activeElement).not.toBe(toggle)
+  })
+
+  it('is the menu from the first frame, before anything has said there are reminders', () => {
+    onAndroid()
+    remindersAvailable.mockReturnValue(new Promise(() => {}))
+    render(<App />)
+
+    expect(screen.getAllByLabelText('More options').length).toBeGreaterThan(0)
+    expect(screen.queryAllByTestId('settings-button')).toHaveLength(0)
+  })
+
+  it('keeps the menu and drops the entry when there turn out to be no reminders', async () => {
+    onAndroid()
+    remindersAvailable.mockResolvedValue(false)
+    render(<App />)
+    await act(async () => {})
+
+    await openTheMenu()
+
+    expect(screen.queryByText('Daily reminder')).not.toBeInTheDocument()
+    await userEvent.click(screen.getAllByText('Settings')[0])
+    expect(await screen.findByTestId('settings')).toBeInTheDocument()
+  })
+
+  it('is still the gear in the desktop app, where there is never a reminder', () => {
+    inTheApp.yes = true
+    remindersAvailable.mockReturnValue(new Promise(() => {}))
+    render(<App />)
+
+    expect(screen.queryAllByLabelText('More options')).toHaveLength(0)
+    expect(screen.getAllByTestId('settings-button').length).toBeGreaterThan(0)
   })
 })
 
