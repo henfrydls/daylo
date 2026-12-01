@@ -9,7 +9,7 @@ import {
   useFocusTrap,
   useKeyboardRing,
 } from '../../hooks'
-import { ChevronLeftIcon, ChevronRightIcon, Switch, XIcon } from '../ui'
+import { Button, ChevronLeftIcon, ChevronRightIcon, Switch, XIcon } from '../ui'
 import { WhatGetsSent } from './WhatGetsSent'
 import { turnOffCheckin, turnOnCheckin } from '../../lib/checkin'
 import { isTauri } from '@tauri-apps/api/core'
@@ -40,11 +40,9 @@ interface SettingsProps {
   updates: {
     supported: boolean
     status: UpdateStatus
-    /** The version waiting, for the small word beside the number. */
-    waiting: string | null
     /** Ask. Never installs, whatever has been found. */
     check: () => void
-    /** Install, which closes Daylo and opens it again. */
+    /** The New version button: update, download, or restart, as the status says. */
     install: () => void
   }
   version: string
@@ -385,59 +383,56 @@ export function Settings({
           </Section>
 
           <Section title="About">
+            {/* Two rows of the same shape, one per version, each with its label: the
+                number this copy is, and the one it can get. */}
             <div className="flex min-h-[48px] items-center justify-between gap-3 py-3">
               {updates.supported ? (
                 // The whole row asks and never installs: it is wide, it is in a list
                 // somebody scrolls with a thumb, and installing closes Daylo and opens it
-                // again. Only the word beside the number does that.
+                // again. Only the button in the row below does that.
                 <button
                   type="button"
                   onClick={updates.check}
                   data-testid="settings-check"
                   className="-mx-1 flex min-h-[44px] flex-1 items-center justify-between gap-3 rounded-lg px-1 text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
                 >
-                  <span className="text-gray-900">Version</span>
-                  <span className="flex items-center gap-3">
-                    <span className="text-gray-500">{version}</span>
+                  <span className="min-w-0">
+                    <span className="block text-gray-900">Your version</span>
+                    {/* Hidden from screen readers, who read it in the region below
+                        instead: inside the button it would also be part of the row's
+                        name, and the same words would be said twice. */}
+                    {quiet(updates.status) === null ? null : (
+                      <span
+                        className="mt-0.5 block text-sm text-gray-500"
+                        aria-hidden="true"
+                        data-testid="settings-update-status"
+                      >
+                        {quiet(updates.status)}
+                      </span>
+                    )}
                   </span>
+                  <span className="text-gray-500">{version}</span>
                 </button>
               ) : (
                 <>
-                  <span className="text-gray-900">Version</span>
+                  <span className="text-gray-900">Your version</span>
                   <span className="text-gray-500">{version}</span>
                 </>
               )}
-              {updates.waiting === null ? null : (
-                <button
-                  type="button"
-                  onClick={updates.install}
-                  data-testid="settings-update"
-                  className="min-h-[44px] rounded-lg px-2 text-sm font-medium text-emerald-700 underline focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
-                >
-                  {/* The button does what it says, or it says what it does. Where Daylo
-                      can replace itself this updates; where it cannot, pressing it opens
-                      the downloads page, and on a phone it can never install anything. A
-                      .deb and an unknown format have always been in the second group and
-                      were told "Update" all the same. */}
-                  {updates.status.kind === 'available' && !updates.status.canInstall
-                    ? 'Download'
-                    : 'Update'}
-                </button>
-              )}
             </div>
-            {/* Under the version rather than beside it, and taking no room when there is
-                nothing to say: a row of its own left an empty band with a line above and
-                below it, which reads as something missing. The element stays in the page
-                either way, because a live region that arrives at the same moment as its
-                text is one most screen readers do not read. */}
-            <div className="py-3" hidden={said(updates.status) === ''}>
-              <p
-                className="text-sm text-gray-500"
-                aria-live="polite"
-                data-testid="settings-update-status"
-              >
-                {said(updates.status)}
-              </p>
+            {/* The one live region in About, and it holds the content itself rather than a
+                copy of it, so each state is read once whether Settings opens on it or it
+                changes while Settings is open. It is in the page from the first frame,
+                because a live region that arrives with its text is one most screen readers
+                do not read; that is also why opening Settings announces nothing. Outside
+                the row that asks, so it is not part of that button's name. */}
+            <div aria-live="polite" data-testid="settings-update-heard">
+              {/* The quiet line for screen readers: the one under the label is hidden
+                  from them, or it would be read again as part of the row's name. */}
+              <p className="sr-only">{updates.supported ? (quiet(updates.status) ?? '') : ''}</p>
+              {updates.supported ? (
+                <NewVersion status={updates.status} onInstall={updates.install} />
+              ) : null}
             </div>
             <div className="py-3">
               <p className="text-gray-900">Made by DLSLabs</p>
@@ -462,24 +457,72 @@ export function Settings({
   )
 }
 
-/** Nothing at all when nothing is known: a screen that opens knowing nothing claims nothing. */
-function said(status: UpdateStatus): string {
+/**
+ * What sits under "Your version", the way "Off" sits under "Daily reminder". Nothing when
+ * nothing is known, because a screen that opens knowing nothing claims nothing, and
+ * nothing once there is a newer version, because the row below is the news.
+ */
+function quiet(status: UpdateStatus): string | null {
   switch (status.kind) {
     case 'checking':
       return 'Checking…'
     case 'up-to-date':
-      return 'Daylo is up to date.'
-    case 'available':
-      return `Daylo ${status.version} is out.`
-    case 'working':
-      return 'Daylo is updating itself.'
-    case 'restart':
-      return 'Done. Restart Daylo to finish.'
+      return 'Up to date'
     case 'failed':
       return 'Could not check just now.'
-    case 'idle':
-      return ''
+    default:
+      return null
   }
+}
+
+/** What the button in the New version row says, or null while there is nothing to press. */
+function offer(status: UpdateStatus): string | null {
+  switch (status.kind) {
+    // The button does what it says. Where Daylo can replace itself this updates; where it
+    // cannot (a phone, a .deb, an unknown format) pressing it fetches a file or opens the
+    // downloads page, and Download is the word the sheet on the phone uses for that.
+    case 'available':
+      return status.canInstall ? `Update to ${status.version}` : `Download ${status.version}`
+    case 'restart':
+      return 'Restart to finish'
+    default:
+      return null
+  }
+}
+
+/**
+ * The second row, there only while there is a newer version to talk about. It follows the
+ * status alone: on a desktop the card above the calendar may still be up and saying the
+ * same thing, and Settings offering nothing then was a dead end for whoever came here.
+ */
+function NewVersion({ status, onInstall }: { status: UpdateStatus; onInstall: () => void }) {
+  if (status.kind !== 'available' && status.kind !== 'working' && status.kind !== 'restart') {
+    return null
+  }
+  const word = offer(status)
+  return (
+    <div
+      className="flex min-h-[48px] items-center justify-between gap-3 pb-3"
+      data-testid="settings-new-version"
+    >
+      <span className="text-gray-900">New version</span>
+      {word === null ? (
+        <span className="text-gray-500">Updating…</span>
+      ) : (
+        // The app's green button is white on emerald-500, 2.47:1, and this one carries the
+        // version. Emerald-700 is over 5:1. Marked important because it has to win over
+        // the variant's own background, whatever order the two end up in the stylesheet.
+        <Button
+          size="sm"
+          onClick={onInstall}
+          data-testid="settings-update"
+          className="bg-emerald-700! hover:bg-emerald-800!"
+        >
+          {word}
+        </Button>
+      )}
+    </div>
+  )
 }
 
 /**

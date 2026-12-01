@@ -49,7 +49,6 @@ const sectionOf = (node: HTMLElement) =>
 
 function show({
   status = { kind: 'idle' } as UpdateStatus,
-  waiting = null as string | null,
   supported = true,
   hasReminders = false,
   canCheckIn = true,
@@ -64,7 +63,7 @@ function show({
       hasReminders={hasReminders}
       canCheckIn={canCheckIn}
       version="1.4.2"
-      updates={{ supported, status, waiting, check, install }}
+      updates={{ supported, status, check, install }}
     />
   )
 }
@@ -106,30 +105,27 @@ describe('the version row', () => {
    * was pressed, never by what has already been found, because what has been found is
    * exactly what the person pressing cannot see.
    */
-  it('asks, and does not install, even when there is one waiting', async () => {
-    const user = userEvent.setup()
-    show({ waiting: '1.5.0', status: { kind: 'available', version: '1.5.0', canInstall: true } })
+  const offers: UpdateStatus[] = [
+    { kind: 'available', version: '1.5.0', canInstall: true },
+    { kind: 'available', version: '1.5.0', canInstall: false },
+    { kind: 'restart' },
+  ]
+  for (const status of offers) {
+    it(`asks, and does not install, with ${JSON.stringify(status)}`, async () => {
+      const user = userEvent.setup()
+      show({ status })
 
-    await user.click(screen.getByTestId('settings-check'))
+      await user.click(screen.getByTestId('settings-check'))
 
-    expect(check).toHaveBeenCalledOnce()
-    expect(install).not.toHaveBeenCalled()
-  })
+      expect(check).toHaveBeenCalledOnce()
+      expect(install).not.toHaveBeenCalled()
+    })
+  }
 
-  it('installs from the word beside the number, and nowhere else', async () => {
-    const user = userEvent.setup()
-    show({ waiting: '1.5.0', status: { kind: 'available', version: '1.5.0', canInstall: true } })
+  it('says which version this copy is, under a label of its own', () => {
+    show()
 
-    await user.click(screen.getByTestId('settings-update'))
-
-    expect(install).toHaveBeenCalledOnce()
-    expect(check).not.toHaveBeenCalled()
-  })
-
-  it('offers nothing to press when there is nothing waiting', () => {
-    show({ waiting: null })
-
-    expect(screen.queryByTestId('settings-update')).not.toBeInTheDocument()
+    expect(screen.getByTestId('settings-check')).toHaveAccessibleName(/^Your version\s*1\.4\.2$/)
   })
 
   // Where there is no updater the number is a fact and not a button: pressing it would ask
@@ -139,7 +135,116 @@ describe('the version row', () => {
 
     expect(screen.queryByTestId('settings-check')).not.toBeInTheDocument()
     expect(screen.queryByTestId('updates-switch')).not.toBeInTheDocument()
+    expect(screen.getByText('Your version')).toBeInTheDocument()
     expect(screen.getByText('1.4.2')).toBeInTheDocument()
+  })
+})
+
+/**
+ * The second row, "New version", and the one button in About that does something. It
+ * names the version it fetches, so it cannot be read as being about the number above it.
+ */
+describe('the new version row', () => {
+  const row = () => screen.queryByTestId('settings-new-version')
+  const button = () => screen.queryByTestId('settings-update')
+
+  it('says Update to, with the number, where Daylo can replace itself', () => {
+    show({ status: { kind: 'available', version: '1.5.0', canInstall: true } })
+
+    expect(row()).toHaveTextContent('New version')
+    expect(button()).toHaveAccessibleName('Update to 1.5.0')
+  })
+
+  // The phone, and a .deb: pressing it opens a file or a page, and the word is the sheet's.
+  it('says Download, with the number, where pressing it fetches a file', () => {
+    show({ status: { kind: 'available', version: '1.5.0', canInstall: false } })
+
+    expect(row()).toHaveTextContent('New version')
+    expect(button()).toHaveAccessibleName('Download 1.5.0')
+  })
+
+  it('installs from the button, and only from the button', async () => {
+    const user = userEvent.setup()
+    show({ status: { kind: 'available', version: '1.5.0', canInstall: true } })
+
+    await user.click(button()!)
+
+    expect(install).toHaveBeenCalledOnce()
+    expect(check).not.toHaveBeenCalled()
+  })
+
+  // Settings used to show the button only when `waiting` said so, and `waiting` is null
+  // while the desktop card is still up. The row now follows the status alone.
+  it('is there whatever the card above the calendar is doing', () => {
+    show({ status: { kind: 'available', version: '1.5.0', canInstall: true } })
+
+    expect(button()).toBeInTheDocument()
+  })
+
+  it('says it is updating, with nothing to press a second time', () => {
+    show({ status: { kind: 'working' } })
+
+    expect(row()).toHaveTextContent('New version')
+    expect(row()).toHaveTextContent('Updating…')
+    expect(button()).not.toBeInTheDocument()
+  })
+
+  // Before, "Done. Restart Daylo to finish." had nothing to press here: Restart was only on
+  // the card. `install` is the hook's `act`, which restarts in this state.
+  it('offers the restart once it is installed', async () => {
+    const user = userEvent.setup()
+    show({ status: { kind: 'restart' } })
+
+    expect(button()).toHaveAccessibleName('Restart to finish')
+    await user.click(button()!)
+    expect(install).toHaveBeenCalledOnce()
+  })
+
+  const nothingNew: UpdateStatus[] = [
+    { kind: 'idle' },
+    { kind: 'checking' },
+    { kind: 'up-to-date' },
+    { kind: 'failed' },
+  ]
+  for (const status of nothingNew) {
+    it(`is not there for ${status.kind}`, () => {
+      show({ status })
+
+      expect(row()).not.toBeInTheDocument()
+      expect(button()).not.toBeInTheDocument()
+    })
+  }
+
+  // Microsoft Store, Play and snap: the store does the updating (`whatWeMayDo` is
+  // 'silent', so `supported` is false) and About shows the number and nothing else, even
+  // if a status somehow said otherwise.
+  const anything: UpdateStatus[] = [
+    { kind: 'available', version: '1.5.0', canInstall: true },
+    { kind: 'available', version: '1.5.0', canInstall: false },
+    { kind: 'working' },
+    { kind: 'restart' },
+    { kind: 'checking' },
+    { kind: 'up-to-date' },
+    { kind: 'failed' },
+  ]
+  for (const status of anything) {
+    it(`shows nothing but the number in a store copy, with ${JSON.stringify(status)}`, () => {
+      show({ supported: false, status })
+
+      expect(row()).not.toBeInTheDocument()
+      expect(button()).not.toBeInTheDocument()
+      expect(screen.queryByText('New version')).not.toBeInTheDocument()
+      expect(screen.queryByTestId('settings-update-status')).not.toBeInTheDocument()
+      expect(screen.getByTestId('settings-update-heard')).toHaveTextContent('')
+    })
+  }
+
+  // The app's green button is white on emerald-500, 2.47:1. This one carries the version,
+  // so it is drawn on emerald-700, which is over 4.5:1 for the text.
+  it('is dark enough to read', () => {
+    show({ status: { kind: 'available', version: '1.5.0', canInstall: false } })
+
+    expect(button()!.className).toMatch(/(^|\s)bg-emerald-700!(\s|$)/)
   })
 })
 
@@ -258,29 +363,170 @@ describe('the switches', () => {
 })
 
 describe('what it says about a new version', () => {
-  const cases: [UpdateStatus, string][] = [
+  // Short enough to sit under "Your version", the way "Off" sits under "Daily reminder".
+  const quiet: [UpdateStatus, string][] = [
     [{ kind: 'checking' }, 'Checking…'],
-    [{ kind: 'up-to-date' }, 'Daylo is up to date.'],
-    [{ kind: 'available', version: '1.5.0', canInstall: true }, 'Daylo 1.5.0 is out.'],
-    [{ kind: 'working' }, 'Daylo is updating itself.'],
-    [{ kind: 'restart' }, 'Done. Restart Daylo to finish.'],
+    [{ kind: 'up-to-date' }, 'Up to date'],
     [{ kind: 'failed' }, 'Could not check just now.'],
   ]
 
-  for (const [status, words] of cases) {
-    it(`says "${words}" for ${status.kind}`, () => {
+  for (const [status, words] of quiet) {
+    it(`says "${words}" under the label for ${status.kind}`, () => {
       show({ status })
 
-      expect(screen.getByTestId('settings-update-status')).toHaveTextContent(words)
+      const line = screen.getByTestId('settings-update-status')
+      expect(line).toHaveTextContent(words)
+      expect(screen.getByTestId('settings-check')).toContainElement(line)
     })
   }
 
   // Nothing at all before anybody has asked: a screen that opens knowing nothing should
-  // claim nothing, and "up to date" before a check is a claim.
-  it('says nothing at all when nothing is known', () => {
-    show({ status: { kind: 'idle' } })
+  // claim nothing, and "up to date" before a check is a claim. And nothing under the label
+  // once there is a second row: that row is the news.
+  const silent: UpdateStatus[] = [
+    { kind: 'idle' },
+    { kind: 'available', version: '1.5.0', canInstall: true },
+    { kind: 'working' },
+    { kind: 'restart' },
+  ]
+  for (const status of silent) {
+    it(`says nothing under the label for ${status.kind}`, () => {
+      show({ status })
 
-    expect(screen.getByTestId('settings-update-status')).toHaveTextContent('')
+      expect(screen.queryByTestId('settings-update-status')).not.toBeInTheDocument()
+    })
+  }
+
+  // The loose sentences that used to sit under the row are gone, in every state.
+  it('leaves none of the old sentences', () => {
+    const all: UpdateStatus[] = [
+      { kind: 'up-to-date' },
+      { kind: 'available', version: '1.5.0', canInstall: true },
+      { kind: 'working' },
+      { kind: 'restart' },
+    ]
+    for (const status of all) {
+      const { unmount } = show({ status })
+      for (const old of [
+        'Daylo is up to date.',
+        'Daylo 1.5.0 is out.',
+        'Daylo is updating itself.',
+        'Done. Restart Daylo to finish.',
+      ]) {
+        expect(screen.queryByText(old)).not.toBeInTheDocument()
+      }
+      unmount()
+    }
+  })
+})
+
+/**
+ * What a screen reader hears. One live region in About, in the page from the first frame,
+ * and it is the content itself rather than a copy of it: the New version row lives inside
+ * it, and so does the quiet line, as text of its own (the line drawn under the label is
+ * hidden from screen readers, so it is not also part of the row's name). Whatever changes
+ * is announced once, and reading the page, opened or after a change, finds each thing once.
+ */
+describe('what a screen reader hears about a new version', () => {
+  const settingsWith = (status: UpdateStatus) => (
+    <Settings
+      isOpen
+      onClose={vi.fn()}
+      onExport={vi.fn()}
+      onImport={vi.fn()}
+      onFeedback={vi.fn()}
+      hasReminders={false}
+      canCheckIn
+      version="1.4.2"
+      updates={{ supported: true, status, check, install }}
+    />
+  )
+
+  it('keeps one region in the page and changes only its words', () => {
+    const { rerender } = render(settingsWith({ kind: 'idle' }))
+    const region = screen.getByTestId('settings-update-heard')
+    expect(region).toHaveAttribute('aria-live', 'polite')
+    expect(region).toHaveTextContent('')
+
+    const heard: [UpdateStatus, string][] = [
+      [{ kind: 'checking' }, 'Checking…'],
+      [{ kind: 'up-to-date' }, 'Up to date'],
+      [{ kind: 'failed' }, 'Could not check just now.'],
+      [{ kind: 'available', version: '1.5.0', canInstall: true }, 'Update to 1.5.0'],
+      [{ kind: 'working' }, 'Updating…'],
+      [{ kind: 'restart' }, 'Restart to finish'],
+    ]
+    for (const [status, words] of heard) {
+      rerender(settingsWith(status))
+      expect(screen.getByTestId('settings-update-heard')).toBe(region)
+      expect(region).toHaveTextContent(words)
+    }
+  })
+
+  /** The text of About a screen reader reads: everything but what is hidden from it. */
+  const readOut = () => {
+    const about = screen.getByTestId('settings-check').closest('section')!
+    const walker = document.createTreeWalker(about, NodeFilter.SHOW_TEXT)
+    let text = ''
+    for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
+      if (node.parentElement?.closest('[aria-hidden="true"]')) continue
+      text += ` ${node.textContent}`
+    }
+    return text
+  }
+  const times = (text: string, words: string) => text.split(words).length - 1
+
+  const once: [UpdateStatus, string][] = [
+    [{ kind: 'checking' }, 'Checking…'],
+    [{ kind: 'up-to-date' }, 'Up to date'],
+    [{ kind: 'failed' }, 'Could not check just now.'],
+    [{ kind: 'available', version: '1.5.0', canInstall: true }, '1.5.0'],
+    [{ kind: 'available', version: '1.5.0', canInstall: false }, '1.5.0'],
+    [{ kind: 'working' }, 'Updating…'],
+    [{ kind: 'restart' }, 'Restart to finish'],
+    [{ kind: 'restart' }, 'New version'],
+  ]
+  for (const [status, words] of once) {
+    it(`reads "${words}" once for ${status.kind}, opened that way and changed to it`, () => {
+      const { unmount } = render(settingsWith(status))
+      expect(times(readOut(), words)).toBe(1)
+      unmount()
+
+      const { rerender } = render(settingsWith({ kind: 'idle' }))
+      rerender(settingsWith(status))
+      expect(times(readOut(), words)).toBe(1)
+      // And what is read is inside the region, so the change is announced.
+      expect(screen.getByTestId('settings-update-heard')).toHaveTextContent(words)
+    })
+  }
+
+  // Inside the region the button still has a name of its own.
+  it('leaves the button its name', () => {
+    render(settingsWith({ kind: 'available', version: '1.5.0', canInstall: false }))
+
+    expect(screen.getByRole('button', { name: 'Download 1.5.0' })).toBeInTheDocument()
+  })
+
+  it('has no other live region in About', () => {
+    render(settingsWith({ kind: 'checking' }))
+
+    const about = screen.getByTestId('settings-check').closest('section')!
+    expect(about.querySelectorAll('[aria-live]')).toHaveLength(1)
+  })
+
+  it('does not say the line under the label a second time', () => {
+    render(settingsWith({ kind: 'up-to-date' }))
+
+    expect(screen.getByTestId('settings-update-status')).toHaveAttribute('aria-hidden', 'true')
+    expect(screen.getByTestId('settings-check')).toHaveAccessibleName(/^Your version\s*1\.4\.2$/)
+  })
+
+  it('is not part of the row that asks', () => {
+    render(settingsWith({ kind: 'checking' }))
+
+    expect(screen.getByTestId('settings-check')).not.toContainElement(
+      screen.getByTestId('settings-update-heard')
+    )
   })
 })
 
@@ -646,7 +892,7 @@ describe('send feedback', () => {
         hasReminders={false}
         canCheckIn
         version="1.4.2"
-        updates={{ supported: true, status: { kind: 'idle' }, waiting: null, check, install }}
+        updates={{ supported: true, status: { kind: 'idle' }, check, install }}
       />
     )
 
@@ -672,7 +918,7 @@ describe('send feedback', () => {
         hasReminders={false}
         canCheckIn
         version="1.4.2"
-        updates={{ supported: true, status: { kind: 'idle' }, waiting: null, check, install }}
+        updates={{ supported: true, status: { kind: 'idle' }, check, install }}
       />
     )
 
@@ -683,23 +929,6 @@ describe('send feedback', () => {
 
     expect(onFeedback).toHaveBeenCalledOnce()
     expect(click.defaultPrevented).toBe(true)
-  })
-})
-
-describe('the word on the version row', () => {
-  // The button does what it says or it says what it does. Where the app can replace
-  // itself it updates; where it cannot, and on a phone it never can, pressing it opens a
-  // page and the word has to be the one that describes that.
-  it('says Update where Daylo can replace itself', () => {
-    show({ status: { kind: 'available', version: '1.5.0', canInstall: true }, waiting: '1.5.0' })
-
-    expect(screen.getByTestId('settings-update')).toHaveTextContent('Update')
-  })
-
-  it('says Download where pressing it opens a page instead', () => {
-    show({ status: { kind: 'available', version: '1.5.0', canInstall: false }, waiting: '1.5.0' })
-
-    expect(screen.getByTestId('settings-update')).toHaveTextContent('Download')
   })
 })
 
@@ -836,7 +1065,7 @@ describe('Tab with Settings open', () => {
           hasReminders={false}
           canCheckIn
           version="1.4.2"
-          updates={{ supported: true, status: { kind: 'idle' }, waiting: null, check, install }}
+          updates={{ supported: true, status: { kind: 'idle' }, check, install }}
         />
       </>
     )

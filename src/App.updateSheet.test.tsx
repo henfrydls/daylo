@@ -545,6 +545,24 @@ describe('on a desktop, nothing changes', () => {
       'Settings, update available'
     )
   })
+
+  // With the card still up the hook's `waiting` is null, and Settings used to offer
+  // nothing but a sentence. It has the button now, and pressing it takes the update the
+  // card is offering.
+  it('offers the update in Settings while the card is still up', async () => {
+    const download = vi.fn()
+    check.mockResolvedValue({ version: '1.6.2', download, install: vi.fn() })
+    render(<App />)
+    await screen.findByTestId('update-notice')
+
+    await userEvent.click(screen.getAllByTestId('settings-button')[0])
+    await screen.findByTestId('settings')
+
+    const update = screen.getByTestId('settings-update')
+    expect(update).toHaveAccessibleName('Update to 1.6.2')
+    await userEvent.click(update)
+    await waitFor(() => expect(download).toHaveBeenCalledOnce())
+  })
 })
 
 /** What review found on the first version of this change. */
