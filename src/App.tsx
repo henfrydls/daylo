@@ -50,6 +50,7 @@ import { onScreen } from './lib/onScreen'
 import { BesideContext } from './lib/beside'
 import { UpdateDot } from './components/updates/UpdateDot'
 import { UpdateNotice } from './components/updates/UpdateNotice'
+import { isOffer } from './components/updates/offers'
 import { UpdateSheet } from './components/updates/UpdateSheet'
 import { HeaderStreak } from './components/streak/HeaderStreak'
 import { sendComment, sendRating, sendShown } from './lib/feedback'
@@ -776,8 +777,9 @@ function App() {
             {/* Under the header and above the calendar: the only place visible on every
               screen without scrolling, and the same place on a phone and on a desktop. */}
             {/* Not on the loose APK, which says it in a sheet instead (see UpdateSheet). */}
-            {/* The card that says a write failed goes first. Only the update's offer waits
-                behind it and comes back when it is closed. Once an update is being taken
+            {/* The card that says a write failed goes first. Only the update's offers
+                (isOffer: Update, the downloads page) wait behind it and come back when it
+                is closed. Once an update is being taken
                 (downloading, installing, asking for a restart, or saying how it went) the
                 update card stands under it: it is narrating something that is happening,
                 and "Daylo will close and open again" hidden would be the app restarting
@@ -785,7 +787,7 @@ function App() {
             {saveNoticeUp ? <SaveNotice onExport={openExport} /> : null}
             {updates.notice === null ||
             updates.apk ||
-            (saveNoticeUp && updates.notice.kind === 'available') ? null : (
+            (saveNoticeUp && isOffer(updates.notice)) ? null : (
               <UpdateNotice state={updates.notice} onAct={updates.act} onLater={updates.later} />
             )}
 

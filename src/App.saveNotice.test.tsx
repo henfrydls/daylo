@@ -318,6 +318,26 @@ describe('on a desktop, with the update card up', () => {
     expect(await screen.findByTestId('update-notice')).toBeInTheDocument()
   })
 
+  // A copy the updater will not replace (here a .deb) is offered the downloads page instead.
+  // That is an offer too, and waits behind the save card like "Update" does.
+  it('keeps the offer of the downloads page behind it, and gives it back when closed', async () => {
+    platform.format = 'deb'
+    render(<App />)
+    expect(await screen.findByTestId('update-notice')).toHaveTextContent(
+      'Get it from the downloads page'
+    )
+    writeFailed()
+
+    expect(await screen.findByTestId('save-notice')).toBeInTheDocument()
+    expect(screen.queryByTestId('update-notice')).not.toBeInTheDocument()
+
+    await userEvent.click(within(card()!).getByRole('button', { name: 'Dismiss' }))
+
+    expect(await screen.findByTestId('update-notice')).toHaveTextContent(
+      'Get it from the downloads page'
+    )
+  })
+
   // Only the offer waits behind it. Once an update is being taken the card is narrating
   // something that is happening, and "Daylo will close and open again" hidden behind it
   // would be the app restarting without a word, losing what Export was there to save.
