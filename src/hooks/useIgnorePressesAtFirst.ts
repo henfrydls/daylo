@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 
 /**
  * Lets the presses on a surface that has just come up go nowhere for a moment.
@@ -13,10 +13,20 @@ import { useEffect } from 'react'
  * Caught on the document in the capture phase, before React sees it, because React listens
  * on the page's containers below it. Keys are left alone, so Escape and Android's back
  * close it at once. Each opening gets its own moment.
+ *
+ * Returns whether presses count again, for a surface to say so on the page: a browser
+ * driven by a script presses far sooner than a person, and has to be able to wait for it.
  */
-export function useIgnorePressesAtFirst(isOpen: boolean, inside: string, ms: number): void {
+export function useIgnorePressesAtFirst(isOpen: boolean, inside: string, ms: number): boolean {
+  const [armed, setArmed] = useState(false)
+
   useEffect(() => {
-    if (!isOpen) return
+    if (!isOpen) {
+      /* eslint-disable react-hooks/set-state-in-effect */
+      setArmed(false)
+      /* eslint-enable react-hooks/set-state-in-effect */
+      return
+    }
     const swallow = (event: Event) => {
       const target = event.target
       if (!(target instanceof Element)) return
@@ -26,12 +36,18 @@ export function useIgnorePressesAtFirst(isOpen: boolean, inside: string, ms: num
     }
     const kinds = ['pointerdown', 'mousedown', 'click'] as const
     for (const kind of kinds) document.addEventListener(kind, swallow, true)
-    const armed = setTimeout(() => {
-      for (const kind of kinds) document.removeEventListener(kind, swallow, true)
-    }, ms)
-    return () => {
-      clearTimeout(armed)
+    const stop = () => {
       for (const kind of kinds) document.removeEventListener(kind, swallow, true)
     }
+    const timer = setTimeout(() => {
+      stop()
+      setArmed(true)
+    }, ms)
+    return () => {
+      clearTimeout(timer)
+      stop()
+    }
   }, [isOpen, inside, ms])
+
+  return armed && isOpen
 }

@@ -130,7 +130,10 @@ describe('a double click on a day', () => {
     show()
 
     await user.click(theDay())
+    // Said on the page, for the end-to-end tests that have to wait for it.
+    expect(screen.getByTestId('quicklog-modal')).toHaveAttribute('data-armed', 'false')
     await wait(QUICK_LOG_ARMS_AFTER)
+    expect(screen.getByTestId('quicklog-modal')).toHaveAttribute('data-armed', 'true')
     await user.click(screen.getAllByTestId('quicklog-activity-checkbox')[0])
 
     expect(useCalendarStore.getState().logs).toMatchObject([

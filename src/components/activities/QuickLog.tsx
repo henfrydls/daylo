@@ -82,7 +82,7 @@ export const QuickLog = memo(function QuickLog() {
 
   // The sheet and its veil, which is all inside this piece. Keys are left alone, so Escape
   // and Android's back close it at once.
-  useIgnorePressesAtFirst(
+  const armed = useIgnorePressesAtFirst(
     isOpen,
     '[data-testid="quicklog-modal"], [data-backdrop]',
     QUICK_LOG_ARMS_AFTER
@@ -397,6 +397,9 @@ export const QuickLog = memo(function QuickLog() {
             : 'translate-y-full opacity-0 sm:translate-y-0 sm:scale-95'
         }`}
         data-testid="quicklog-modal"
+        // Whether presses count yet. For the end-to-end tests, which press far sooner
+        // than a person can and have to wait for this.
+        data-armed={armed}
         role="dialog"
         aria-modal="true"
         aria-labelledby="quicklog-title"
