@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { act, render, screen, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import App from './App'
 import { useCalendarStore } from './store'
@@ -363,8 +363,11 @@ describe('on a desktop, with the update card up', () => {
     await userEvent.click(screen.getAllByTestId('settings-button')[0])
     await userEvent.click(await screen.findByTestId('settings-update'))
 
+    // The card is already there when each step begins, so finding it says nothing about
+    // its words. They are waited for: Restart comes only after the relaunch has been tried
+    // and refused, and that goes through an import that can take longer than a few ticks.
     const both = async (text: string) => {
-      expect(await screen.findByTestId('update-notice')).toHaveTextContent(text)
+      await waitFor(() => expect(screen.getByTestId('update-notice')).toHaveTextContent(text))
       expect(screen.getByTestId('save-notice')).toBeInTheDocument()
     }
     await both('Downloading…')
