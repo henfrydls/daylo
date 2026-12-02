@@ -133,7 +133,7 @@ export function ExportModal({ isOpen, onClose }: ExportModalProps) {
               value="json"
               checked={format === 'json'}
               onChange={() => setFormat('json')}
-              className="mt-0.5 h-4 w-4 text-emerald-500 border-gray-300 focus:ring-emerald-500"
+              className="app-radio mt-0.5"
             />
             <div className="flex-1">
               <div className="flex items-center gap-2">
@@ -155,7 +155,7 @@ export function ExportModal({ isOpen, onClose }: ExportModalProps) {
               value="csv"
               checked={format === 'csv'}
               onChange={() => setFormat('csv')}
-              className="mt-0.5 h-4 w-4 text-emerald-500 border-gray-300 focus:ring-emerald-500"
+              className="app-radio mt-0.5"
             />
             <div className="flex-1">
               <span className="font-medium text-gray-900">CSV</span>

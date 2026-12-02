@@ -153,3 +153,16 @@ describe('the focus as Export opens', () => {
     opener.remove()
   })
 })
+
+// A native radio is drawn by the platform: the accent of the GTK theme on Linux, which was
+// red or orange, and whatever the system says on a Mac or a phone. .app-radio draws it in
+// Daylo's colours (index.css).
+describe('the format choice', () => {
+  it('draws both radios as the app does', () => {
+    renderModal()
+
+    const radios = screen.getAllByRole('radio')
+    expect(radios).toHaveLength(2)
+    for (const radio of radios) expect(radio).toHaveClass('app-radio')
+  })
+})

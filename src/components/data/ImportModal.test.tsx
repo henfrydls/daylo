@@ -312,3 +312,15 @@ describe('the focus as Import opens', () => {
     opener.remove()
   })
 })
+
+// As in Export: the platform's radio took the colour of the desktop theme. See .app-radio.
+describe('the import mode choice', () => {
+  it('draws both radios as the app does', async () => {
+    render(<ImportModal isOpen onClose={vi.fn()} />)
+    await load(backup())
+
+    const radios = screen.getAllByRole('radio')
+    expect(radios).toHaveLength(2)
+    for (const radio of radios) expect(radio).toHaveClass('app-radio')
+  })
+})

@@ -390,7 +390,7 @@ export function ImportModal({ isOpen, onClose }: ImportModalProps) {
                   value="merge"
                   checked={importMode === 'merge'}
                   onChange={() => setImportMode('merge')}
-                  className="mt-0.5 h-4 w-4 text-emerald-500 border-gray-300 focus:ring-emerald-500"
+                  className="app-radio mt-0.5"
                 />
                 <div className="flex-1">
                   <span className="font-medium text-gray-900">Merge with existing</span>
@@ -407,7 +407,7 @@ export function ImportModal({ isOpen, onClose }: ImportModalProps) {
                   value="replace"
                   checked={importMode === 'replace'}
                   onChange={() => setImportMode('replace')}
-                  className="mt-0.5 h-4 w-4 text-emerald-500 border-gray-300 focus:ring-emerald-500"
+                  className="app-radio mt-0.5"
                 />
                 <div className="flex-1">
                   <div className="flex items-center gap-2">
