@@ -38,11 +38,7 @@ function inFront(): OpenTrap | undefined {
  * focus away it gives it to the trap in front and not to the page behind it.
  */
 export function frontTrap(): HTMLElement | null {
-  for (let at = openTraps.length - 1; at >= 0; at--) {
-    const container = openTraps[at].current
-    if (container !== null) return container
-  }
-  return null
+  return inFront()?.container.current ?? null
 }
 
 /**

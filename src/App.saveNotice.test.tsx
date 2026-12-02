@@ -341,7 +341,10 @@ describe('beside the streak panel', () => {
     remindersAvailable.mockResolvedValue(false)
     platform.published = null
     useCalendarStore.setState({
-      logs: [{ id: 'l1', activityId: 'a1', date: day(0), completed: true, createdAt: NOW }],
+      logs: [
+        { id: 'l1', activityId: 'a1', date: day(0), completed: true, createdAt: NOW },
+        { id: 'l2', activityId: 'a1', date: day(1), completed: true, createdAt: NOW },
+      ],
     })
   })
 
