@@ -45,8 +45,10 @@ describe('YearProgressBar', () => {
   // 68%. The percentage is the year's: the active days over the days gone by. It belongs
   // with those two numbers, and "Best" stands alone with its month.
   describe('where the year percentage sits', () => {
+    // Twenty days in March and one in January: two months with something in them, so
+    // there is a best one to name.
     const marchLogs = () => {
-      const logsByDate = new Map<string, number>()
+      const logsByDate = new Map<string, number>([['2024-01-10', 1]])
       for (let d = 1; d <= 20; d++) {
         logsByDate.set(`2024-03-${String(d).padStart(2, '0')}`, 1)
       }
@@ -56,10 +58,10 @@ describe('YearProgressBar', () => {
     it('reads with the days it is counted from', () => {
       render(<YearProgressBar {...defaultProps} logsByDate={marchLogs()} />)
 
-      // 20 of 167 is 12%.
+      // 21 of 167 is 13%.
       const days = screen.getByText(/of 167 days so far/)
-      expect(days.textContent).toBe('20 of 167 days so far · 12%')
-      expect(days).toContainElement(screen.getByText('12%'))
+      expect(days.textContent).toBe('21 of 167 days so far · 13%')
+      expect(days).toContainElement(screen.getByText('13%'))
     })
 
     it('is not beside the best month', () => {
@@ -71,7 +73,7 @@ describe('YearProgressBar', () => {
       // Climb from the percentage to the first group that also holds "Best". If they were
       // neighbours that would be a little group of their own; it has to be the whole row,
       // the one that also holds the days.
-      let group: HTMLElement | null = screen.getByText('12%')
+      let group: HTMLElement | null = screen.getByText('13%')
       while (group && !group.textContent?.includes('Best')) group = group.parentElement
       expect(group).toContainElement(screen.getByText(/of 167 days so far/))
     })
@@ -125,7 +127,7 @@ describe('YearProgressBar', () => {
   })
 
   it('should show best month', () => {
-    const logsByDate = new Map<string, number>()
+    const logsByDate = new Map<string, number>([['2024-02-03', 1]])
     // Add many logs in March
     for (let d = 1; d <= 20; d++) {
       logsByDate.set(`2024-03-${String(d).padStart(2, '0')}`, 1)
@@ -135,6 +137,74 @@ describe('YearProgressBar', () => {
 
     expect(screen.getByText('Mar')).toBeInTheDocument()
     expect(screen.getByText(/Best:/)).toBeInTheDocument()
+  })
+
+  // "Best: Nov" in the first month of using Daylo names the only month there is. Best
+  // means something once there are two months to choose between.
+  describe('the best month, while there is only one', () => {
+    it('is not named when only one month has a day done', () => {
+      const logsByDate = new Map<string, number>()
+      for (let d = 1; d <= 20; d++) {
+        logsByDate.set(`2024-03-${String(d).padStart(2, '0')}`, 1)
+      }
+
+      render(<YearProgressBar {...defaultProps} logsByDate={logsByDate} />)
+
+      expect(screen.getByTestId('year-progress-bar')).not.toHaveTextContent(/Best/)
+    })
+
+    it('is named from the second month on, even with a single day in it', () => {
+      const logsByDate = new Map<string, number>([['2024-04-02', 1]])
+      for (let d = 1; d <= 20; d++) {
+        logsByDate.set(`2024-03-${String(d).padStart(2, '0')}`, 1)
+      }
+
+      render(<YearProgressBar {...defaultProps} logsByDate={logsByDate} />)
+
+      expect(screen.getByText(/Best:/).textContent).toBe('Best: Mar')
+    })
+
+    // "Only one month with data" is the first month of using Daylo, not the first month of
+    // every year. Somebody with years behind them would otherwise lose "Best" all January.
+    it('is named in a January that follows months done in the years before', () => {
+      vi.setSystemTime(new Date(2025, 0, 20))
+      const logsByDate = new Map<string, number>([
+        ['2024-11-05', 1],
+        ['2024-12-10', 1],
+      ])
+      for (let d = 1; d <= 15; d++) {
+        logsByDate.set(`2025-01-${String(d).padStart(2, '0')}`, 1)
+      }
+
+      render(<YearProgressBar {...defaultProps} year={2025} logsByDate={logsByDate} />)
+
+      expect(screen.getByText(/Best:/).textContent).toBe('Best: Jan')
+    })
+
+    // Months done in other years let "Best" be named, but only a month of the year on
+    // screen can be it: a year with nothing done in it has no best month.
+    it('is not named for a year with nothing done, whatever came before', () => {
+      const logsByDate = new Map<string, number>([
+        ['2023-03-05', 1],
+        ['2023-04-10', 1],
+      ])
+
+      render(<YearProgressBar {...defaultProps} logsByDate={logsByDate} />)
+
+      expect(screen.getByTestId('year-progress-bar')).not.toHaveTextContent(/Best/)
+    })
+
+    // A day still to come is not a month with data: it is not counted anywhere else.
+    it('does not count a month only a day still to come is in', () => {
+      const logsByDate = new Map<string, number>([['2024-09-02', 1]])
+      for (let d = 1; d <= 20; d++) {
+        logsByDate.set(`2024-03-${String(d).padStart(2, '0')}`, 1)
+      }
+
+      render(<YearProgressBar {...defaultProps} logsByDate={logsByDate} />)
+
+      expect(screen.getByTestId('year-progress-bar')).not.toHaveTextContent(/Best/)
+    })
   })
 
   it('should have proper aria attributes on progress bar', () => {

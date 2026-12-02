@@ -499,7 +499,7 @@ describe('the first day', () => {
     expect(screen.queryByTestId('first-day-door')).not.toBeInTheDocument()
   })
 
-  it('goes from the door to a logged today, with a run of one in the header', async () => {
+  it('goes from the door to a logged today, with nothing in the header yet', async () => {
     render(<App />)
     await act(async () => {})
 
@@ -521,13 +521,13 @@ describe('the first day', () => {
     expect(screen.queryByTestId('first-day-door')).not.toBeInTheDocument()
     expect(screen.getByTestId('fab-button')).toBeInTheDocument()
 
-    const chip = screen.getAllByTestId('streak-chip')[0]
-    expect(chip).toHaveTextContent('1 day')
-    expect(chip.querySelector('[data-testid="streak-flame"]')).toHaveAttribute('data-lit', 'true')
+    // One day is not a run yet: the pill waits for the second.
+    expect(screen.queryAllByTestId('streak-chip')).toHaveLength(0)
   })
 
-  // The run is there from its first day, hollow on the morning after until today is in.
-  it('shows the run of one, hollow, on the second morning', async () => {
+  // The morning after a single day there is still no run to show. The hollow ember that
+  // used to sit in the header here is gone; the Today bar is what says what today would make.
+  it('shows no pill on the second morning, and the bar says what today would make', async () => {
     const yesterday = new Date()
     yesterday.setDate(yesterday.getDate() - 1)
     const date = formatDate(yesterday)
@@ -538,11 +538,37 @@ describe('the first day', () => {
     render(<App />)
     await act(async () => {})
 
-    const chip = screen.getAllByTestId('streak-chip')[0]
-    expect(chip).toHaveTextContent('1 day')
-    expect(chip.querySelector('[data-testid="streak-flame"]')).toHaveAttribute('data-lit', 'false')
+    expect(screen.queryAllByTestId('streak-chip')).toHaveLength(0)
     expect(screen.getAllByTestId('today-bar-line')[0]).toHaveTextContent(
       'Log today to make 2 days in a row'
+    )
+  })
+
+  // And from the second day in a row it is there, at both widths, lit with today in.
+  it('shows the pill from two days in a row', async () => {
+    const yesterday = new Date()
+    yesterday.setDate(yesterday.getDate() - 1)
+    const before = formatDate(yesterday)
+    const today = formatDate(new Date())
+    useCalendarStore.setState({
+      activities: [habit],
+      logs: [before, today].map((date) => ({
+        id: date,
+        activityId: 'a1',
+        date,
+        completed: true,
+        createdAt: date,
+      })),
+    })
+    render(<App />)
+    await act(async () => {})
+
+    const chips = screen.getAllByTestId('streak-chip')
+    expect(chips).toHaveLength(2)
+    expect(chips[0]).toHaveTextContent(/^2 days$/)
+    expect(chips[0].querySelector('[data-testid="streak-flame"]')).toHaveAttribute(
+      'data-lit',
+      'true'
     )
   })
 

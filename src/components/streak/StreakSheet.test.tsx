@@ -342,21 +342,23 @@ describe('the streak panel on a wide screen', () => {
     expect(onOpenChange).toHaveBeenLastCalledWith(false)
   })
 
-  // Untick the one day there was and the run is gone, and with it the chip; the panel has
-  // nothing left to talk about.
+  // Untick one of the two days there were and the run is down to one, which is not a run,
+  // and with it the chip goes; the panel has nothing left to talk about.
   // And it stays gone when a run starts again: ticking today after that should bring back
   // the chip, not a panel nobody opened.
   it('goes with the run, and does not come back with the next one', () => {
     const onOpenChange = vi.fn()
-    const { rerender } = render(<Header surface="panel" streak={1} onOpenChange={onOpenChange} />)
+    const { rerender } = render(<Header surface="panel" streak={2} onOpenChange={onOpenChange} />)
     fireEvent.click(screen.getByTestId('streak-chip'))
+    expect(screen.getByTestId('streak-panel')).toBeInTheDocument()
 
-    rerender(<Header surface="panel" streak={0} onOpenChange={onOpenChange} />)
+    rerender(<Header surface="panel" streak={1} onOpenChange={onOpenChange} />)
+    expect(screen.queryByTestId('streak-chip')).not.toBeInTheDocument()
     expect(screen.queryByTestId('streak-panel')).not.toBeInTheDocument()
     expect(useOpenDialogs.getState().open).toBe(0)
     expect(onOpenChange).toHaveBeenLastCalledWith(false)
 
-    rerender(<Header surface="panel" streak={1} onOpenChange={onOpenChange} />)
+    rerender(<Header surface="panel" streak={2} onOpenChange={onOpenChange} />)
     expect(screen.getByTestId('streak-chip')).toHaveAttribute('aria-expanded', 'false')
     expect(screen.queryByTestId('streak-panel')).not.toBeInTheDocument()
   })

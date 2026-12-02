@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import {
   currentStreak,
+  isARun,
   isBestEver,
   isSecondDay,
   lastDays,
@@ -220,5 +221,19 @@ describe('the last days', () => {
 
     expect(days.map((day) => day.date)).toEqual(['2025-12-31', '2026-01-01', '2026-01-02'])
     expect(days[0].done).toBe(true)
+  })
+})
+
+// The one threshold for saying a run out loud: the pill in the header, the phone's strips
+// and the desktop's rows all ask this, so the four cannot disagree about a single day.
+describe('a run worth saying', () => {
+  it.each([
+    [0, false],
+    [1, false],
+    [2, true],
+    [3, true],
+    [365, true],
+  ])('is %i days: %s', (days, said) => {
+    expect(isARun(days)).toBe(said)
   })
 })

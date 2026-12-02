@@ -178,17 +178,21 @@ describe('the morning after, with the app left open', () => {
   // nothing rebuilds it overnight: it has to be read against the day on screen. Read off
   // the clock with only the logs to watch, it went on saying "today included" the next
   // morning, about a day that had stopped being today.
+  // Two days, because the header says nothing about a single one.
   it('stops counting yesterday as today in the run in the header', async () => {
+    useCalendarStore.setState({ logs: [done('2026-11-12'), done('2026-11-13')] })
     render(<App />)
     await act(async () => {})
+    expect(screen.getAllByTestId('streak-chip')).toHaveLength(2)
     for (const chip of screen.getAllByTestId('streak-chip')) {
-      expect(chip).toHaveAccessibleName('1 day in a row, today included. Show your streak')
+      expect(chip).toHaveAccessibleName('2 days in a row, today included. Show your streak')
     }
 
     await theNextMorningComes(2026, 10, 14)
 
+    expect(screen.getAllByTestId('streak-chip')).toHaveLength(2)
     for (const chip of screen.getAllByTestId('streak-chip')) {
-      expect(chip).toHaveAccessibleName('1 day in a row, today not logged yet. Show your streak')
+      expect(chip).toHaveAccessibleName('2 days in a row, today not logged yet. Show your streak')
     }
   })
 

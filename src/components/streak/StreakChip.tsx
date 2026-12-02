@@ -1,6 +1,7 @@
 import { forwardRef, useEffect, useRef, useState } from 'react'
 import { flameLevelFor } from './flameLevels'
 import { StreakFlame } from './StreakFlame'
+import { isARun } from '../../lib/streaks'
 
 /** How long one digit waits before the next, when the number walks. */
 const A_DIGIT_AT_A_TIME = 100
@@ -20,7 +21,10 @@ const A_DIGIT_AT_A_TIME = 100
 const AS_FAR_AS_IT_WALKS = 3
 
 interface StreakChipProps {
-  /** Days in a row, ending today or yesterday. Zero means there is no run to speak of. */
+  /**
+   * Days in a row, ending today or yesterday. Under two there is no run to speak of, and
+   * no chip (see isARun).
+   */
   streak: number
   /** Whether today is already in it, which is what the flame says without words. */
   todayDone: boolean
@@ -49,6 +53,11 @@ interface StreakChipProps {
  * day that they have nothing, in the one place on the screen they cannot look away from,
  * and it would be the first thing they see every morning until they started again.
  *
+ * Nor with a run of one day (the product owner's call, 1 December): one day is not a run
+ * yet, so the chip arrives on the second day in a row and the first thing it ever says is
+ * "2 days". That also takes away the hollow ember that sat in the header the morning after
+ * a single day.
+ *
  * The desktop is the reason this exists at both widths rather than only on the phone: 107
  * of the 115 copies are desktop, and the Statistics tile that used to carry this number is
  * gone.
@@ -57,16 +66,19 @@ export const StreakChip = forwardRef<HTMLButtonElement, StreakChipProps>(functio
   { streak, todayDone, onOpen, expanded },
   ref
 ) {
-  const shown = useWalkingNumber(streak)
+  const walking = useWalkingNumber(streak)
+  // A number below a run was never on screen, so the chip does not walk up from it: the
+  // render that brings it back says the real number at once, without waiting for the walk
+  // to notice. Without this the second day began by showing "1 day" and walking to 2.
+  const shown = isARun(walking) ? walking : streak
   // The flame follows the number on screen, not the one it is walking to, so the two change
   // in the same frame and never disagree during the walk.
   const level = flameLevelFor(shown)
 
-  if (streak === 0) return null
+  if (!isARun(streak)) return null
 
-  const said = `${streak} ${streak === 1 ? 'day' : 'days'} in a row, ${
-    todayDone ? 'today included' : 'today not logged yet'
-  }`
+  // Always the plural: there is no chip for one day.
+  const said = `${streak} days in a row, ${todayDone ? 'today included' : 'today not logged yet'}`
 
   return (
     <button
@@ -96,9 +108,7 @@ export const StreakChip = forwardRef<HTMLButtonElement, StreakChipProps>(functio
         }`}
       >
         <StreakFlame level={level} lit={todayDone} />
-        <span aria-hidden="true">
-          {shown} {shown === 1 ? 'day' : 'days'}
-        </span>
+        <span aria-hidden="true">{shown} days</span>
       </span>
     </button>
   )
@@ -125,9 +135,11 @@ function useWalkingNumber(target: number): number {
     previous.current = target
 
     // The movement is JavaScript, so the CSS rule that turns animation off never reaches
-    // it and it has to ask for itself.
+    // it and it has to ask for itself. Nor does it walk to or from a number with no chip
+    // (under two days): there is nothing on screen to walk.
     const tooFar = Math.abs(target - from) > AS_FAR_AS_IT_WALKS
-    if (tooFar || prefersLessMovement()) {
+    const unseen = !isARun(from) || !isARun(target)
+    if (tooFar || unseen || prefersLessMovement()) {
       setShown(target)
       return
     }

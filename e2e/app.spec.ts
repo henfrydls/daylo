@@ -411,7 +411,7 @@ test.describe('Activity Tracker App', () => {
     ['a phone', { width: 360, height: 800 }],
     ['a desktop window', { width: 1200, height: 800 }],
   ] as const) {
-    test(`should show the run in the header once today is logged, on ${where}`, async ({
+    test(`should show the run in the header from two days in a row, on ${where}`, async ({
       page,
     }) => {
       await page.setViewportSize(viewport)
@@ -424,9 +424,47 @@ test.describe('Activity Tracker App', () => {
       await page.getByTestId('quicklog-add-activity').click()
       await page.getByTestId('quicklog-done-button').click()
 
+      // One day is not a run yet, so nothing at either width. Today is waited for first:
+      // a count of nothing read before the day is drawn as done would pass for any pill.
       const chip = page.locator('[data-testid="streak-chip"]:visible')
+      await expect(page.locator('[data-testid="today-tile"]:visible')).toHaveClass(/bg-emerald-700/)
+      await expect(page.getByTestId('streak-chip')).toHaveCount(0)
+
+      // Yesterday as well makes two in a row, and the run is there. Written as the next
+      // page starts, not into this one: Daylo writes its state when the page is left, and
+      // that write would put back the days without yesterday.
+      // What is saved has to be there to add to; said here, where a failure can say so,
+      // because an error inside the next page's script would only show as a missing pill.
+      await expect
+        .poll(() => page.evaluate(() => localStorage.getItem('simple-calendar-storage')), {
+          message: 'nothing saved under simple-calendar-storage after logging today',
+        })
+        .not.toBeNull()
+      await page.addInitScript(() => {
+        const key = 'simple-calendar-storage'
+        const raw = localStorage.getItem(key)
+        if (raw === null) return
+        const saved = JSON.parse(raw)
+        if (saved.state.logs.some((log: { id: string }) => log.id === 'yesterday')) return
+        const day = new Date()
+        day.setDate(day.getDate() - 1)
+        const date = [
+          day.getFullYear(),
+          String(day.getMonth() + 1).padStart(2, '0'),
+          String(day.getDate()).padStart(2, '0'),
+        ].join('-')
+        saved.state.logs.push({
+          id: 'yesterday',
+          activityId: saved.state.activities[0].id,
+          date,
+          completed: true,
+          createdAt: date,
+        })
+        localStorage.setItem(key, JSON.stringify(saved))
+      })
+      await page.reload()
       await expect(chip).toHaveCount(1)
-      await expect(chip).toHaveText('1 day')
+      await expect(chip).toHaveText('2 days')
     })
   }
 

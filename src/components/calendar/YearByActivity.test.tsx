@@ -71,9 +71,29 @@ describe('the rows', () => {
 
     expect(row('Hiking')).toHaveTextContent('3 days')
     expect(row('Hiking')).toHaveTextContent('3 day streak')
-    // One day in January, and nothing since: the run is over.
+    // One day in January, and nothing since: the run is over, and a run of nothing is not
+    // said ("0 day streak" told nobody anything). The line is the days alone.
     expect(row('Walk')).toHaveTextContent('1 day')
-    expect(row('Walk')).toHaveTextContent('0 day streak')
+    expect(row('Walk')).not.toHaveTextContent(/streak/)
+    expect(row('Walk')).not.toHaveTextContent('·')
+  })
+
+  // The rule of the pill in the header: one day is not a run yet, so "1 day streak" is not
+  // said either. From two days in a row it is.
+  it('says the run from two days in a row, and nothing about one', () => {
+    paint({
+      logs: [
+        log('a1', '2026-02-10'),
+        log('a1', '2026-03-04'),
+        log('a2', '2026-03-03'),
+        log('a2', '2026-03-04'),
+      ],
+    })
+
+    expect(row('Hiking')).toHaveTextContent('2 days')
+    expect(row('Hiking')).not.toHaveTextContent(/streak/)
+    expect(row('Hiking')).not.toHaveTextContent('·')
+    expect(row('Walk')).toHaveTextContent('2 days · 2 day streak')
   })
 
   // An unticked log is a day with a note on it, not a day the thing was done. Counting it

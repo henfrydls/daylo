@@ -2,6 +2,7 @@ import { memo, useMemo } from 'react'
 import { buildWeekBlocks } from '../../lib/weekBlocks'
 import { formatDate } from '../../lib/dates'
 import { count } from '../../lib/plural'
+import { isARun } from '../../lib/streaks'
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 
@@ -53,7 +54,10 @@ export const ActivityWeekStrip = memo(function ActivityWeekStrip({
           {name}
         </span>
         <span className="text-xs whitespace-nowrap text-gray-500">
-          {count(days, 'day', 'days')} · {streak} streak
+          {/* A run of nothing is not a run, and one day is not a run yet: "0 streak" and
+              "1 streak" said nothing, so the days stand alone until two in a row. */}
+          {count(days, 'day', 'days')}
+          {isARun(streak) ? ` · ${streak} streak` : null}
         </span>
       </div>
 

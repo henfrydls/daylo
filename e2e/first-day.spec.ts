@@ -6,7 +6,8 @@ import { daySheetTakesPresses } from './day-sheet-takes-presses'
  *
  * With no activities the Today bar is the way in. It opens today's sheet on the form, the
  * first activity is born logged on today, and the sheet says so once. The next morning the
- * bar says what today would make. Nothing new is saved for any of it.
+ * bar says what today would make, and the pill in the header arrives once today makes two.
+ * Nothing new is saved for any of it.
  */
 test.use({ ...devices['Pixel 7'], isMobile: true, hasTouch: true })
 
@@ -40,7 +41,8 @@ test('the door leads to a logged today, and the next morning to two days', async
   await expect(page.locator(SHEET)).toHaveCount(0)
   await expect(page.locator('[data-testid="today-tile"]:visible')).toHaveClass(/bg-emerald-700/)
   await expect(page.getByTestId('fab-button')).toBeVisible()
-  await expect(page.locator('[data-testid="streak-chip"]:visible')).toHaveText('1 day')
+  // One day is not a run yet: the pill waits for the second.
+  await expect(page.getByTestId('streak-chip')).toHaveCount(0)
 
   // Once: the next opening of the same sheet says nothing.
   await page.getByTestId('log-today-bar').click()
@@ -55,9 +57,8 @@ test('the door leads to a logged today, and the next morning to two days', async
   await page.reload()
   await expect(page.getByTestId('log-today-bar')).toContainText('Log today to make 2 days in a row')
   await expect(page.locator('[data-testid="today-tile"]:visible')).toHaveClass(/border-dashed/)
-  await expect(
-    page.locator('[data-testid="streak-chip"]:visible [data-testid="streak-flame"]')
-  ).toHaveAttribute('data-lit', 'false')
+  // Still one day: no pill, hollow or otherwise, until today is in.
+  await expect(page.getByTestId('streak-chip')).toHaveCount(0)
   await expect(page.getByText('Yesterday is still open')).toHaveCount(0)
 
   await page.getByTestId('log-today-bar').click()
