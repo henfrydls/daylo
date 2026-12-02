@@ -283,12 +283,14 @@ function Outer({
   first = 'ok',
   innerFallback,
   innerMounted = true,
+  ghost = false,
 }: {
   inner: boolean
   row: boolean
   first?: First
   innerFallback?: () => HTMLElement | null
   innerMounted?: boolean
+  ghost?: boolean
 }) {
   const outer = useRef<HTMLDivElement>(null)
   useFocusTrap(outer, true, { autoFocus: false })
@@ -305,9 +307,16 @@ function Outer({
       )}
       {first === 'ok' || first === 'none' ? null : <button data-testid="next">Next</button>}
       {row ? <button data-testid="bin">Delete</button> : null}
+      <Ghost on={ghost} />
       <Inner open={inner} fallback={innerFallback} mounted={innerMounted} />
     </div>
   )
+}
+/** A trap switched on whose container never reaches the page. */
+function Ghost({ on }: { on: boolean }) {
+  const ref = useRef<HTMLDivElement>(null)
+  useFocusTrap(ref, on, { autoFocus: false })
+  return null
 }
 function Inner({
   open,
@@ -354,6 +363,21 @@ describe('a trap over a trap', () => {
 
     expect(document.activeElement).toBe(byId('add'))
     page.remove()
+  })
+
+  // Underneath is the highest trap that is on the page, the same one Tab and Escape answer
+  // to. One switched on with no container yet is not there to take the focus, and the
+  // focus used to stay where it fell rather than go past it to the panel.
+  it('goes past a trap with no container to the one under it', () => {
+    const { rerender } = render(<Outer inner={false} row />)
+    rerender(<Outer inner={false} row ghost />)
+    byId('bin').focus()
+    rerender(<Outer inner row ghost />)
+    act(() => byId('confirm').focus())
+
+    rerender(<Outer inner={false} row={false} ghost />)
+
+    expect(document.activeElement).toBe(byId('add'))
   })
 
   it.each([
