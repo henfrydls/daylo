@@ -201,6 +201,26 @@ describe('the card that says a write failed', () => {
     expect(screen.queryByTestId('settings')).not.toBeInTheDocument()
   })
 
+  // Export has done the card's job: it goes, so it no longer covers the header or the
+  // dialog's own close on a short phone. The same close as the cross, so a later failure
+  // brings it back on the same rules.
+  it('goes away when Export is pressed, and comes back after another failure', async () => {
+    render(<App />)
+    await settle()
+    writeFailed()
+
+    await userEvent.click(
+      within(await screen.findByTestId('save-notice')).getByRole('button', { name: 'Export' })
+    )
+
+    expect(await screen.findByRole('dialog', { name: /export/i })).toBeInTheDocument()
+    await waitFor(() => expect(card()).not.toBeInTheDocument())
+    expect(useSaveNotice.getState().up).toBe(false)
+
+    writeFailed()
+    expect(await screen.findByTestId('save-notice')).toBeInTheDocument()
+  })
+
   it('comes back after another failure once it was closed', async () => {
     render(<App />)
     await settle()
@@ -384,6 +404,9 @@ describe('the focus, when it is closed', () => {
           width: 100,
           height: bottom - top,
         }) as DOMRect
+      // Another <header> on the page, before App's: a dialog's, say. Tall enough that,
+      // taken for App's, nothing would be in view under it.
+      if (this.hasAttribute('data-stray')) return box(0, 900)
       if (this.tagName === 'HEADER') return box(0, 100)
       return where.get(this) === 'off' ? box(-400, -360) : box(200, 240)
     })
@@ -399,6 +422,76 @@ describe('the focus, when it is closed', () => {
     writeFailed()
     await screen.findByTestId('save-notice')
   }
+
+  // Behind a sheet the page is out of reach: the title is in <main>, under the sheet and
+  // outside its trap. With nowhere to go back to, the focus goes to the first thing in the
+  // sheet in front, and only there.
+  it('stays in the sheet in front when where it was is gone', async () => {
+    render(<App />)
+    await settle()
+    act(() => useCalendarStore.getState().setSelectedDate(day(0)))
+    const sheet = await screen.findByTestId('quicklog-modal')
+    act(() => (document.activeElement as HTMLElement | null)?.blur())
+    writeFailed()
+    await screen.findByTestId('save-notice')
+    act(() => cross().focus())
+
+    await userEvent.keyboard('{Enter}')
+
+    await waitFor(() => expect(card()).not.toBeInTheDocument())
+    expect(sheet.contains(document.activeElement)).toBe(true)
+  })
+
+  it('does not go back behind the sheet in front, even to where it was', async () => {
+    render(<App />)
+    await settle()
+    act(() => useCalendarStore.getState().setSelectedDate(day(0)))
+    const sheet = await screen.findByTestId('quicklog-modal')
+    writeFailed()
+    await screen.findByTestId('save-notice')
+    // The last place the focus was is the gear, behind the sheet and on screen: the sheet
+    // opened before the card did and nothing in it has had the focus since.
+    act(() => gear().dispatchEvent(new FocusEvent('focusin', { bubbles: true })))
+    act(() => cross().focus())
+
+    await userEvent.keyboard('{Enter}')
+
+    await waitFor(() => expect(card()).not.toBeInTheDocument())
+    expect(sheet.contains(document.activeElement)).toBe(true)
+  })
+
+  it("reads the height of App's header, not of the first <header> on the page", async () => {
+    const stray = document.createElement('header')
+    stray.setAttribute('data-stray', '')
+    document.body.prepend(stray)
+    try {
+      await cardUp()
+      act(() => cross().focus())
+
+      await userEvent.keyboard('{Enter}')
+
+      await waitFor(() => expect(card()).not.toBeInTheDocument())
+      expect(document.activeElement).toBe(title())
+    } finally {
+      stray.remove()
+    }
+  })
+
+  // Export takes the card away with it, and the focus goes where it would from the cross,
+  // so that Export's own dialog gives it back there when it closes.
+  it('goes back to where it was when Export closed the card and its dialog is closed', async () => {
+    await cardUp()
+    act(() => gear().focus())
+    act(() => within(card()!).getByRole('button', { name: 'Export' }).focus())
+
+    await userEvent.keyboard('{Enter}')
+    const dialog = await screen.findByRole('dialog', { name: /export/i })
+    expect(card()).not.toBeInTheDocument()
+
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: /export/i })).toBeNull())
+    await waitFor(() => expect(document.activeElement).toBe(gear()))
+  })
 
   it('goes back to where it was before the card took it', async () => {
     await cardUp()

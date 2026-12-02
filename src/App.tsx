@@ -716,7 +716,11 @@ function App() {
           </a>
 
           {/* Header */}
-          <header ref={headerRef} className="sticky top-0 z-30 bg-white pt-[var(--inset-top)]">
+          <header
+            ref={headerRef}
+            className="sticky top-0 z-30 bg-white pt-[var(--inset-top)]"
+            data-testid="app-bar"
+          >
             <div className="bg-white border-b border-gray-200">
               <div className="max-w-7xl mx-auto px-3 sm:px-4 py-3 sm:py-4">
                 <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">

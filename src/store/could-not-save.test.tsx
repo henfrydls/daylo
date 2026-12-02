@@ -219,6 +219,41 @@ describe('a write the disk refuses', { timeout: 30_000 }, () => {
     expect(said()).toBe(1)
   })
 
+  // Fail, go through, fail again: the second failure is new and is said, but as the one
+  // card, never a second copy stacked over the first.
+  it('does not stack a second copy over one still on the screen', async () => {
+    const { useCalendarStore, useSaveNotice } = await freshStore()
+    const { SaveNotice } = await import('../components/data/SaveNotice')
+    const Shown = () => {
+      const up = useSaveNotice((s) => s.up)
+      return up ? <SaveNotice onExport={() => {}} /> : null
+    }
+    render(<Shown />)
+
+    refuseWrites()
+    act(() => {
+      useCalendarStore.getState().addActivity('Run')
+      vi.advanceTimersByTime(10)
+    })
+    expect(screen.getAllByTestId('save-notice')).toHaveLength(1)
+
+    acceptWrites()
+    act(() => {
+      useCalendarStore.getState().addActivity('Swim')
+      vi.advanceTimersByTime(10)
+    })
+
+    setItem = vi.spyOn(Storage.prototype, 'setItem')
+    refuseWrites()
+    act(() => {
+      useCalendarStore.getState().addActivity('Walk')
+      vi.advanceTimersByTime(10)
+    })
+
+    expect(screen.getAllByTestId('save-notice')).toHaveLength(1)
+    expect(screen.getAllByRole('alert')).toHaveLength(1)
+  })
+
   it('still lets an ordinary notice go after 3 seconds', async () => {
     const { useToastStore } = await freshStore()
 

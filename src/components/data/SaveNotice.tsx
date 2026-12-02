@@ -5,6 +5,8 @@ import { COULD_NOT_SAVE } from '../../store'
 import { useSaveNotice } from '../../store/saveNotice'
 import { giveFocusBack } from '../../lib/quietFocus'
 import { onScreen, reachable } from '../../lib/onScreen'
+import { nextTabbable } from '../../lib/tabbable'
+import { frontTrap } from '../../hooks/useFocusTrap'
 
 /**
  * What Daylo says when the disk refuses a write (#225): a card of its own, in amber and in a
@@ -40,7 +42,9 @@ const TITLE = '[data-testid="month-title-button"], [data-testid="year-title"]'
 function inView(node: Element | null): node is HTMLElement {
   if (!(node instanceof HTMLElement) || node === document.body || !reachable(node)) return false
   const box = node.getBoundingClientRect()
-  const under = document.querySelector('header')?.getBoundingClientRect().bottom ?? 0
+  // App's own header, which the page scrolls under; not whichever <header> comes first.
+  const under =
+    document.querySelector('[data-testid="app-bar"]')?.getBoundingClientRect().bottom ?? 0
   return box.bottom > under && box.top < window.innerHeight
 }
 
@@ -61,22 +65,45 @@ export function SaveNotice({ onExport }: SaveNoticeProps) {
     return () => document.removeEventListener('focusin', onFocusIn)
   }, [])
 
-  // When the focus was in the card, or a key closed it: back to where it was, if that is
-  // on screen; else the view's title, if that is; else it stays where it is. A press that
-  // never gave the card the focus leaves it alone.
-  const dismiss = (event: MouseEvent<HTMLButtonElement>) => {
+  // Where the focus goes when the card goes, or null to leave it where it is. Only when the
+  // focus was in the card, or a key pressed one of its buttons: a press that never gave the
+  // card the focus leaves it alone. Then back to where it was, if that is on screen; else
+  // the view's title, if that is. With a sheet, Settings or a dialog open, the page behind
+  // is out of reach, so the same two questions are asked of the trap in front only: where
+  // it was, if that is inside it, else the first thing in it; else it stays where it is.
+  const whereTheFocusGoes = (event: MouseEvent<HTMLButtonElement>): HTMLElement | null => {
     const hadFocus = ref.current?.contains(document.activeElement) ?? false
     // A click with no pointer behind it is Enter or Space on the button.
     const byKey = event.detail === 0
-    let next: HTMLElement | null = null
-    if (hadFocus || byKey) {
-      const back = before.current
-      const title = onScreen(TITLE)
-      if (inView(back)) next = back
-      else if (inView(title)) next = title
+    if (!hadFocus && !byKey) return null
+    const back = before.current
+    const front = frontTrap()
+    if (front !== null) {
+      if (inView(back) && front.contains(back)) return back
+      const first = nextTabbable(front, null, false)
+      return first !== null && reachable(first) ? first : null
     }
-    close()
+    if (inView(back)) return back
+    const title = onScreen(TITLE)
+    return inView(title) ? title : null
+  }
+
+  const leave = (event: MouseEvent<HTMLButtonElement>) => {
+    const next = whereTheFocusGoes(event)
+    // First, so that whatever opens next (Export's dialog) takes it from there and gives it
+    // back there when it closes, and not to a button that is no longer on the page.
     if (next !== null) giveFocusBack(next)
+    close()
+  }
+
+  const dismiss = (event: MouseEvent<HTMLButtonElement>) => leave(event)
+
+  // Export has done the card's job, so the card goes with it: on a short phone it would
+  // otherwise cover the header and the dialog's own close. It goes as the cross takes it,
+  // so a later failure brings it back on the same rules.
+  const exportNow = (event: MouseEvent<HTMLButtonElement>) => {
+    leave(event)
+    onExport()
   }
 
   return createPortal(
@@ -101,7 +128,7 @@ export function SaveNotice({ onExport }: SaveNoticeProps) {
               {COULD_NOT_SAVE}
             </span>{' '}
             <button
-              onClick={onExport}
+              onClick={exportNow}
               className="rounded font-medium text-emerald-700 underline underline-offset-2 hover:text-emerald-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
               data-testid="save-notice-export"
             >
