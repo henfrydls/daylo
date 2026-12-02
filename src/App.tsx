@@ -32,7 +32,7 @@ import { useCalendarStore } from './store'
 import { useRescueStore } from './store/rescue'
 import { useSaveNotice } from './store/saveNotice'
 import { CouldNotOpen } from './components/data/CouldNotOpen'
-import { SaveNoticePlace } from './components/data/SaveNotice'
+import { SaveNotice } from './components/data/SaveNotice'
 import {
   useAnimatedPresence,
   useAppVersion,
@@ -474,17 +474,6 @@ function App() {
     !(reminderOfferOwed && tickedThisSession) &&
     offerThisSession === null &&
     !saveNoticeShown
-  // Whether anything covers the page, which is where the card that says a write failed is
-  // drawn: in its place above the calendar, or pinned over whatever is in front (see
-  // SaveNotice). The day sheet, the activities panel, Settings, the streak sheet or panel,
-  // and every dialog that counts itself (Export, Import, the activity form, a delete
-  // confirmation, the question, the update sheet, the reminder offer).
-  const pageCovered =
-    selectedDate !== null ||
-    isBottomSheetOpen ||
-    settings === 'open' ||
-    streakSheetOpen ||
-    otherDialogs > 0
   // Latched, as the reminder offer is: whether it may come up is read to open it, not to
   // keep it open. Its own dialog counts in useOpenDialogs, which would otherwise close it
   // the moment it opened. It closes on an answer, and `later` takes the notice away so it
@@ -788,26 +777,17 @@ function App() {
             {/* Under the header and above the calendar: the only place visible on every
               screen without scrolling, and the same place on a phone and on a desktop. */}
             {/* Not on the loose APK, which says it in a sheet instead (see UpdateSheet). */}
-            {/* The card that says a write failed goes first. The update's offers (isOffer:
+            {/* The card that says a write failed is drawn at the top of the screen, through
+                a portal (see SaveNotice), and not here. The update's offers (isOffer:
                 Update, the downloads page) wait behind it, and do not come back when it is
                 closed, by the person or by a write that went through: closing a notice
                 never brings up another one behind it in the same session. The offer is back
                 on the next launch, and Update in Settings has it meanwhile. Once an update
                 is being taken (downloading, installing, asking for a restart, or saying how
-                it went) the update card stands under it: it is narrating something that is
-                happening, and "Daylo will close and open again" hidden would be the app
-                restarting without a word, losing what Export was there to save. */}
-            <SaveNoticePlace
-              up={saveNoticeUp}
-              covered={pageCovered}
-              header={headerRef}
-              onExport={openExport}
-              focusAfter={() =>
-                onScreen(
-                  '[data-testid="update-notice"] button, [data-testid="month-title-button"], [data-testid="year-title"]'
-                )
-              }
-            />
+                it went) the update card stays here in its place: it is narrating something
+                that is happening, and "Daylo will close and open again" hidden would be the
+                app restarting without a word, losing what Export was there to save. */}
+            {saveNoticeUp ? <SaveNotice onExport={openExport} /> : null}
             {updates.notice === null ||
             updates.apk ||
             (saveNoticeShown && isOffer(updates.notice)) ? null : (

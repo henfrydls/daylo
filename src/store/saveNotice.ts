@@ -28,3 +28,12 @@ export const useSaveNotice = create<SaveNoticeState>((set) => ({
   show: () => set({ up: true, shown: true }),
   close: () => set({ up: false }),
 }))
+
+/**
+ * Whether a press or the focus landed on the card. It is drawn over everything, so a press
+ * on it is not somebody leaving whatever is open under it: the streak panel, which closes
+ * on any press outside itself, asks this first.
+ */
+export function onTheSaveNotice(target: EventTarget | null): boolean {
+  return target instanceof Element && target.closest('[data-testid="save-notice"]') !== null
+}

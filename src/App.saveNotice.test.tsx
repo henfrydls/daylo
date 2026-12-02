@@ -215,20 +215,43 @@ describe('the card that says a write failed', () => {
   })
 })
 
-// The likeliest moment for a write to fail is a tick, and a tick happens in the day sheet.
-// The card's place above the calendar is behind that sheet, so while anything covers the
-// page the card is pinned to the top of the screen, over it, and goes back to its place
-// when nothing does. jsdom draws nothing, so what is pinned is read from the card's own
-// mark and from where it is in the page, and what can be pressed is pressed.
-describe('while something covers the page', () => {
+// The card is always at the top of the screen, pinned: it never takes space in the page,
+// so nothing moves when it comes or goes, and it is seen over a sheet, a dialog, Settings
+// and at any scroll. It is drawn through a portal at the end of the body, outside <main>
+// and outside every dialog, so nothing that hides the page from a screen reader while a
+// sheet is up hides it. jsdom draws nothing, so where it lands is measured in WebKitGTK
+// and Chromium; here it is where it is in the page, and what can be pressed is pressed.
+describe('always at the top of the screen', () => {
   beforeEach(() => {
     remindersAvailable.mockResolvedValue(false)
     platform.published = null
   })
 
   const today = () => day(0)
+  /** Outside <main> and outside everything that hides the page or traps the focus. */
+  const outOfThePage = (node: HTMLElement) => {
+    expect(node.closest('main')).toBeNull()
+    expect(node.closest('[aria-hidden="true"]')).toBeNull()
+    expect(node.closest('[inert]')).toBeNull()
+    expect(node.closest('[aria-modal="true"]')).toBeNull()
+    expect(node.closest('[role="dialog"]')).toBeNull()
+  }
 
-  it('shows the card over the day sheet, where Export and the cross can be pressed', async () => {
+  it('is drawn outside the page, in a layer of its own at the end of the body', async () => {
+    const { container } = render(<App />)
+    await settle()
+    writeFailed()
+
+    const shown = await screen.findByTestId('save-notice')
+    outOfThePage(shown)
+    // Not in what App renders into: a portal, a child of the body.
+    expect(container.contains(shown)).toBe(false)
+    expect(shown.parentElement?.parentElement).toBe(document.body)
+    // Read out when it comes: an alert, named by its sentence.
+    expect(screen.getByRole('alert', { name: COULD_NOT_SAVE })).toBe(shown)
+  })
+
+  it('shows over the day sheet, where Export and the cross can be pressed', async () => {
     render(<App />)
     await settle()
     act(() => useCalendarStore.getState().setSelectedDate(today()))
@@ -237,9 +260,10 @@ describe('while something covers the page', () => {
     writeFailed()
 
     const shown = await screen.findByTestId('save-notice')
-    // Pinned: drawn at the top of the screen over the sheet. jsdom draws nothing, so where
-    // it lands is measured in WebKitGTK; what is pinned here is the card's own mark.
-    expect(shown).toHaveAttribute('data-pinned', 'true')
+    outOfThePage(shown)
+    // The sheet's dialog is announced as modal, and the alert is not inside it, nor inside
+    // anything it hides.
+    expect(screen.getByRole('alert', { name: COULD_NOT_SAVE })).toBe(shown)
 
     await userEvent.click(within(shown).getByRole('button', { name: 'Export' }))
     expect(await screen.findByRole('dialog', { name: /export/i })).toBeInTheDocument()
@@ -262,21 +286,23 @@ describe('while something covers the page', () => {
     expect(screen.getByTestId('quicklog-modal')).toBeInTheDocument()
   })
 
-  it('goes back to its place above the calendar when the sheet closes', async () => {
+  it('stays where it is when the sheet closes', async () => {
     render(<App />)
     await settle()
     act(() => useCalendarStore.getState().setSelectedDate(today()))
     await screen.findByTestId('quicklog-modal')
     writeFailed()
-    expect(await screen.findByTestId('save-notice')).toHaveAttribute('data-pinned', 'true')
+    const shown = await screen.findByTestId('save-notice')
 
     act(() => useCalendarStore.getState().setSelectedDate(null))
+    await waitFor(() => expect(screen.queryByTestId('quicklog-modal')).not.toBeInTheDocument())
 
-    await waitFor(() => expect(card()).toHaveAttribute('data-pinned', 'false'))
-    expect(card()!.closest('main')).not.toBeNull()
+    // The same element, still out of the page: it did not move into the flow.
+    expect(card()).toBe(shown)
+    outOfThePage(shown)
   })
 
-  it('is pinned over Settings too', async () => {
+  it('shows over Settings too', async () => {
     render(<App />)
     await settle()
     await userEvent.click(screen.getAllByTestId('settings-button')[0])
@@ -284,124 +310,150 @@ describe('while something covers the page', () => {
 
     writeFailed()
 
-    expect(await screen.findByTestId('save-notice')).toHaveAttribute('data-pinned', 'true')
+    outOfThePage(await screen.findByTestId('save-notice'))
   })
 })
 
-// On a phone the Year view is long, and being scrolled down is the normal case. The card's
-// place is then above the screen, so it is pinned the same way, and goes back when its
-// place is in view again. What is watched is its place in the page, which stays in the
-// flow, not the card, which leaves it when pinned. jsdom has no IntersectionObserver, so a
-// fake one stands in and is told by hand whether the place is in view.
-describe('scrolled away from its place', () => {
-  const watchers: Array<{ callback: IntersectionObserverCallback; target: Element | null }> = []
-  class FakeObserver {
-    callback: IntersectionObserverCallback
-    target: Element | null = null
-    constructor(callback: IntersectionObserverCallback) {
-      this.callback = callback
-      watchers.push(this)
-    }
-    observe(target: Element) {
-      this.target = target
-    }
-    unobserve() {}
-    disconnect() {
-      this.target = null
-    }
-    takeRecords() {
-      return []
-    }
+// The streak panel closes on a press anywhere outside it. The card is above everything, and
+// a press on it is not somebody leaving the panel: it stays.
+describe('beside the streak panel', () => {
+  beforeEach(() => {
+    remindersAvailable.mockResolvedValue(false)
+    platform.published = null
+    useCalendarStore.setState({
+      logs: [{ id: 'l1', activityId: 'a1', date: day(0), completed: true, createdAt: NOW }],
+    })
+  })
+
+  /** The desktop's panel: the second chip, in the group shown from 640px up. */
+  async function openThePanel() {
+    await userEvent.click(screen.getAllByTestId('streak-chip')[1])
+    return screen.findByTestId('streak-panel')
   }
-  /** Says to everything watching the card's place whether that place is in view. */
-  const placeInView = (inView: boolean) =>
-    act(() => {
-      for (const w of watchers) {
-        if (w.target === null) continue
-        w.callback(
-          [{ isIntersecting: inView, target: w.target } as IntersectionObserverEntry],
-          w as unknown as IntersectionObserver
-        )
-      }
-    })
 
-  beforeEach(() => {
-    watchers.length = 0
-    vi.stubGlobal('IntersectionObserver', FakeObserver)
-    remindersAvailable.mockResolvedValue(false)
-    platform.published = null
-  })
-  afterEach(() => {
-    vi.unstubAllGlobals()
-  })
-
-  it('is pinned while its place is out of view, and goes back when it is in view', async () => {
-    render(<App />)
-    await settle()
-    writeFailed()
-    expect(await screen.findByTestId('save-notice')).toHaveAttribute('data-pinned', 'false')
-
-    placeInView(false)
-    await waitFor(() => expect(card()).toHaveAttribute('data-pinned', 'true'))
-    // Its place stays in the page while it is pinned: that is what is watched.
-    expect(screen.getByTestId('save-notice-place')).toBeInTheDocument()
-
-    placeInView(true)
-    await waitFor(() => expect(card()).toHaveAttribute('data-pinned', 'false'))
-  })
-
-  it('can be pressed while pinned for being out of view', async () => {
+  it('leaves the panel open when the card is pressed', async () => {
     render(<App />)
     await settle()
     writeFailed()
     await screen.findByTestId('save-notice')
-    placeInView(false)
-    await waitFor(() => expect(card()).toHaveAttribute('data-pinned', 'true'))
+    await openThePanel()
 
-    await userEvent.click(within(card()!).getByRole('button', { name: 'Export' }))
-    expect(await screen.findByRole('dialog', { name: /export/i })).toBeInTheDocument()
+    await userEvent.click(screen.getByText(COULD_NOT_SAVE))
+
+    expect(screen.getByTestId('streak-panel')).toBeInTheDocument()
   })
 
-  // Nothing traps the focus while it is pinned for this, so closing it from the keyboard
-  // sends the focus where it goes from its place: the title of the view.
-  it('gives the focus to the title of the view when closed from the keyboard', async () => {
+  it('leaves the panel open when the card is closed', async () => {
     render(<App />)
     await settle()
     writeFailed()
     await screen.findByTestId('save-notice')
-    placeInView(false)
-    await waitFor(() => expect(card()).toHaveAttribute('data-pinned', 'true'))
-    act(() => within(card()!).getByRole('button', { name: 'Dismiss' }).focus())
+    await openThePanel()
 
-    await userEvent.keyboard('{Enter}')
+    await userEvent.click(within(card()!).getByRole('button', { name: 'Dismiss' }))
 
     await waitFor(() => expect(card()).not.toBeInTheDocument())
-    expect(document.activeElement).toBe(screen.getAllByTestId('month-title-button')[0])
+    expect(screen.getByTestId('streak-panel')).toBeInTheDocument()
   })
 })
 
-describe('closed from the keyboard', () => {
+// Closing the card takes the cross away, and the focus with it. When the focus was in the
+// card, or a key closed it, it goes back to where it was before the card took it, if that
+// is still on the page and on screen; else to the title of the view, if that is on screen;
+// else it stays where it is. Never to something out of view: the card is at the top of the
+// screen at any scroll, and the focus going off screen would scroll the page or be lost.
+// jsdom lays nothing out, so where things are is told to it.
+describe('the focus, when it is closed', () => {
+  const where = new Map<Element, 'on' | 'off'>()
   beforeEach(() => {
     remindersAvailable.mockResolvedValue(false)
     platform.published = null
+    where.clear()
+    // The header is 100px tall; everything is just under it unless told otherwise.
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: Element
+    ) {
+      const box = (top: number, bottom: number) =>
+        ({
+          top,
+          bottom,
+          left: 0,
+          right: 100,
+          x: 0,
+          y: top,
+          width: 100,
+          height: bottom - top,
+        }) as DOMRect
+      if (this.tagName === 'HEADER') return box(0, 100)
+      return where.get(this) === 'off' ? box(-400, -360) : box(200, 240)
+    })
   })
 
-  // The cross takes itself away, and the focus with it. Left there it falls to the top of
-  // the page, and the next Tab starts again from the skip link. It goes to the title of
-  // the view under the card instead, the next thing there is to read.
-  it('gives the focus to the title of the view under it', async () => {
+  const title = () => screen.getAllByTestId('month-title-button')[0]
+  const gear = () => screen.getAllByTestId('settings-button')[0]
+  const cross = () => within(card()!).getByRole('button', { name: 'Dismiss' })
+
+  async function cardUp() {
     render(<App />)
     await settle()
     writeFailed()
-    const cross = within(await screen.findByTestId('save-notice')).getByRole('button', {
-      name: 'Dismiss',
-    })
-    act(() => cross.focus())
+    await screen.findByTestId('save-notice')
+  }
+
+  it('goes back to where it was before the card took it', async () => {
+    await cardUp()
+    act(() => gear().focus())
+    act(() => cross().focus())
 
     await userEvent.keyboard('{Enter}')
 
     await waitFor(() => expect(card()).not.toBeInTheDocument())
-    expect(document.activeElement).toBe(screen.getAllByTestId('month-title-button')[0])
+    expect(document.activeElement).toBe(gear())
+  })
+
+  it('goes to the title of the view when where it was is out of view', async () => {
+    await cardUp()
+    act(() => gear().focus())
+    where.set(gear(), 'off')
+    act(() => cross().focus())
+
+    await userEvent.keyboard('{Enter}')
+
+    await waitFor(() => expect(card()).not.toBeInTheDocument())
+    expect(document.activeElement).toBe(title())
+  })
+
+  it('goes to the title of the view when nothing had it before', async () => {
+    await cardUp()
+    act(() => cross().focus())
+
+    await userEvent.keyboard('{Enter}')
+
+    await waitFor(() => expect(card()).not.toBeInTheDocument())
+    expect(document.activeElement).toBe(title())
+  })
+
+  it('stays where it is when neither is on screen', async () => {
+    await cardUp()
+    where.set(title(), 'off')
+    act(() => cross().focus())
+
+    await userEvent.keyboard('{Enter}')
+
+    await waitFor(() => expect(card()).not.toBeInTheDocument())
+    expect(document.activeElement).toBe(document.body)
+  })
+
+  it('is not moved when a pointer closes it without it ever having the focus', async () => {
+    await cardUp()
+    act(() => gear().focus())
+    // A press that does not focus the button, as on a Mac: the focus never left the gear.
+    // Then the focus is somewhere else on purpose before the card goes.
+    act(() => title().focus())
+    act(() => cross().dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 })))
+
+    await waitFor(() => expect(card()).not.toBeInTheDocument())
+    expect(document.activeElement).toBe(title())
   })
 })
 

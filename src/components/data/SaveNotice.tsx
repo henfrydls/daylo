@@ -1,8 +1,10 @@
-import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
+import { useEffect, useRef, type MouseEvent } from 'react'
+import { createPortal } from 'react-dom'
 import { WarningIcon, XIcon } from '../ui'
 import { COULD_NOT_SAVE } from '../../store'
 import { useSaveNotice } from '../../store/saveNotice'
 import { giveFocusBack } from '../../lib/quietFocus'
+import { onScreen, reachable } from '../../lib/onScreen'
 
 /**
  * What Daylo says when the disk refuses a write (#225), in the card the update notice uses
@@ -14,190 +16,109 @@ import { giveFocusBack } from '../../lib/quietFocus'
  * It stays until it is closed. When it comes back, and when it goes by itself because the
  * disk works again, is the storage adapter's business (createDeferredStorage).
  *
- * Its place is above the calendar, and that place is behind whatever covers the page. The
- * likeliest moment for a write to fail is a tick, and a tick happens in the day sheet, so
- * while something covers the page the card is pinned to the top of the screen over it
- * (`pinned`), clear of the notch, and goes back to its place when nothing does. The same
- * element both times, only drawn somewhere else, so whatever has the focus in it keeps it.
+ * Always pinned to the top of the screen, over everything, at any scroll: the likeliest
+ * moment for a write to fail is a tick in the day sheet, and on a phone the Year view is
+ * long and usually scrolled. It never takes space in the page, so nothing moves under the
+ * finger when it comes or goes. It covers the top of whatever is there, the header or the
+ * top of Settings, until it is closed: it is an emergency, and its cross is right there.
  *
- * Pinned, it can be pressed but not reached with Tab: the sheet under it keeps the focus,
- * which is what a sheet is for. It is an alert, so it is read out when it comes, and Escape
- * or back closes the sheet and puts the card in its place, where Tab reaches it.
- *
- * It is pinned the same way when its place is out of view: on a phone the Year view is
- * long, and being scrolled down is the normal case. See SaveNoticePlace.
+ * Drawn through a portal at the end of the body, outside the page and outside every dialog,
+ * so that a sheet that hides the page from a screen reader does not hide this alert with it.
  */
 interface SaveNoticeProps {
   onExport: () => void
-  /** Something covers the page, and the card is drawn over it at the top of the screen. */
-  pinned?: boolean
-  /**
-   * Where the focus goes when the card is closed with the focus in it, which would
-   * otherwise fall to the top of the page. Left out while something covers the page: the
-   * sheet underneath already takes the next Tab into itself.
-   */
-  focusAfter?: () => HTMLElement | null
 }
 
-export function SaveNotice({ onExport, pinned = false, focusAfter }: SaveNoticeProps) {
+/** The view's title, where the focus goes when where it was is gone. */
+const TITLE = '[data-testid="month-title-button"], [data-testid="year-title"]'
+
+/**
+ * Whether somebody can see this element now: on the page and drawn, and between the bottom
+ * of the sticky header and the bottom of the window. Giving the focus to something out of
+ * view would scroll the page to it, or leave it where nobody sees it.
+ */
+function inView(node: Element | null): node is HTMLElement {
+  if (!(node instanceof HTMLElement) || node === document.body || !reachable(node)) return false
+  const box = node.getBoundingClientRect()
+  const under = document.querySelector('header')?.getBoundingClientRect().bottom ?? 0
+  return box.bottom > under && box.top < window.innerHeight
+}
+
+export function SaveNotice({ onExport }: SaveNoticeProps) {
   const close = useSaveNotice((s) => s.close)
   const ref = useRef<HTMLElement>(null)
-  const dismiss = () => {
+
+  // Where the focus was before the card took it: the last element outside the card that
+  // had it, from the moment the card came up.
+  const before = useRef<Element | null>(null)
+  useEffect(() => {
+    before.current = document.activeElement
+    const onFocusIn = (event: FocusEvent) => {
+      const target = event.target
+      if (target instanceof Element && !ref.current?.contains(target)) before.current = target
+    }
+    document.addEventListener('focusin', onFocusIn)
+    return () => document.removeEventListener('focusin', onFocusIn)
+  }, [])
+
+  // When the focus was in the card, or a key closed it: back to where it was, if that is
+  // on screen; else the view's title, if that is; else it stays where it is. A press that
+  // never gave the card the focus leaves it alone.
+  const dismiss = (event: MouseEvent<HTMLButtonElement>) => {
     const hadFocus = ref.current?.contains(document.activeElement) ?? false
-    const next = hadFocus ? (focusAfter?.() ?? null) : null
+    // A click with no pointer behind it is Enter or Space on the button.
+    const byKey = event.detail === 0
+    let next: HTMLElement | null = null
+    if (hadFocus || byKey) {
+      const back = before.current
+      const title = onScreen(TITLE)
+      if (inView(back)) next = back
+      else if (inView(title)) next = title
+    }
     close()
     if (next !== null) giveFocusBack(next)
   }
 
-  return (
-    <section
-      ref={ref}
-      role="alert"
-      aria-labelledby="save-notice-text"
-      data-testid="save-notice"
-      data-pinned={pinned}
-      // Pinned: above every surface (the dialogs are z-50), and as wide as the update card
-      // on a phone. Narrower and centred from 640px, where Settings is a 25rem panel on the
-      // right: at 28rem the card never reaches its close button, and from 1248px wide not
-      // the panel at all. On a phone Settings fills the screen and the card covers its top
-      // bar until it is closed; Escape and back still close Settings under it.
-      className={`rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 sm:px-5 sm:py-4 ${
-        pinned
-          ? 'fixed inset-x-3 top-[calc(0.75rem+var(--inset-top))] z-[60] mx-auto max-w-md shadow-lg'
-          : ''
-      }`}
-    >
-      <div className="flex min-h-7 items-start gap-3">
-        {/* It sits where the update card sits and has the same shape, so it tells itself
-            apart from that card by the shape of its icon and by its colour: a warning
-            triangle on amber, not a white card. */}
-        <WarningIcon className="h-5 w-5 shrink-0 text-amber-700" aria-hidden="true" />
-        <p className="min-w-0 flex-1 text-sm text-gray-600">
-          <span id="save-notice-text" className="font-medium text-gray-900">
-            {COULD_NOT_SAVE}
-          </span>{' '}
+  return createPortal(
+    // The layer lets presses through around the card, so the header under it still works.
+    <div className="pointer-events-none fixed inset-x-0 top-0 z-[60] px-3 pt-[calc(0.75rem+var(--inset-top))]">
+      <section
+        ref={ref}
+        role="alert"
+        aria-labelledby="save-notice-text"
+        data-testid="save-notice"
+        // The same rule at every width: the page's side gutters, and no wider than 28rem,
+        // centred. At 28rem it never reaches the close button of Settings, a 25rem panel on
+        // the right from 640px. Above the dialogs, which are z-50.
+        className="pointer-events-auto mx-auto max-w-md rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 shadow-lg sm:px-5 sm:py-4"
+      >
+        <div className="flex min-h-7 items-start gap-3">
+          {/* It looks like the update card, so it tells itself apart by the shape of its
+              icon and by its colour: a warning triangle on amber, not a white card. */}
+          <WarningIcon className="h-5 w-5 shrink-0 text-amber-700" aria-hidden="true" />
+          <p className="min-w-0 flex-1 text-sm text-gray-600">
+            <span id="save-notice-text" className="font-medium text-gray-900">
+              {COULD_NOT_SAVE}
+            </span>{' '}
+            <button
+              onClick={onExport}
+              className="rounded font-medium text-emerald-700 underline underline-offset-2 hover:text-emerald-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+              data-testid="save-notice-export"
+            >
+              Export
+            </button>
+          </p>
           <button
-            onClick={onExport}
-            className="rounded font-medium text-emerald-700 underline underline-offset-2 hover:text-emerald-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
-            data-testid="save-notice-export"
+            onClick={dismiss}
+            aria-label="Dismiss"
+            className="-m-2 flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-lg p-2 text-gray-500 hover:bg-amber-100 hover:text-gray-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+            data-testid="save-notice-dismiss"
           >
-            Export
+            <XIcon className="h-5 w-5" />
           </button>
-        </p>
-        <button
-          onClick={dismiss}
-          aria-label="Dismiss"
-          className="-m-2 flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-lg p-2 text-gray-500 hover:bg-amber-100 hover:text-gray-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
-          data-testid="save-notice-dismiss"
-        >
-          <XIcon className="h-5 w-5" />
-        </button>
-      </div>
-    </section>
-  )
-}
-
-interface SaveNoticePlaceProps {
-  /** The card is up. */
-  up: boolean
-  /** Something covers the page: a sheet, a panel, Settings or a dialog. */
-  covered: boolean
-  /** The sticky header, whose height is the part of the screen the page scrolls under. */
-  header: RefObject<HTMLElement | null>
-  onExport: () => void
-  focusAfter: () => HTMLElement | null
-}
-
-/**
- * The card's place above the calendar, which stays in the page whether the card is in it
- * or pinned to the top of the screen. Pinned while something covers the page, or while this
- * place is out of view (scrolled under the header or above the screen); back in it when
- * neither is true.
- *
- * What is watched is this place and not the card: pinned, the card leaves the flow, and
- * watching it would flip it back and forth. While the card is pinned the place keeps the
- * height the card had in it, so the calendar does not move up under the finger, and the
- * card comes back into a gap that is already there.
- *
- * And when the place changes height above what is on screen (the card arriving while the
- * page is scrolled down, or closed while it is pinned for that), the page is scrolled by
- * the same amount before it is painted, so what is under the finger stays where it was.
- * WebKit does not anchor the scroll by itself.
- */
-export function SaveNoticePlace({
-  up,
-  covered,
-  header,
-  onExport,
-  focusAfter,
-}: SaveNoticePlaceProps) {
-  const place = useRef<HTMLDivElement>(null)
-  const [away, setAway] = useState(false)
-  const pinned = up && (covered || away)
-
-  // Watched only while the card is up, from under the header down: a place scrolled under
-  // the sticky header is as out of view as one above the screen.
-  useEffect(() => {
-    const node = place.current
-    if (!up || node === null || typeof IntersectionObserver === 'undefined') return
-    const top = header.current?.getBoundingClientRect().height ?? 0
-    const watch = new IntersectionObserver(
-      (entries) => {
-        const last = entries[entries.length - 1]
-        if (last !== undefined) setAway(!last.isIntersecting)
-      },
-      { rootMargin: `-${Math.round(top)}px 0px 0px 0px` }
-    )
-    watch.observe(node)
-    return () => {
-      watch.disconnect()
-      setAway(false)
-    }
-  }, [up, header])
-
-  // The height the place keeps while the card is pinned, padding included: measured
-  // whenever the card is in its place, and from the pinned card itself when it has never
-  // been in it (it came up over a sheet), which on a phone is the same width. Set on the
-  // node and not through state, before the paint, so no frame has the wrong height.
-  const held = useRef<number | null>(null)
-  // And the page's own scroll anchoring, for this one place: WebKit does not anchor the
-  // scroll by itself.
-  const last = useRef(0)
-  useLayoutEffect(() => {
-    const node = place.current
-    if (node === null) return
-    if (!up) {
-      held.current = null
-      node.style.height = ''
-    } else if (!pinned) {
-      node.style.height = ''
-      held.current = node.offsetHeight
-    } else {
-      if (held.current === null) {
-        const card = node.querySelector<HTMLElement>('[data-testid="save-notice"]')
-        const padding = parseFloat(getComputedStyle(node).paddingBottom) || 0
-        if (card !== null) held.current = card.offsetHeight + padding
-      }
-      node.style.height = held.current === null ? '' : `${held.current}px`
-    }
-
-    const now = node.offsetHeight
-    const delta = now - last.current
-    last.current = now
-    if (delta === 0 || window.scrollY === 0) return
-    const under = header.current?.getBoundingClientRect().bottom ?? 0
-    if (node.getBoundingClientRect().top < under) window.scrollBy(0, delta)
-  })
-
-  return (
-    <div ref={place} data-testid="save-notice-place" className={up ? 'pb-4 sm:pb-6' : undefined}>
-      {up ? (
-        <SaveNotice
-          onExport={onExport}
-          pinned={pinned}
-          focusAfter={covered ? undefined : focusAfter}
-        />
-      ) : null}
-    </div>
+        </div>
+      </section>
+    </div>,
+    document.body
   )
 }
