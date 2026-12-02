@@ -225,8 +225,10 @@ export function useFocusTrap(
       // Nowhere to go back to. From inside, or lost to the page when what held it went
       // away: into the trap underneath while one is open, so the focus does not go behind
       // a panel that is still there; with none, to what replaced the opener on the page.
+      // Underneath is the trap in front now that this one is gone, the same one Tab and
+      // Escape answer to, which passes over one with no container on the page yet.
       if (!inside && !lost) return
-      const underneath = openTraps[openTraps.length - 1]?.container.current ?? null
+      const underneath = frontTrap()
       const target = underneath !== null ? firstReachable(underneath) : fallback.current?.()
       if (target) giveFocusBack(target)
     }

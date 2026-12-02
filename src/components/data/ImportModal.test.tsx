@@ -269,6 +269,76 @@ describe('the focus after confirming an import', () => {
 })
 
 /**
+ * Closed from outside: a tap on the reminder closes Import by its prop, without Cancel
+ * (#277). That close has to be as complete as Cancel's, or what was half done stays alive
+ * behind today's sheet and comes back the next time Import opens.
+ */
+describe('closed from outside, by its prop', () => {
+  function Host() {
+    const [open, setOpen] = useState(true)
+    return (
+      <>
+        <button onClick={() => setOpen((o) => !o)}>toggle from outside</button>
+        <ImportModal isOpen={open} onClose={() => setOpen(false)} />
+      </>
+    )
+  }
+  const fromOutside = () =>
+    fireEvent.click(screen.getByRole('button', { name: 'toggle from outside' }))
+  const pastTheLeaving = () => new Promise((resolve) => setTimeout(resolve, 500))
+
+  it('takes the replace confirmation with it, and it does not come back', async () => {
+    render(<Host />)
+    await load(backup())
+    await userEvent.click(screen.getByRole('radio', { name: /Replace all/ }))
+    await userEvent.click(screen.getByRole('button', { name: /Import Data/ }))
+    expect(await screen.findByText('Replace All Data?')).toBeInTheDocument()
+
+    fromOutside()
+    await waitFor(() => expect(screen.queryByText('Replace All Data?')).not.toBeInTheDocument())
+    await pastTheLeaving()
+
+    expect(screen.queryByRole('button', { name: 'Replace All' })).not.toBeInTheDocument()
+    expect(useCalendarStore.getState().activities.map((a) => a.id)).toEqual(['a1'])
+  })
+
+  it('forgets a file that was loaded', async () => {
+    render(<Host />)
+    await load(backup())
+    expect(screen.getByText(/^1 activity$/)).toBeInTheDocument()
+
+    fromOutside()
+    await pastTheLeaving()
+    fromOutside()
+
+    expect(await screen.findByText(/Drop your backup file here/)).toBeInTheDocument()
+    expect(screen.queryByText(/^1 activity$/)).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Import Data/ })).toBeDisabled()
+  })
+
+  it('opens again empty, on merge, with nothing waiting to be confirmed', async () => {
+    render(<Host />)
+    await load(backup())
+    await userEvent.click(screen.getByRole('radio', { name: /Replace all/ }))
+    await userEvent.click(screen.getByRole('button', { name: /Import Data/ }))
+    await screen.findByText('Replace All Data?')
+
+    fromOutside()
+    await pastTheLeaving()
+    fromOutside()
+    await pastTheLeaving()
+
+    expect(screen.queryByText('Replace All Data?')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Import Data/ })).toBeDisabled()
+    expect((document.querySelector('input[type="file"]') as HTMLInputElement).value).toBe('')
+
+    // A new file starts on merge, as on a first open, not on the replace left from before.
+    await load(backup())
+    expect(screen.getByRole('radio', { name: /Merge with existing/ })).toBeChecked()
+  })
+})
+
+/**
  * Import did not take the focus as it opened (#246): it stayed on what opened it, Settings'
  * row or the line under the empty month, and Tab went on behind the dialog. Somebody on a
  * keyboard or a screen reader opened Import and was not in it.

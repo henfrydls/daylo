@@ -334,13 +334,22 @@ function App() {
   // and the sheet is where that is answered (#192). What App has open above the calendar
   // goes first, so the sheet is on top and the first back or Escape closes it and not
   // something hiding it (#270): Settings, the activities panel, the streak sheet or panel.
-  // Not Export and Import, nor the activity form or the delete confirmation the sidebar
-  // opens: those hold something typed or a decision half made, and stay where they are.
-  // (On a phone the form and the confirmation live in the activities panel, which goes.)
+  // Export and Import go too (#277): left open, they sat over today's sheet and the first
+  // back closed a sheet nobody saw. Closing them this way is a full close, the same as
+  // Cancel: Import drops the chosen file, the replace choice and its confirmation when its
+  // prop goes false (ImportModal), so nothing half decided waits behind today's sheet or
+  // comes back the next time it opens. Export keeps the format picked, as Cancel does,
+  // and an export already under way finishes on its own: the file is saved or not, as the
+  // system's dialog was answered. Not the activity form or the delete confirmation the
+  // sidebar opens: those hold something typed or a decision half made, and stay where they
+  // are. (On a phone the form and the confirmation live in the activities panel, which
+  // goes.)
   const clearTheWayForToday = useCallback(() => {
     setSettings('closed')
     setIsBottomSheetOpen(false)
     setStreakOpenOn(null)
+    setIsExportOpen(false)
+    setIsImportOpen(false)
   }, [])
   useReminderOpensToday(shownDay, hasHydrated, clearTheWayForToday)
 
@@ -405,7 +414,9 @@ function App() {
   // that sheet, so without this the question arrives on top of it: two modals stacked, two
   // focus traps, and Escape closing both, in the one gesture the whole app is for.
   //
-  // This defers rather than cancels, which is the part worth being sure about. The sheet
+  // Until it has been on screen, this defers rather than cancels, which is the part worth
+  // being sure about. (Once it has been on screen, a sheet opened over it spends it for the
+  // session instead: see `questionUp` below.) The sheet
   // exists only while `selectedDate` is set, closing it clears that, and
   // `_loggedThisSession` stays true for the rest of the session. So the question appears
   // the moment the sheet is out of the way, and somebody who only ever ticks from the
@@ -425,17 +436,41 @@ function App() {
   // session in which it came up, so closing one never opens the other. Somebody who goes
   // to Settings and asks for it is the exception: that is not an interruption, and "Send
   // feedback" doing nothing would be a button that lies.
+  //
+  // When it puts itself, with nobody asking, it also waits for every other surface: the
+  // activities panel, Settings, Export, Import, and any dialog that counts itself (the
+  // activity form, a delete confirmation, the reminder offer). Seen on a Mac with 1.6.1,
+  // it opened over Import.
+  //
+  // Latched once it is up, because its own dialog counts in useOpenDialogs and would
+  // otherwise take it down the moment it opened. And once something has hidden it, it does
+  // not come back in that session: it used to go when a day sheet opened over it and come
+  // back when the sheet closed, a second interruption for one question (see the sync just
+  // below, which marks it closed).
+  //
   // The card that says a write failed holds it the same way: not while the card is up, nor
   // later in that session. A question already on screen when the card comes up stays where
-  // it is, with whatever was typed in it, which is what `questionUp` remembers.
+  // it is, with whatever was typed in it, which is what the latch keeps.
+  const otherDialogs = useOpenDialogs((state) => state.open)
   const [questionUp, setQuestionUp] = useState(false)
+  // Export, Import and the dialogs count themselves; the panel and Settings do not.
+  const nothingElseOpen =
+    !isBottomSheetOpen && settings === 'closed' && otherDialogs === 0 && !saveNoticeShown
   const questionIsOpen =
     questionDue &&
     selectedDate === null &&
     !streakSheetOpen &&
     !updateSheetOpen &&
-    (askedFromMenu || (!updateSheetShown && (!saveNoticeShown || questionUp)))
-  if (questionIsOpen !== questionUp) setQuestionUp(questionIsOpen)
+    (askedFromMenu || questionUp || (!updateSheetShown && nothingElseOpen))
+  if (questionIsOpen !== questionUp) {
+    setQuestionUp(questionIsOpen)
+    // Gone, whether answered, closed or hidden by something opened over it: in all three
+    // it is spent for the session. Somebody who asks for it in Settings opens it again.
+    if (!questionIsOpen) {
+      setQuestionClosed(true)
+      setAskedFromMenu(false)
+    }
+  }
 
   // Whether it is in the page, which is not the same as whether it is being asked: it goes
   // on standing there with nothing drawn for as long as the leaving takes. See where it is
@@ -463,7 +498,6 @@ function App() {
   //
   // It waits rather than gives up, and nothing is spent while it waits: the version is
   // marked seen by the sheet coming up, not by the check that found it.
-  const otherDialogs = useOpenDialogs((state) => state.open)
   const tickedThisSession = useCalendarStore((state) => state._tickedThisSession)
   const [menuOpen, setMenuOpen] = useState(false)
   const updateSheetMayOpen =

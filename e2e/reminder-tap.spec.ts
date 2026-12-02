@@ -158,6 +158,46 @@ test.describe('a tap on the reminder with the streak sheet open, on a phone', ()
   })
 })
 
+/**
+ * Export and Import (#277). Left open, they sat over today's sheet and the first back
+ * closed a sheet nobody saw. Opened from Settings, so Settings is under them and goes too.
+ */
+for (const [name, testId] of [
+  ['Export', 'settings-export'],
+  ['Import', 'settings-import'],
+] as const) {
+  test.describe(`a tap on the reminder with ${name} open, on a phone`, () => {
+    const { userAgent, viewport, deviceScaleFactor } = devices['Pixel 7']
+    test.use({ userAgent, viewport, deviceScaleFactor, isMobile: true, hasTouch: true })
+
+    test(`closes ${name} and leaves today's sheet on top`, async ({ page }) => {
+      await asTheAndroidApp(page)
+      await page
+        .getByRole('button', { name: /^More options/ })
+        .first()
+        .click()
+      await page.getByRole('menuitem', { name: 'Settings' }).click()
+      await page.getByTestId(testId).click()
+      const dialog = page.getByRole('dialog', { name: new RegExp(name, 'i') })
+      await expect(dialog).toBeVisible()
+      await settle(page)
+
+      await tapTheReminder(page)
+
+      await expect(dialog).toHaveCount(0)
+      await expect(page.getByTestId('settings')).toHaveCount(0)
+      await expect(page.locator(DAY_SHEET)).toBeVisible()
+      await expect(page.locator('#quicklog-title')).toHaveText('Today · Nov 13')
+      await settle(page)
+      expect(await daySheetOnTop(page)).toBe(true)
+
+      await page.keyboard.press('Escape')
+      await expect(page.locator(DAY_SHEET)).toHaveCount(0)
+      await expect(dialog).toHaveCount(0)
+    })
+  })
+}
+
 test.describe('a tap on the reminder with the streak panel open, on a tablet', () => {
   // An Android tablet: wide enough for the panel, and Android, where the tap exists.
   test.use({
