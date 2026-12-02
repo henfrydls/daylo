@@ -170,23 +170,28 @@
  * That last one matters because the checked row is emerald-50: with an emerald-500 fill
  * the box would nearly vanish into the row it is meant to mark.
  */
-.app-checkbox {
+.app-checkbox,
+.app-radio {
   appearance: none;
   -webkit-appearance: none;
   width: 20px;
   height: 20px;
   flex-shrink: 0;
   border: 1.5px solid var(--color-gray-500);
-  border-radius: 4px;
   background-color: #fff;
   transition:
     background-color 120ms var(--ease-standard),
     border-color 120ms var(--ease-standard);
 }
 
+.app-checkbox {
+  border-radius: 4px;
+}
+
 /* The hand only while it can be ticked. This rule sits outside the layers, so it beats
    anything a component says, and a disabled box was inviting a press that does nothing. */
-.app-checkbox:not(:disabled) {
+.app-checkbox:not(:disabled),
+.app-radio:not(:disabled) {
   cursor: pointer;
 }
 
@@ -194,28 +199,23 @@
    whatever was tapped last, so without this the border stays emerald after tapping and
    unticking, on a box that is no longer checked. */
 @media (hover: hover) {
-  .app-checkbox:hover:not(:checked) {
+  .app-checkbox:hover:not(:checked),
+  .app-radio:hover:not(:checked) {
     border-color: var(--color-emerald-600);
   }
 }
 
-.app-checkbox:checked {
+.app-checkbox:checked,
+.app-radio:checked {
   background-color: var(--color-emerald-600);
   border-color: var(--color-emerald-600);
+}
+
+.app-checkbox:checked {
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23fff' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 8.5l3.5 3.5L13 5'/%3E%3C/svg%3E");
   background-repeat: no-repeat;
   background-position: center;
   background-size: 74%;
-}
-
-/* Keyboard only: a pointer user clicking the row should not light up a ring. outline
-   rather than a box-shadow ring so nothing can clip it. Through the focus-visible variant,
-   so it follows the same marks as every focus-visible: utility. */
-.app-checkbox {
-  @variant focus-visible {
-    outline: 2px solid var(--color-emerald-600);
-    outline-offset: 2px;
-  }
 }
 
 /* The app's own radio, for the same reason as the checkbox above. The platform's took the
@@ -230,45 +230,38 @@
  *   gray-500 ring on gray-50       4.56:1  (the row under a pointer)
  *   emerald-600 disc on emerald-50 3.47:1  (the chosen row)
  *
- * 20px like the checkbox: beside a 24px first line, `mt-0.5` centres it on that line.
+ * 20px like the checkbox: beside a 24px first line, `mt-0.5` centres it on that line. The
+ * rules above are shared with it; only the round shape and the dot are its own.
  */
 .app-radio {
-  appearance: none;
-  -webkit-appearance: none;
-  width: 20px;
-  height: 20px;
-  flex-shrink: 0;
-  border: 1.5px solid var(--color-gray-500);
   border-radius: 9999px;
-  background-color: #fff;
-  transition:
-    background-color 120ms var(--ease-standard),
-    border-color 120ms var(--ease-standard);
-}
-
-.app-radio:not(:disabled) {
-  cursor: pointer;
-}
-
-/* Only where a pointer can hover, as with the checkbox: on a touch screen the state sticks
-   to whatever was tapped last. */
-@media (hover: hover) {
-  .app-radio:hover:not(:checked) {
-    border-color: var(--color-emerald-600);
-  }
 }
 
 /* The dot is a gradient rather than a pseudo-element: an input has no ::before in WebKit. */
 .app-radio:checked {
-  background-color: var(--color-emerald-600);
-  border-color: var(--color-emerald-600);
   background-image: radial-gradient(circle, #fff 0 3.5px, transparent 4px);
 }
 
+/* Keyboard only: a pointer user clicking the row should not light up a ring. outline
+   rather than a box-shadow ring so nothing can clip it. Through the focus-visible variant,
+   so it follows the same marks as every focus-visible: utility. */
+.app-checkbox,
 .app-radio {
   @variant focus-visible {
     outline: 2px solid var(--color-emerald-600);
     outline-offset: 2px;
+  }
+}
+
+/* Windows' high contrast, which the Store copy's WebView2 follows, forces the colours and
+   drops background images: the chosen radio looked like the empty one, and the white tick
+   was gone on a light theme. There the platform draws them again, in the system's colours,
+   which is what that setting is for. */
+@media (forced-colors: active) {
+  .app-checkbox,
+  .app-radio {
+    appearance: auto;
+    -webkit-appearance: auto;
   }
 }
 
