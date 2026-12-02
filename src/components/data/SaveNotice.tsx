@@ -7,9 +7,9 @@ import { giveFocusBack } from '../../lib/quietFocus'
 import { onScreen, reachable } from '../../lib/onScreen'
 
 /**
- * What Daylo says when the disk refuses a write (#225), in the card the update notice uses
- * and not a toast: there is one way this app tells somebody something, and this is the one
- * moment it knows it is about to lose data and can still prevent it. What was not written
+ * What Daylo says when the disk refuses a write (#225): a card of its own, in amber and in a
+ * portal at the top of the screen, and not a toast. This is the one moment the app knows it
+ * is about to lose data and can still prevent it. What was not written
  * is still in memory and Export still works, so the card carries Export itself rather than
  * pointing at Settings, two steps away.
  *
