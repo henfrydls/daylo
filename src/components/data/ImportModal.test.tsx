@@ -224,7 +224,7 @@ describe('the focus as Import opens', () => {
 
     // To the dialog itself, which says "Import Data", rather than somewhere inside it.
     // It used to accept any control inside, which was the close button.
-    await waitFor(() => expect(screen.getByRole('dialog')).toHaveFocus())
+    await waitFor(() => expect(screen.getByRole('dialog', { name: 'Import Data' })).toHaveFocus())
     opener.remove()
   })
 

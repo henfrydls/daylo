@@ -282,7 +282,7 @@ test.describe('the focus after the first day changes the page', () => {
       document.getAnimations().every((a) => a.playState !== 'running')
     )
     await page.getByRole('button', { name: 'Import your backup' }).click()
-    const dialog = page.locator('[role="dialog"][aria-labelledby="modal-title"]')
+    const dialog = page.locator('[role="dialog"][aria-labelledby^="modal-title"]')
     await page.locator('input[type="file"]').setInputFiles({
       name: 'daylo-backup.json',
       mimeType: 'application/json',

@@ -84,9 +84,27 @@ describe('Modal', () => {
       </Modal>
     )
 
-    const dialog = screen.getByRole('dialog')
+    const dialog = screen.getByRole('dialog', { name: 'Test Modal' })
     expect(dialog).toHaveAttribute('aria-modal', 'true')
-    expect(dialog).toHaveAttribute('aria-labelledby', 'modal-title')
+  })
+
+  // The title is the first thing heard now that the focus goes to the dialog. One closing
+  // while the next opens (Export leaving as Import arrives) are on the page together for a
+  // moment, and with one id for every title the second was named after the first.
+  it('names each dialog after its own title, with two on the page at once', () => {
+    render(
+      <>
+        <Modal isOpen={true} onClose={() => {}} title="Export Your Data">
+          Leaving
+        </Modal>
+        <Modal isOpen={true} onClose={() => {}} title="Import Data">
+          Arriving
+        </Modal>
+      </>
+    )
+
+    expect(screen.getByRole('dialog', { name: 'Export Your Data' })).toHaveTextContent('Leaving')
+    expect(screen.getByRole('dialog', { name: 'Import Data' })).toHaveTextContent('Arriving')
   })
 
   // A dialog that arrives by itself has to say why it is there, and the sentence under the
@@ -197,6 +215,22 @@ describe('Modal', () => {
 
       expect(screen.getByLabelText('Close modal')).toHaveFocus()
       expect(screen.getByLabelText('Close modal')).toHaveAttribute('data-focus-keyboard')
+    })
+
+    // And Shift+Tab from the dialog goes the other way round, to its last control, rather
+    // than out of the dialog or nowhere.
+    it('sends the first Shift+Tab to the last control', async () => {
+      const opener = document.createElement('button')
+      document.body.appendChild(opener)
+      onTestFinished(() => opener.remove())
+      opener.focus()
+      const { rerender } = render(dialog(false, true))
+      rerender(dialog(true, true))
+      await waitFor(() => expect(screen.getByRole('dialog')).toHaveFocus())
+
+      fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Tab', shiftKey: true })
+
+      expect(screen.getByRole('button', { name: 'Inside' })).toHaveFocus()
     })
 
     // The question with stars and the update sheet arrive by themselves and do not take the

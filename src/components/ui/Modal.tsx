@@ -1,4 +1,4 @@
-import { useContext, useRef } from 'react'
+import { useContext, useId, useRef } from 'react'
 import { createPortal } from 'react-dom'
 import { DayScopeContext } from '../../lib/dayScope'
 import type { ReactNode } from 'react'
@@ -119,6 +119,10 @@ export function Modal({
   'data-testid': testId,
 }: ModalProps) {
   const modalRef = useRef<HTMLDivElement>(null)
+  // One id per dialog: one leaving while the next arrives are on the page together, and the
+  // title is the first thing heard as the focus lands on the dialog. Starts with
+  // "modal-title" so a test can still find every one of them by it.
+  const titleId = `modal-title${useId()}`
   const { shouldRender, isVisible } = useAnimatedPresence(isOpen, DIALOG_STAYS_FOR)
   // A frame at the state it comes from, before it is told to go to the other one. Without
   // it the dialog is painted finished and the transition has nothing to run: it was simply
@@ -160,12 +164,12 @@ export function Modal({
         }`}
         role="dialog"
         aria-modal="true"
-        aria-labelledby="modal-title"
+        aria-labelledby={titleId}
         aria-describedby={describedBy}
         data-testid={testId}
       >
         <div className="flex items-center justify-between mb-4 shrink-0">
-          <h2 id="modal-title" className="text-base sm:text-lg font-semibold text-gray-900">
+          <h2 id={titleId} className="text-base sm:text-lg font-semibold text-gray-900">
             {title}
           </h2>
           <button
