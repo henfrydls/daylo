@@ -1,4 +1,4 @@
-**Tapping the reminder now always shows today on top.**
+**Tapping the reminder now shows today on top, even with Export or Import open.**
 If Export or Import was open when you tapped the daily reminder, it stayed on top of
 today's list, and going back closed a list you never saw. Now they close and today's list
 is what you see.
