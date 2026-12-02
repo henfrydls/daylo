@@ -33,6 +33,19 @@ function inFront(): OpenTrap | undefined {
 }
 
 /**
+ * The container of the trap in front, or null with none open. For what is drawn over every
+ * trap without being one (the card that says a write failed), so that when it gives the
+ * focus away it gives it to the trap in front and not to the page behind it.
+ */
+export function frontTrap(): HTMLElement | null {
+  for (let at = openTraps.length - 1; at >= 0; at--) {
+    const container = openTraps[at].current
+    if (container !== null) return container
+  }
+  return null
+}
+
+/**
  * The first control in a trap that the focus can land on (see lib/tabbable). With none, the
  * trap itself, made focusable by script only for as long as it holds the focus, so the
  * focus is at least inside it.

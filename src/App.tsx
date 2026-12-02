@@ -30,7 +30,9 @@ import { AppSkeleton } from './components/skeletons'
 import { DailyReminder, Settings } from './components/settings'
 import { useCalendarStore } from './store'
 import { useRescueStore } from './store/rescue'
+import { useSaveNotice } from './store/saveNotice'
 import { CouldNotOpen } from './components/data/CouldNotOpen'
+import { SaveNotice } from './components/data/SaveNotice'
 import {
   useAnimatedPresence,
   useAppVersion,
@@ -49,6 +51,7 @@ import { onAndroidApp } from './lib/reminders'
 import { BesideContext } from './lib/beside'
 import { UpdateDot } from './components/updates/UpdateDot'
 import { UpdateNotice } from './components/updates/UpdateNotice'
+import { isOffer } from './components/updates/offers'
 import { UpdateSheet } from './components/updates/UpdateSheet'
 import { HeaderStreak } from './components/streak/HeaderStreak'
 import { sendComment, sendRating, sendShown } from './lib/feedback'
@@ -163,6 +166,17 @@ function App() {
   // at all. See where they are rendered for why it is not simply whether it is open.
   const [exportAsked, setExportAsked] = useState(false)
   const [importAsked, setImportAsked] = useState(false)
+  // From Settings, and from the card that says a write failed, which opens it directly.
+  const openExport = useCallback(() => {
+    setExportAsked(true)
+    setIsExportOpen(true)
+  }, [])
+  // The card that says a write failed (#225), and whether it has come up in this session.
+  // It goes in front of everything else that interrupts: while it is up nothing else talks
+  // over it, and after it nothing comes straight after it in the same session, the rule the
+  // update sheet and the question with stars keep between themselves (#300).
+  const saveNoticeUp = useSaveNotice((s) => s.up)
+  const saveNoticeShown = useSaveNotice((s) => s.shown)
   // The line that opened Import, so focus has somewhere to go back to. Settings passes a
   // click event, not a line, and keeps its own focus.
   const importOpener = useRef<HTMLElement | null>(null)
@@ -411,12 +425,17 @@ function App() {
   // session in which it came up, so closing one never opens the other. Somebody who goes
   // to Settings and asks for it is the exception: that is not an interruption, and "Send
   // feedback" doing nothing would be a button that lies.
+  // The card that says a write failed holds it the same way: not while the card is up, nor
+  // later in that session. A question already on screen when the card comes up stays where
+  // it is, with whatever was typed in it, which is what `questionUp` remembers.
+  const [questionUp, setQuestionUp] = useState(false)
   const questionIsOpen =
     questionDue &&
     selectedDate === null &&
     !streakSheetOpen &&
     !updateSheetOpen &&
-    (askedFromMenu || !updateSheetShown)
+    (askedFromMenu || (!updateSheetShown && (!saveNoticeShown || questionUp)))
+  if (questionIsOpen !== questionUp) setQuestionUp(questionIsOpen)
 
   // Whether it is in the page, which is not the same as whether it is being asked: it goes
   // on standing there with nothing drawn for as long as the leaving takes. See where it is
@@ -459,7 +478,8 @@ function App() {
     !questionDue &&
     !feedbackAsked &&
     !(reminderOfferOwed && tickedThisSession) &&
-    offerThisSession === null
+    offerThisSession === null &&
+    !saveNoticeShown
   // Latched, as the reminder offer is: whether it may come up is read to open it, not to
   // keep it open. Its own dialog counts in useOpenDialogs, which would otherwise close it
   // the moment it opened. It closes on an answer, and `later` takes the notice away so it
@@ -705,7 +725,11 @@ function App() {
           </a>
 
           {/* Header */}
-          <header ref={headerRef} className="sticky top-0 z-30 bg-white pt-[var(--inset-top)]">
+          <header
+            ref={headerRef}
+            className="sticky top-0 z-30 bg-white pt-[var(--inset-top)]"
+            data-testid="app-bar"
+          >
             <div className="bg-white border-b border-gray-200">
               <div className="max-w-7xl mx-auto px-3 sm:px-4 py-3 sm:py-4">
                 <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
@@ -766,7 +790,20 @@ function App() {
             {/* Under the header and above the calendar: the only place visible on every
               screen without scrolling, and the same place on a phone and on a desktop. */}
             {/* Not on the loose APK, which says it in a sheet instead (see UpdateSheet). */}
-            {updates.notice === null || updates.apk ? null : (
+            {/* The card that says a write failed is drawn at the top of the screen, through
+                a portal (see SaveNotice), and not here. The update's offers (isOffer:
+                Update, the downloads page) wait behind it, and do not come back when it is
+                closed, by the person or by a write that went through: closing a notice
+                never brings up another one behind it in the same session. The offer is back
+                on the next launch, and Update in Settings has it meanwhile. Once an update
+                is being taken (downloading, installing, asking for a restart, or saying how
+                it went) the update card stays here in its place: it is narrating something
+                that is happening, and "Daylo will close and open again" hidden would be the
+                app restarting without a word, losing what Export was there to save. */}
+            {saveNoticeUp ? <SaveNotice onExport={openExport} /> : null}
+            {updates.notice === null ||
+            updates.apk ||
+            (saveNoticeShown && isOffer(updates.notice)) ? null : (
               <UpdateNotice state={updates.notice} onAct={updates.act} onLater={updates.later} />
             )}
 
@@ -933,7 +970,8 @@ function App() {
               settings === 'closed' &&
               !isExportOpen &&
               !isImportOpen &&
-              !questionIsOpen
+              !questionIsOpen &&
+              !saveNoticeShown
             }
           />
 
@@ -1035,10 +1073,7 @@ function App() {
               onScreen('[data-testid="more-options"] > button, [data-testid="settings-button"]')
             }
             onClose={() => setSettings('closed')}
-            onExport={() => {
-              setExportAsked(true)
-              setIsExportOpen(true)
-            }}
+            onExport={openExport}
             onImport={openImport}
             onFeedback={askForFeedback}
             hasReminders={hasReminders}

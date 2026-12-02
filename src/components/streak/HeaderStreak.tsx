@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, type FocusEvent } from 'react'
 import { Modal } from '../ui'
 import { StreakChip } from './StreakChip'
+import { onTheSaveNotice } from '../../store/saveNotice'
 import { StreakDetails, StreakPanel, type StreakDetailsProps } from './StreakSheet'
 import { isARun } from '../../lib/streaks'
 
@@ -63,7 +64,13 @@ export function HeaderStreak({
   // go (a press on nothing) is the press handler's business, not this one's.
   const onBlur = (event: FocusEvent<HTMLDivElement>) => {
     const next = event.relatedTarget
-    if (open && next instanceof Node && !event.currentTarget.contains(next)) close(false)
+    if (
+      open &&
+      next instanceof Node &&
+      !event.currentTarget.contains(next) &&
+      !onTheSaveNotice(next)
+    )
+      close(false)
   }
 
   if (!shown) return null
