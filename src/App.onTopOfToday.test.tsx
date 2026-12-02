@@ -239,6 +239,23 @@ describe('a tap on the reminder with Export or Import open (#277)', () => {
   })
 
   // Something typed or half decided is kept, on purpose, as before.
+  // Import opened from the line under the empty month gives the focus back to that line
+  // when it closes. Closed by the tap, that line is behind today's sheet.
+  it("leaves the focus in today's sheet when Import was opened from the empty month", async () => {
+    useCalendarStore.setState({ activities: [] })
+    render(<App />)
+    await settle()
+    const line = screen.getByTestId('month-empty-import')
+    await userEvent.click(line.querySelector('button')!)
+    await waitFor(() => expect(importDialog()).toBeInTheDocument())
+
+    await tapTheReminder()
+    await pastTheLeaving()
+
+    expect(daySheet()).toBeInTheDocument()
+    expect(daySheet()!.contains(document.activeElement)).toBe(true)
+  })
+
   it('leaves the activity form open', async () => {
     render(<App />)
     await settle()

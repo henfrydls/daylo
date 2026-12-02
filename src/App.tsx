@@ -338,9 +338,12 @@ function App() {
   // back closed a sheet nobody saw. Closing them this way is a full close, the same as
   // Cancel: Import drops the chosen file, the replace choice and its confirmation when its
   // prop goes false (ImportModal), so nothing half decided waits behind today's sheet or
-  // comes back the next time it opens. Export keeps only the format picked, as Cancel does. Not the activity form or the delete confirmation the sidebar opens:
-  // those hold something typed or a decision half made, and stay where they are. (On a
-  // phone the form and the confirmation live in the activities panel, which goes.)
+  // comes back the next time it opens. Export keeps the format picked, as Cancel does,
+  // and an export already under way finishes on its own: the file is saved or not, as the
+  // system's dialog was answered. Not the activity form or the delete confirmation the
+  // sidebar opens: those hold something typed or a decision half made, and stay where they
+  // are. (On a phone the form and the confirmation live in the activities panel, which
+  // goes.)
   const clearTheWayForToday = useCallback(() => {
     setSettings('closed')
     setIsBottomSheetOpen(false)
@@ -411,7 +414,9 @@ function App() {
   // that sheet, so without this the question arrives on top of it: two modals stacked, two
   // focus traps, and Escape closing both, in the one gesture the whole app is for.
   //
-  // This defers rather than cancels, which is the part worth being sure about. The sheet
+  // Until it has been on screen, this defers rather than cancels, which is the part worth
+  // being sure about. (Once it has been on screen, a sheet opened over it spends it for the
+  // session instead: see `questionUp` below.) The sheet
   // exists only while `selectedDate` is set, closing it clears that, and
   // `_loggedThisSession` stays true for the rest of the session. So the question appears
   // the moment the sheet is out of the way, and somebody who only ever ticks from the
