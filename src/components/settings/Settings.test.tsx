@@ -1034,9 +1034,13 @@ describe('a reminder in a build without exact alarms', () => {
     useCalendarStore.setState({ reminderEnabled: true })
     show({ hasReminders: true })
 
+    // Asking is not the same as being answered: the sentence waits for the phone's reply,
+    // and that reply can land after the call has been seen.
     await waitFor(() => expect(exactAlarms).toHaveBeenCalled())
-    expect(screen.getByTestId('reminder-details')).toHaveTextContent(
-      'It arrives around this time. Android picks the exact moment.'
+    await waitFor(() =>
+      expect(screen.getByTestId('reminder-details')).toHaveTextContent(
+        'It arrives around this time. Android picks the exact moment.'
+      )
     )
   })
 })

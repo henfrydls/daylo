@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { useState } from 'react'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -120,6 +120,66 @@ describe('restoring a backup without a mouse', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Import' }))
 
     await waitFor(() => expect(useCalendarStore.getState().activities).toHaveLength(2))
+  })
+})
+
+/**
+ * On a phone there is nothing to drop and nothing to click. "Drop your backup file here",
+ * "or click to browse" and "Click to select a different file" asked for a mouse on a
+ * screen that only has a finger. A device whose only pointer is a finger reads verbs that
+ * fit it; a computer keeps the words it had.
+ */
+describe('the words on a phone', () => {
+  const zone = () => document.querySelector('label') as HTMLLabelElement
+  const touchOnly = (yes: boolean) =>
+    vi.spyOn(window, 'matchMedia').mockImplementation(
+      (query: string) =>
+        ({
+          matches: yes && query === '(hover: none) and (pointer: coarse)',
+          media: query,
+          onchange: null,
+          addListener: () => {},
+          removeListener: () => {},
+          addEventListener: () => {},
+          removeEventListener: () => {},
+          dispatchEvent: () => false,
+        }) as MediaQueryList
+    )
+
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  it('asks for the backup without dropping or clicking', () => {
+    touchOnly(true)
+    render(<ImportModal isOpen onClose={vi.fn()} />)
+
+    expect(zone()).toHaveTextContent('Choose your backup file')
+    expect(zone()).not.toHaveTextContent(/drop|click/i)
+  })
+
+  it('offers another file without clicking once one is in', async () => {
+    touchOnly(true)
+    render(<ImportModal isOpen onClose={vi.fn()} />)
+    await load(backup())
+
+    expect(zone()).toHaveTextContent('Choose a different file')
+    expect(zone()).not.toHaveTextContent(/click/i)
+  })
+
+  // Empty, a computer keeps the words it had: a file can be dropped there and a mouse can
+  // click. Once a file is in, it offers another in the same words as a phone.
+  it('keeps the empty words a computer had, and offers another file as a phone does', async () => {
+    touchOnly(false)
+    render(<ImportModal isOpen onClose={vi.fn()} />)
+
+    expect(zone()).toHaveTextContent('Drop your backup file here')
+    expect(zone()).toHaveTextContent('or click to browse')
+    expect(zone()).not.toHaveTextContent('Choose your backup file')
+
+    await load(backup())
+    expect(zone()).toHaveTextContent('Choose a different file')
+    expect(zone()).not.toHaveTextContent(/click/i)
   })
 })
 
@@ -275,5 +335,50 @@ describe('closed from outside, by its prop', () => {
     // A new file starts on merge, as on a first open, not on the replace left from before.
     await load(backup())
     expect(screen.getByRole('radio', { name: /Merge with existing/ })).toBeChecked()
+  })
+})
+
+/**
+ * Import did not take the focus as it opened (#246): it stayed on what opened it, Settings'
+ * row or the line under the empty month, and Tab went on behind the dialog. Somebody on a
+ * keyboard or a screen reader opened Import and was not in it.
+ */
+describe('the focus as Import opens', () => {
+  it('goes into the dialog', async () => {
+    const opener = document.createElement('button')
+    document.body.append(opener)
+    opener.focus()
+    const { rerender } = render(<ImportModal isOpen={false} onClose={vi.fn()} />)
+
+    rerender(<ImportModal isOpen onClose={vi.fn()} />)
+
+    // To the dialog itself, which says "Import Data", rather than somewhere inside it.
+    // It used to accept any control inside, which was the close button.
+    await waitFor(() => expect(screen.getByRole('dialog', { name: 'Import Data' })).toHaveFocus())
+    opener.remove()
+  })
+
+  // On the close button an Enter pressed a moment after the one that opened Import, a key
+  // held a little long, closed it again. On the dialog it does nothing, and does not open
+  // the file picker either.
+  it('does nothing with an Enter pressed right after it opens', async () => {
+    const onClose = vi.fn()
+    const opener = document.createElement('button')
+    document.body.append(opener)
+    opener.focus()
+    const { rerender } = render(<ImportModal isOpen={false} onClose={onClose} />)
+    rerender(<ImportModal isOpen onClose={onClose} />)
+    await waitFor(() =>
+      expect(screen.getByRole('dialog')).toContainElement(document.activeElement as HTMLElement)
+    )
+    const input = document.querySelector('input[type="file"]') as HTMLInputElement
+    const picker = vi.spyOn(input, 'click')
+
+    await userEvent.keyboard('{Enter}')
+
+    expect(onClose).not.toHaveBeenCalled()
+    expect(picker).not.toHaveBeenCalled()
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
+    opener.remove()
   })
 })

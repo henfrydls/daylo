@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react'
 import { parseDateString } from '../../lib/dates'
 import { isBestEver, lastDays } from '../../lib/streaks'
 import { onAndroidBack } from '../../lib/androidBack'
+import { onTheSaveNotice } from '../../store/saveNotice'
 import { useCountsAsOpenDialog } from '../../hooks'
 
 const WEEKDAY = ['S', 'M', 'T', 'W', 'T', 'F', 'S']
@@ -161,6 +162,9 @@ export function StreakPanel({ onClose, ...details }: StreakPanelProps) {
 
     const onPress = (event: MouseEvent) => {
       if (wrapper?.contains(event.target as Node)) return
+      // The card that says a write failed is above everything; a press on it is not a
+      // press outside this panel.
+      if (onTheSaveNotice(event.target)) return
       // Whatever was pressed decides where the focus goes. Something that takes it (the
       // gear, a day) keeps it; a press on nothing in particular leaves it on the page,
       // and then the chip takes it back. Read after the press has moved it.

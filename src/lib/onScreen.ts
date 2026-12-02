@@ -18,15 +18,22 @@ export function onScreen(selector: string): HTMLElement | null {
  * when it has gone into the hidden, inert view beside Month.
  */
 export function reachable(node: HTMLElement): boolean {
-  return (
-    node.isConnected &&
-    node.closest('[inert]') === null &&
-    getComputedStyle(node).visibility !== 'hidden' &&
-    !underDisplayNone(node)
-  )
+  if (!node.isConnected || node.closest('[inert]') !== null) return false
+  const style = getComputedStyle(node)
+  if (style.visibility === 'hidden') return false
+  // The engine's own answer where it has one: one question, where the walk below asks
+  // getComputedStyle of every box up to the page, for every control a Tab looks at. Not for
+  // display: contents, which has no box of its own and which the engine calls not drawn.
+  if (typeof node.checkVisibility === 'function' && style.display !== 'contents') {
+    return node.checkVisibility()
+  }
+  return !underDisplayNone(node)
 }
 
-/** `display` is not inherited, so a node inside a `display: none` box says block. */
+/**
+ * `display` is not inherited, so a node inside a `display: none` box says block. For an
+ * engine without checkVisibility, and for jsdom, which has none.
+ */
 function underDisplayNone(node: HTMLElement): boolean {
   for (let at: HTMLElement | null = node; at !== null; at = at.parentElement) {
     if (getComputedStyle(at).display === 'none') return true

@@ -4,6 +4,13 @@ import userEvent from '@testing-library/user-event'
 import App from './App'
 import { useCalendarStore, STORAGE_KEY } from './store'
 import { formatDate } from './lib/dates'
+import { QUICK_LOG_ARMS_AFTER } from './components/activities/QuickLog'
+
+/** Past the moment the day's sheet ignores presses once it opens (#215). */
+const sheetArrived = () =>
+  act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, QUICK_LOG_ARMS_AFTER + 50))
+  })
 
 /**
  * A new day, with the app left open.
@@ -171,17 +178,21 @@ describe('the morning after, with the app left open', () => {
   // nothing rebuilds it overnight: it has to be read against the day on screen. Read off
   // the clock with only the logs to watch, it went on saying "today included" the next
   // morning, about a day that had stopped being today.
+  // Two days, because the header says nothing about a single one.
   it('stops counting yesterday as today in the run in the header', async () => {
+    useCalendarStore.setState({ logs: [done('2026-11-12'), done('2026-11-13')] })
     render(<App />)
     await act(async () => {})
+    expect(screen.getAllByTestId('streak-chip')).toHaveLength(2)
     for (const chip of screen.getAllByTestId('streak-chip')) {
-      expect(chip).toHaveAccessibleName('1 day in a row, today included. Show your streak')
+      expect(chip).toHaveAccessibleName('2 days in a row, today included. Show your streak')
     }
 
     await theNextMorningComes(2026, 10, 14)
 
+    expect(screen.getAllByTestId('streak-chip')).toHaveLength(2)
     for (const chip of screen.getAllByTestId('streak-chip')) {
-      expect(chip).toHaveAccessibleName('1 day in a row, today not logged yet. Show your streak')
+      expect(chip).toHaveAccessibleName('2 days in a row, today not logged yet. Show your streak')
     }
   })
 
@@ -262,6 +273,7 @@ describe('while the new day is waiting', () => {
     useCalendarStore.setState({ selectedDate: '2026-11-13' })
     render(<App />)
     await act(async () => {})
+    await sheetArrived()
     // Halfway through naming a new habit in the sheet of the 13th: words not yet saved.
     await userEvent.click(screen.getByTestId('quicklog-new-activity-button'))
     await userEvent.type(screen.getByTestId('quicklog-new-activity-input'), 'Walk')
@@ -508,6 +520,7 @@ describe('what the new day leaves alone', () => {
       useCalendarStore.setState({ selectedDate: '2026-11-13' })
       render(<App />)
       await act(async () => {})
+      await sheetArrived()
       await userEvent.click(screen.getByTestId('quicklog-new-activity-button'))
       await userEvent.type(screen.getByTestId('quicklog-new-activity-input'), 'Walk')
       await act(async () => show('hidden'))
@@ -705,6 +718,7 @@ describe('a yesterday that is still open', () => {
 
     await user.click(row()!)
     const sheet = screen.getByTestId('quicklog-modal')
+    await sheetArrived()
     expect(within(sheet).getByTestId('yesterday-line')).toHaveTextContent(
       'Yesterday is still open. Log any activity to make 4 days in a row.'
     )

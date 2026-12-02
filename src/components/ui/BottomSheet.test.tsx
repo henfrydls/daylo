@@ -55,9 +55,12 @@ describe('BottomSheet', () => {
     expect(onClose).toHaveBeenCalled()
   })
 
+  // This sheet closes on a drag, so it shows the grey bar that says so. The day sheet does
+  // not, and has none (QuickLog.test.tsx).
   it('should render the handle bar', () => {
     render(<BottomSheet {...defaultProps} />)
-    expect(screen.getByTestId('bottom-sheet')).toBeInTheDocument()
+    const bar = screen.getByTestId('bottom-sheet-handle').firstElementChild
+    expect(bar).toHaveClass('w-10', 'h-1', 'bg-gray-300', 'rounded-full')
   })
 
   it('should use provided aria-label', () => {

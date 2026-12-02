@@ -1,11 +1,13 @@
 import { test, expect, devices, type Page } from '@playwright/test'
+import { daySheetTakesPresses } from './day-sheet-takes-presses'
 
 /**
  * The first day and the second, on a phone, in a real browser.
  *
  * With no activities the Today bar is the way in. It opens today's sheet on the form, the
  * first activity is born logged on today, and the sheet says so once. The next morning the
- * bar says what today would make. Nothing new is saved for any of it.
+ * bar says what today would make, and the pill in the header arrives once today makes two.
+ * Nothing new is saved for any of it.
  */
 test.use({ ...devices['Pixel 7'], isMobile: true, hasTouch: true })
 
@@ -25,6 +27,7 @@ test('the door leads to a logged today, and the next morning to two days', async
 
   await page.locator(DOOR).click()
   const name = page.getByTestId('quicklog-new-activity-input')
+  await daySheetTakesPresses(page)
   await expect(page.locator(SHEET)).toBeVisible()
   await expect(page.locator('#quicklog-title')).toHaveText('Today · Nov 13')
   await expect(name).toBeFocused()
@@ -38,10 +41,12 @@ test('the door leads to a logged today, and the next morning to two days', async
   await expect(page.locator(SHEET)).toHaveCount(0)
   await expect(page.locator('[data-testid="today-tile"]:visible')).toHaveClass(/bg-emerald-700/)
   await expect(page.getByTestId('fab-button')).toBeVisible()
-  await expect(page.locator('[data-testid="streak-chip"]:visible')).toHaveText('1 day')
+  // One day is not a run yet: the pill waits for the second.
+  await expect(page.getByTestId('streak-chip')).toHaveCount(0)
 
   // Once: the next opening of the same sheet says nothing.
   await page.getByTestId('log-today-bar').click()
+  await daySheetTakesPresses(page)
   await expect(page.locator(SHEET)).toBeVisible()
   await expect(page.getByText(LINE)).toHaveCount(0)
   await page.getByTestId('quicklog-done-button').click()
@@ -52,12 +57,12 @@ test('the door leads to a logged today, and the next morning to two days', async
   await page.reload()
   await expect(page.getByTestId('log-today-bar')).toContainText('Log today to make 2 days in a row')
   await expect(page.locator('[data-testid="today-tile"]:visible')).toHaveClass(/border-dashed/)
-  await expect(
-    page.locator('[data-testid="streak-chip"]:visible [data-testid="streak-flame"]')
-  ).toHaveAttribute('data-lit', 'false')
+  // Still one day: no pill, hollow or otherwise, until today is in.
+  await expect(page.getByTestId('streak-chip')).toHaveCount(0)
   await expect(page.getByText('Yesterday is still open')).toHaveCount(0)
 
   await page.getByTestId('log-today-bar').click()
+  await daySheetTakesPresses(page)
   await page.getByTestId('quicklog-activity-checkbox').check()
   await page.getByTestId('quicklog-done-button').click()
   await expect(page.getByTestId('log-today-bar')).toContainText('1/1 activity')
@@ -153,6 +158,7 @@ test.describe('the focus after the first day changes the page', () => {
       await door.focus()
       await page.keyboard.press('Enter')
       const name = page.getByTestId('quicklog-new-activity-input')
+      await daySheetTakesPresses(page)
       await expect(name).toBeFocused()
       await name.fill('Read')
       await page.keyboard.press('Enter')
@@ -179,6 +185,7 @@ test.describe('the focus after the first day changes the page', () => {
       await settle(page)
       await page.locator(DOOR).click()
       const name = page.getByTestId('quicklog-new-activity-input')
+      await daySheetTakesPresses(page)
       await expect(name).toBeFocused()
       await name.fill('Read')
       await page.keyboard.press('Enter')
@@ -204,6 +211,7 @@ test.describe('the focus after the first day changes the page', () => {
       await settle(page)
       await page.locator(DOOR).click()
       await expect(page.getByTestId('quicklog-new-activity-input')).toBeFocused()
+      await daySheetTakesPresses(page)
 
       if (close === 'Escape') await page.keyboard.press('Escape')
       else await page.getByRole('button', { name: 'Close quick log' }).click()
@@ -275,7 +283,7 @@ test.describe('the focus after the first day changes the page', () => {
       document.getAnimations().every((a) => a.playState !== 'running')
     )
     await page.getByRole('button', { name: 'Import your backup' }).click()
-    const dialog = page.locator('[role="dialog"][aria-labelledby="modal-title"]')
+    const dialog = page.locator('[role="dialog"][aria-labelledby^="modal-title"]')
     await page.locator('input[type="file"]').setInputFiles({
       name: 'daylo-backup.json',
       mimeType: 'application/json',
@@ -343,6 +351,7 @@ test.describe('the reminder offer on the first day', () => {
 
     await page.locator(DOOR).click()
     await page.getByTestId('quicklog-new-activity-input').fill('Read')
+    await daySheetTakesPresses(page)
     await page.getByTestId('quicklog-add-activity').click()
     await expect(page.getByTestId('first-day-line')).toHaveText(LINE)
     // The activity is ticked and the sheet is still up: the question waits behind it.
@@ -445,6 +454,7 @@ test.describe('the check-in, with nothing on the screen about it', () => {
 
     await page.locator(DOOR).click()
     await page.getByTestId('quicklog-new-activity-input').fill('Read')
+    await daySheetTakesPresses(page)
     await page.getByTestId('quicklog-add-activity').click()
     await expect(page.getByTestId('first-day-line')).toHaveText(LINE)
     await settle(page)
@@ -517,6 +527,7 @@ test.describe('the check-in, with nothing on the screen about it', () => {
     await expect.poll(async () => (await stored(page))?.checkinEnabled).toBe(false)
 
     await page.getByTestId('log-today-bar').click()
+    await daySheetTakesPresses(page)
     await page.getByTestId('quicklog-activity-checkbox').check()
     await page.getByTestId('quicklog-done-button').click()
     await expect(page.locator(SHEET)).toHaveCount(0)

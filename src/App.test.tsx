@@ -12,6 +12,14 @@ import App from './App'
 import { STORAGE_KEY, useCalendarStore } from './store'
 import { useRescueStore } from './store/rescue'
 import { formatDate } from './lib/dates'
+import { followInputModality } from './lib/quietFocus'
+import { QUICK_LOG_ARMS_AFTER } from './components/activities/QuickLog'
+
+/** Past the moment the day's sheet ignores presses once it opens (#215). */
+const sheetArrived = () =>
+  act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, QUICK_LOG_ARMS_AFTER + 50))
+  })
 
 const NOW = '2026-09-01T00:00:00.000Z'
 
@@ -202,6 +210,152 @@ describe('the way into settings', () => {
   })
 })
 
+// #204: the two entries of the menu were one door. "Daily reminder" now opens Settings at
+// the reminder, and the corner of an Android phone is the menu from the first frame rather
+// than a gear that turns into one when the answer about reminders arrives.
+describe('the menu on Android', () => {
+  const PHONE = 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 Version/4.0 wv'
+
+  function onAndroid() {
+    inTheApp.yes = true
+    vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue(PHONE)
+  }
+
+  /** Whether index.css draws the ring on it: the engine's own, or the marks quietFocus leaves. */
+  function ringed(element: HTMLElement) {
+    return (
+      (element.matches(':focus-visible') && !element.hasAttribute('data-focus-quiet')) ||
+      element.hasAttribute('data-focus-keyboard')
+    )
+  }
+
+  it('puts the focus on the reminder switch, without a ring after a tap', async () => {
+    onAndroid()
+    remindersAvailable.mockResolvedValue(true)
+    const stop = followInputModality(window)
+    render(<App />)
+    await act(async () => {})
+
+    await openTheMenu()
+    await userEvent.click(screen.getByText('Daily reminder'))
+
+    const toggle = await screen.findByTestId('reminder-switch')
+    await waitFor(() => expect(document.activeElement).toBe(toggle))
+    expect(ringed(toggle)).toBe(false)
+    stop()
+  })
+
+  it('gives the reminder switch the ring when it was chosen with the keyboard', async () => {
+    onAndroid()
+    remindersAvailable.mockResolvedValue(true)
+    const stop = followInputModality(window)
+    render(<App />)
+    await act(async () => {})
+
+    screen.getAllByLabelText('More options')[0].closest('button')!.focus()
+    await userEvent.keyboard('{Enter}')
+    // The first entry is the reminder: there is no update waiting here.
+    await userEvent.keyboard('{ArrowDown}{Enter}')
+
+    const toggle = await screen.findByTestId('reminder-switch')
+    await waitFor(() => expect(document.activeElement).toBe(toggle))
+    expect(ringed(toggle)).toBe(true)
+    stop()
+  })
+
+  it('leaves the focus alone when Settings is what was chosen', async () => {
+    onAndroid()
+    remindersAvailable.mockResolvedValue(true)
+    render(<App />)
+    await act(async () => {})
+
+    await openTheMenu()
+    await userEvent.click(screen.getByText('Settings'))
+
+    const toggle = await screen.findByTestId('reminder-switch')
+    // Long enough for the reminder's way in to have done its work, were it to.
+    await act(async () => {})
+    expect(document.activeElement).not.toBe(toggle)
+  })
+
+  // A tap focuses the entry, the trap notes it as what opened Settings, and the menu takes
+  // it out of the page a moment later: with nowhere to go back to, the focus fell on <body>
+  // and a screen reader started again from the top of the page.
+  it.each(['Daily reminder', 'Settings'])(
+    'gives the focus back to the menu, without a ring, when Settings opened by a tap on %s closes',
+    async (entry) => {
+      onAndroid()
+      remindersAvailable.mockResolvedValue(true)
+      const stop = followInputModality(window)
+      render(<App />)
+      await act(async () => {})
+      const trigger = screen.getAllByLabelText('More options')[0].closest('button')!
+
+      await openTheMenu()
+      await userEvent.click(screen.getAllByText(entry)[0])
+      await screen.findByTestId('reminder-switch')
+      // Past the moment the menu takes its entries out of the page.
+      await waitFor(() => expect(screen.queryByRole('menu')).not.toBeInTheDocument())
+      await userEvent.click(screen.getByTestId('settings-close'))
+
+      await waitFor(() => expect(document.activeElement).toBe(trigger))
+      expect(ringed(trigger)).toBe(false)
+      stop()
+    }
+  )
+
+  it('gives the focus back to the menu with the ring when it was all done with the keyboard', async () => {
+    onAndroid()
+    remindersAvailable.mockResolvedValue(true)
+    const stop = followInputModality(window)
+    render(<App />)
+    await act(async () => {})
+    const trigger = screen.getAllByLabelText('More options')[0].closest('button')!
+
+    trigger.focus()
+    await userEvent.keyboard('{Enter}')
+    await userEvent.keyboard('{ArrowDown}{Enter}')
+    await screen.findByTestId('reminder-switch')
+    await waitFor(() => expect(screen.queryByRole('menu')).not.toBeInTheDocument())
+    await userEvent.keyboard('{Escape}')
+
+    await waitFor(() => expect(document.activeElement).toBe(trigger))
+    expect(ringed(trigger)).toBe(true)
+    stop()
+  })
+
+  it('is the menu from the first frame, before anything has said there are reminders', () => {
+    onAndroid()
+    remindersAvailable.mockReturnValue(new Promise(() => {}))
+    render(<App />)
+
+    expect(screen.getAllByLabelText('More options').length).toBeGreaterThan(0)
+    expect(screen.queryAllByTestId('settings-button')).toHaveLength(0)
+  })
+
+  it('keeps the menu and drops the entry when there turn out to be no reminders', async () => {
+    onAndroid()
+    remindersAvailable.mockResolvedValue(false)
+    render(<App />)
+    await act(async () => {})
+
+    await openTheMenu()
+
+    expect(screen.queryByText('Daily reminder')).not.toBeInTheDocument()
+    await userEvent.click(screen.getAllByText('Settings')[0])
+    expect(await screen.findByTestId('settings')).toBeInTheDocument()
+  })
+
+  it('is still the gear in the desktop app, where there is never a reminder', () => {
+    inTheApp.yes = true
+    remindersAvailable.mockReturnValue(new Promise(() => {}))
+    render(<App />)
+
+    expect(screen.queryAllByLabelText('More options')).toHaveLength(0)
+    expect(screen.getAllByTestId('settings-button').length).toBeGreaterThan(0)
+  })
+})
+
 // Import used to be three levels down, behind the gear and Settings, on the one day it
 // matters: the first day of a reinstalled app, which looks exactly like a new one.
 describe('the way into import from an empty app', () => {
@@ -345,7 +499,7 @@ describe('the first day', () => {
     expect(screen.queryByTestId('first-day-door')).not.toBeInTheDocument()
   })
 
-  it('goes from the door to a logged today, with a run of one in the header', async () => {
+  it('goes from the door to a logged today, with nothing in the header yet', async () => {
     render(<App />)
     await act(async () => {})
 
@@ -356,6 +510,7 @@ describe('the first day', () => {
     const input = await screen.findByTestId('quicklog-new-activity-input')
     await waitFor(() => expect(input).toHaveFocus())
     await userEvent.type(input, 'Read')
+    await sheetArrived()
     await userEvent.click(screen.getByTestId('quicklog-add-activity'))
 
     expect(screen.getByTestId('first-day-line')).toHaveTextContent(
@@ -366,13 +521,13 @@ describe('the first day', () => {
     expect(screen.queryByTestId('first-day-door')).not.toBeInTheDocument()
     expect(screen.getByTestId('fab-button')).toBeInTheDocument()
 
-    const chip = screen.getAllByTestId('streak-chip')[0]
-    expect(chip).toHaveTextContent('1 day')
-    expect(chip.querySelector('[data-testid="streak-flame"]')).toHaveAttribute('data-lit', 'true')
+    // One day is not a run yet: the pill waits for the second.
+    expect(screen.queryAllByTestId('streak-chip')).toHaveLength(0)
   })
 
-  // The run is there from its first day, hollow on the morning after until today is in.
-  it('shows the run of one, hollow, on the second morning', async () => {
+  // The morning after a single day there is still no run to show. The hollow ember that
+  // used to sit in the header here is gone; the Today bar is what says what today would make.
+  it('shows no pill on the second morning, and the bar says what today would make', async () => {
     const yesterday = new Date()
     yesterday.setDate(yesterday.getDate() - 1)
     const date = formatDate(yesterday)
@@ -383,11 +538,37 @@ describe('the first day', () => {
     render(<App />)
     await act(async () => {})
 
-    const chip = screen.getAllByTestId('streak-chip')[0]
-    expect(chip).toHaveTextContent('1 day')
-    expect(chip.querySelector('[data-testid="streak-flame"]')).toHaveAttribute('data-lit', 'false')
+    expect(screen.queryAllByTestId('streak-chip')).toHaveLength(0)
     expect(screen.getAllByTestId('today-bar-line')[0]).toHaveTextContent(
       'Log today to make 2 days in a row'
+    )
+  })
+
+  // And from the second day in a row it is there, at both widths, lit with today in.
+  it('shows the pill from two days in a row', async () => {
+    const yesterday = new Date()
+    yesterday.setDate(yesterday.getDate() - 1)
+    const before = formatDate(yesterday)
+    const today = formatDate(new Date())
+    useCalendarStore.setState({
+      activities: [habit],
+      logs: [before, today].map((date) => ({
+        id: date,
+        activityId: 'a1',
+        date,
+        completed: true,
+        createdAt: date,
+      })),
+    })
+    render(<App />)
+    await act(async () => {})
+
+    const chips = screen.getAllByTestId('streak-chip')
+    expect(chips).toHaveLength(2)
+    expect(chips[0]).toHaveTextContent(/^2 days$/)
+    expect(chips[0].querySelector('[data-testid="streak-flame"]')).toHaveAttribute(
+      'data-lit',
+      'true'
     )
   })
 

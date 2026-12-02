@@ -1,4 +1,4 @@
-import { useRef, type ReactNode } from 'react'
+import { useEffect, useRef, type ReactNode, type Ref } from 'react'
 import { useCalendarStore } from '../../store'
 import { useShallow } from 'zustand/react/shallow'
 import {
@@ -17,6 +17,7 @@ import { openLink } from '../../lib/openLink'
 import { FEEDBACK_MAILTO } from '../../lib/feedbackInvite'
 import type { UpdateStatus } from '../../hooks/useUpdates'
 import { count } from '../../lib/plural'
+import { focusAsDriven } from '../../lib/quietFocus'
 
 /** How long the panel takes to arrive and to leave. */
 const TAKES = 250
@@ -35,6 +36,16 @@ interface SettingsProps {
   onFeedback: () => void
   /** Only Android has them, and the section is not there otherwise. */
   hasReminders: boolean
+  /**
+   * Opened to look at the reminder: the menu's "Daily reminder". The section is brought
+   * into view and its switch takes the focus, so the entry lands somewhere of its own.
+   */
+  at?: 'reminders'
+  /**
+   * Where the focus goes on closing when what opened Settings has left the page: a tap on
+   * a menu entry focuses the entry, and the menu takes it away a moment later.
+   */
+  fallbackFocus?: () => HTMLElement | null
   /** False on the web and wherever the check-in was compiled out. */
   canCheckIn: boolean
   updates: {
@@ -52,14 +63,16 @@ interface SettingsProps {
 function Section({
   title,
   aside,
+  sectionRef,
   children,
 }: {
   title: string
   aside?: string
+  sectionRef?: Ref<HTMLElement>
   children: ReactNode
 }) {
   return (
-    <section className="mt-8 first:mt-0">
+    <section ref={sectionRef} className="mt-8 first:mt-0">
       <div className="flex items-baseline justify-between gap-4">
         <h3 className="text-base font-semibold text-gray-900">{title}</h3>
         {aside === undefined ? null : <p className="text-sm text-gray-500">{aside}</p>}
@@ -175,6 +188,8 @@ export function Settings({
   onImport,
   onFeedback,
   hasReminders,
+  at,
+  fallbackFocus,
   canCheckIn,
   updates,
   version,
@@ -182,7 +197,7 @@ export function Settings({
   const { shouldRender, isVisible } = useAnimatedPresence(isOpen, TAKES)
   const arrived = useArrival(isVisible)
   const surfaceRef = useRef<HTMLDivElement>(null)
-  useFocusTrap(surfaceRef, isOpen, { onEscape: onClose, autoFocus: false })
+  useFocusTrap(surfaceRef, isOpen, { onEscape: onClose, autoFocus: false, fallbackFocus })
 
   const counts = useCalendarStore(
     useShallow((s) => ({ activities: s.activities.length, logs: s.logs.length }))
@@ -195,6 +210,16 @@ export function Settings({
   const reminder = useDailyReminder()
   // The time field decides its own ring: see useKeyboardRing for why the browser cannot.
   const ring = useKeyboardRing(isOpen)
+
+  // Once the surface is in the page, which is a render after it is asked for. After the
+  // focus trap has noted what opened it, so closing still gives the focus back there.
+  const remindersRef = useRef<HTMLElement>(null)
+  const toReminder = isOpen && shouldRender && at === 'reminders'
+  useEffect(() => {
+    if (!toReminder) return
+    const toggle = remindersRef.current?.querySelector<HTMLElement>('[role="switch"]')
+    if (toggle) focusAsDriven(toggle)
+  }, [toReminder])
 
   if (!shouldRender) return null
 
@@ -245,7 +270,7 @@ export function Settings({
           className="px-4 pb-[calc(4rem+var(--inset-bottom))] pt-5 sm:px-5"
         >
           {hasReminders ? (
-            <Section title="Reminders">
+            <Section title="Reminders" sectionRef={remindersRef}>
               {/* With notifications blocked, Android no longer asks (after the second no,
                   or never, below Android 13, when they were turned off in its settings).
                   Asking again would be refused without a word, which is the dead end this

@@ -30,7 +30,9 @@ import { AppSkeleton } from './components/skeletons'
 import { DailyReminder, Settings } from './components/settings'
 import { useCalendarStore } from './store'
 import { useRescueStore } from './store/rescue'
+import { useSaveNotice } from './store/saveNotice'
 import { CouldNotOpen } from './components/data/CouldNotOpen'
+import { SaveNotice } from './components/data/SaveNotice'
 import {
   useAnimatedPresence,
   useAppVersion,
@@ -45,9 +47,11 @@ import {
 } from './hooks'
 import { TravelContext, useTravel } from './lib/travel'
 import { onScreen } from './lib/onScreen'
+import { onAndroidApp } from './lib/reminders'
 import { BesideContext } from './lib/beside'
 import { UpdateDot } from './components/updates/UpdateDot'
 import { UpdateNotice } from './components/updates/UpdateNotice'
+import { isOffer } from './components/updates/offers'
 import { UpdateSheet } from './components/updates/UpdateSheet'
 import { HeaderStreak } from './components/streak/HeaderStreak'
 import { sendComment, sendRating, sendShown } from './lib/feedback'
@@ -162,6 +166,17 @@ function App() {
   // at all. See where they are rendered for why it is not simply whether it is open.
   const [exportAsked, setExportAsked] = useState(false)
   const [importAsked, setImportAsked] = useState(false)
+  // From Settings, and from the card that says a write failed, which opens it directly.
+  const openExport = useCallback(() => {
+    setExportAsked(true)
+    setIsExportOpen(true)
+  }, [])
+  // The card that says a write failed (#225), and whether it has come up in this session.
+  // It goes in front of everything else that interrupts: while it is up nothing else talks
+  // over it, and after it nothing comes straight after it in the same session, the rule the
+  // update sheet and the question with stars keep between themselves (#300).
+  const saveNoticeUp = useSaveNotice((s) => s.up)
+  const saveNoticeShown = useSaveNotice((s) => s.shown)
   // The line that opened Import, so focus has somewhere to go back to. Settings passes a
   // click event, not a line, and keeps its own focus.
   const importOpener = useRef<HTMLElement | null>(null)
@@ -188,7 +203,7 @@ function App() {
   const [isBottomSheetOpen, setIsBottomSheetOpen] = useState(false)
   // One surface for everything there is to decide, and one flag for it. Reminders first
   // when that is what was asked for, which is the only thing the menu still chooses.
-  const [settings, setSettings] = useState<'closed' | 'open'>('closed')
+  const [settings, setSettings] = useState<'closed' | 'open' | 'reminders'>('closed')
   // Whether somebody went looking for the question, and whether they have closed it. The
   // question's own number lives in the dialog, because it lives exactly as long as the
   // dialog does.
@@ -228,6 +243,11 @@ function App() {
   // Android only: nowhere else can a notification arrive with the app closed, so nowhere
   // else is there a setting to show.
   const hasReminders = useRemindersAvailable()
+  // The corner of the header is the menu on the Android app from the first frame. Waiting
+  // for the answer above drew a gear that turned into the menu on every launch (#204). Read
+  // once: what the webview says it is does not change while it runs.
+  const [androidApp] = useState(onAndroidApp)
+  const menuInCorner = androidApp || hasReminders
   // Desktop and Android: everywhere else there is no command to call, and the page's own
   // CSP forbids reaching any host, so there is nothing to show a setting for.
   const checkinFields = useCheckinFields()
@@ -422,10 +442,15 @@ function App() {
   // not come back in that session: it used to go when a day sheet opened over it and come
   // back when the sheet closed, a second interruption for one question (see the sync just
   // below, which marks it closed).
+  //
+  // The card that says a write failed holds it the same way: not while the card is up, nor
+  // later in that session. A question already on screen when the card comes up stays where
+  // it is, with whatever was typed in it, which is what the latch keeps.
   const otherDialogs = useOpenDialogs((state) => state.open)
   const [questionUp, setQuestionUp] = useState(false)
   // Export, Import and the dialogs count themselves; the panel and Settings do not.
-  const nothingElseOpen = !isBottomSheetOpen && settings === 'closed' && otherDialogs === 0
+  const nothingElseOpen =
+    !isBottomSheetOpen && settings === 'closed' && otherDialogs === 0 && !saveNoticeShown
   const questionIsOpen =
     questionDue &&
     selectedDate === null &&
@@ -482,7 +507,8 @@ function App() {
     !questionDue &&
     !feedbackAsked &&
     !(reminderOfferOwed && tickedThisSession) &&
-    offerThisSession === null
+    offerThisSession === null &&
+    !saveNoticeShown
   // Latched, as the reminder offer is: whether it may come up is read to open it, not to
   // keep it open. Its own dialog counts in useOpenDialogs, which would otherwise close it
   // the moment it opened. It closes on an answer, and `later` takes the notice away so it
@@ -623,19 +649,15 @@ function App() {
   }
 
   /**
-   * Two entries, and only where the reminder exists.
-   *
-   * Everything else that used to be here is in Settings now. Where there is no reminder
-   * this list would have one item, and a menu with one item is a button wearing a hat: the
-   * header puts the gear there instead and Settings opens with one press.
-   */
-  /**
-   * What sits in the corner of the header: a gear, or the menu where there are two things.
+   * What sits in the corner of the header: a gear, or the menu on the Android app.
    *
    * Not a width: the reminder is the only entry Settings does not swallow, and it exists
-   * on Android alone. So wherever there is no reminder the menu would be a list of one,
-   * which is a button with extra steps, and the gear opens Settings in a single press. The
-   * dot for a waiting version rides on whichever of the two is there.
+   * on Android alone. So everywhere else the menu would be a list of one, which is a button
+   * with extra steps, and the gear opens Settings in a single press. On Android the menu is
+   * there from the first frame, and stays even in the rare case the answer about reminders
+   * comes back no: then it holds Settings alone, which is better than a corner that changes
+   * shape in front of the person (#204). The dot for a waiting version rides on whichever
+   * of the two is there.
    */
   const headerControl = (pad: string) => {
     const label = dotVersion === null ? 'Settings' : 'Settings, update available'
@@ -649,7 +671,7 @@ function App() {
     )
     const shape = `relative ${pad} rounded-lg text-gray-400 hover:text-gray-600 hover:bg-gray-100 transition-colors min-h-[44px] min-w-[44px] flex items-center justify-center`
 
-    if (!hasReminders) {
+    if (!menuInCorner) {
       return (
         <button
           type="button"
@@ -694,11 +716,18 @@ function App() {
           },
           { type: 'divider' },
         ] satisfies DropdownMenuItem[])),
-    {
-      label: 'Daily reminder',
-      icon: <BellIcon className="w-4 h-4" aria-hidden="true" />,
-      onClick: () => setSettings('open'),
-    },
+    // Settings at the reminder, its switch with the focus: the entry is a way in of its
+    // own and not a second Settings (#204). Gone when the answer about reminders says
+    // there are none, which leaves the menu and not the gear: see headerControl.
+    ...(hasReminders
+      ? [
+          {
+            label: 'Daily reminder',
+            icon: <BellIcon className="w-4 h-4" aria-hidden="true" />,
+            onClick: () => setSettings('reminders'),
+          },
+        ]
+      : []),
     {
       label: 'Settings',
       icon: <GearIcon className="w-4 h-4" aria-hidden="true" />,
@@ -725,7 +754,11 @@ function App() {
           </a>
 
           {/* Header */}
-          <header ref={headerRef} className="sticky top-0 z-30 bg-white pt-[var(--inset-top)]">
+          <header
+            ref={headerRef}
+            className="sticky top-0 z-30 bg-white pt-[var(--inset-top)]"
+            data-testid="app-bar"
+          >
             <div className="bg-white border-b border-gray-200">
               <div className="max-w-7xl mx-auto px-3 sm:px-4 py-3 sm:py-4">
                 <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
@@ -786,7 +819,20 @@ function App() {
             {/* Under the header and above the calendar: the only place visible on every
               screen without scrolling, and the same place on a phone and on a desktop. */}
             {/* Not on the loose APK, which says it in a sheet instead (see UpdateSheet). */}
-            {updates.notice === null || updates.apk ? null : (
+            {/* The card that says a write failed is drawn at the top of the screen, through
+                a portal (see SaveNotice), and not here. The update's offers (isOffer:
+                Update, the downloads page) wait behind it, and do not come back when it is
+                closed, by the person or by a write that went through: closing a notice
+                never brings up another one behind it in the same session. The offer is back
+                on the next launch, and Update in Settings has it meanwhile. Once an update
+                is being taken (downloading, installing, asking for a restart, or saying how
+                it went) the update card stays here in its place: it is narrating something
+                that is happening, and "Daylo will close and open again" hidden would be the
+                app restarting without a word, losing what Export was there to save. */}
+            {saveNoticeUp ? <SaveNotice onExport={openExport} /> : null}
+            {updates.notice === null ||
+            updates.apk ||
+            (saveNoticeShown && isOffer(updates.notice)) ? null : (
               <UpdateNotice state={updates.notice} onAct={updates.act} onLater={updates.later} />
             )}
 
@@ -953,7 +999,8 @@ function App() {
               settings === 'closed' &&
               !isExportOpen &&
               !isImportOpen &&
-              !questionIsOpen
+              !questionIsOpen &&
+              !saveNoticeShown
             }
           />
 
@@ -1046,12 +1093,16 @@ function App() {
               over it, because they were dialogs before this existed and still ask a
               question of their own. */}
           <Settings
-            isOpen={settings === 'open'}
+            isOpen={settings !== 'closed'}
+            at={settings === 'reminders' ? 'reminders' : undefined}
+            // Back to the corner that opened it, whichever entry was tapped: the entry the
+            // tap focused is gone by the time Settings closes, and without this the focus
+            // fell on <body> and a screen reader started again from the top.
+            fallbackFocus={() =>
+              onScreen('[data-testid="more-options"] > button, [data-testid="settings-button"]')
+            }
             onClose={() => setSettings('closed')}
-            onExport={() => {
-              setExportAsked(true)
-              setIsExportOpen(true)
-            }}
+            onExport={openExport}
             onImport={openImport}
             onFeedback={askForFeedback}
             hasReminders={hasReminders}

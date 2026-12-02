@@ -105,6 +105,22 @@ export function longestStreak(done: ReadonlySet<string>, today: Date): number {
 }
 
 /**
+ * The shortest run Daylo says out loud: two days in a row.
+ *
+ * One day is not a run yet. Below this, the pill in the header is not there and the
+ * activity lines (the phone's strip, the desktop's rows) give the days alone, so a person
+ * who logged once is not told a run is going when there is only a day. The product owner's
+ * call on 1 December, for the pill and the lines alike; every place that says a run asks
+ * this, so they cannot disagree about a single day.
+ */
+export const A_RUN_FROM = 2
+
+/** Whether a run of so many days is one to say: two days in a row or more. */
+export function isARun(days: number): boolean {
+  return days >= A_RUN_FROM
+}
+
+/**
  * Whether the run going now is the best there has ever been.
  *
  * What the streak sheet's second tile is called: "Your best ever" when it is, "Longest"

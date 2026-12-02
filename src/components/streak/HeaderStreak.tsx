@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useRef, type FocusEvent } from 'react'
 import { Modal } from '../ui'
 import { StreakChip } from './StreakChip'
+import { onTheSaveNotice } from '../../store/saveNotice'
 import { StreakDetails, StreakPanel, type StreakDetailsProps } from './StreakSheet'
+import { isARun } from '../../lib/streaks'
 
 interface HeaderStreakProps extends StreakDetailsProps {
   /**
@@ -26,7 +28,8 @@ interface HeaderStreakProps extends StreakDetailsProps {
  * The run in the header: the chip, and the sheet it opens.
  *
  * Nothing at all with no run, wrapper included: an empty box in the header row would still
- * take its share of the gap beside the gear.
+ * take its share of the gap beside the gear. A run is two days in a row or more (isARun):
+ * one day is not one yet, so there is no chip and nothing to open.
  */
 export function HeaderStreak({
   surface,
@@ -36,14 +39,16 @@ export function HeaderStreak({
 }: HeaderStreakProps) {
   const chipRef = useRef<HTMLButtonElement>(null)
 
-  // Untick the one day there was and the run goes, and the sheet with it: there is nothing
-  // left to show, and the chip it would give the focus back to is gone too. Read as closed
-  // in this very render, so no frame shows a sheet about a run of nothing; and whoever
-  // holds it is told, so it does not come back by itself with the next run.
-  const open = asked && details.streak > 0
+  // Untick a day and leave fewer than two in a row and the run goes, and the sheet with it:
+  // there is nothing left to show, and the chip it would give the focus back to is gone
+  // too. Read as closed in this very render, so no frame shows a sheet about a run that is
+  // not there; and whoever holds it is told, so it does not come back by itself with the
+  // next run.
+  const shown = isARun(details.streak)
+  const open = asked && shown
   useEffect(() => {
-    if (asked && details.streak === 0) onOpenChange(false)
-  }, [asked, details.streak, onOpenChange])
+    if (asked && !shown) onOpenChange(false)
+  }, [asked, shown, onOpenChange])
 
   const close = useCallback(
     (giveFocusBack = true) => {
@@ -59,10 +64,16 @@ export function HeaderStreak({
   // go (a press on nothing) is the press handler's business, not this one's.
   const onBlur = (event: FocusEvent<HTMLDivElement>) => {
     const next = event.relatedTarget
-    if (open && next instanceof Node && !event.currentTarget.contains(next)) close(false)
+    if (
+      open &&
+      next instanceof Node &&
+      !event.currentTarget.contains(next) &&
+      !onTheSaveNotice(next)
+    )
+      close(false)
   }
 
-  if (details.streak === 0) return null
+  if (!shown) return null
 
   return (
     <div className="relative" onBlur={surface === 'panel' ? onBlur : undefined}>

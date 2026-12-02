@@ -14,7 +14,7 @@ import { test, expect, type Page } from '@playwright/test'
  * merely below the fold.
  */
 
-const DIALOG = '[role="dialog"][aria-labelledby="modal-title"]'
+const DIALOG = '[role="dialog"][aria-labelledby^="modal-title"]'
 // The one on screen. On a phone in Year the hidden Month beside it has its own line, which
 // is inert and is checked on its own below.
 const LINE = '[data-testid="month-empty-import"] >> visible=true'
