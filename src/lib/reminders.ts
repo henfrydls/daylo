@@ -120,6 +120,18 @@ export function reminderOfferOwed(facts: ReminderOfferFacts): boolean {
   return facts.lastTickDay !== null && facts.lastTickDay > facts.dismissedOn
 }
 
+/**
+ * Whether this is the Android app, answered at once from what the webview says it is.
+ *
+ * Only for what has to be drawn before `remindersAvailable` answers: the corner of the
+ * header is a menu on Android, and drawing a gear for the instant the answer takes made it
+ * visibly turn into the menu on every launch (#204). Whether there is a reminder to offer
+ * is still that answer's to say.
+ */
+export function onAndroidApp(): boolean {
+  return isTauri() && /\bAndroid\b/.test(navigator.userAgent)
+}
+
 export async function remindersAvailable(): Promise<boolean> {
   if (!isTauri()) {
     return false

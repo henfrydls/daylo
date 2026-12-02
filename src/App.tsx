@@ -45,6 +45,7 @@ import {
 } from './hooks'
 import { TravelContext, useTravel } from './lib/travel'
 import { onScreen } from './lib/onScreen'
+import { onAndroidApp } from './lib/reminders'
 import { BesideContext } from './lib/beside'
 import { UpdateDot } from './components/updates/UpdateDot'
 import { UpdateNotice } from './components/updates/UpdateNotice'
@@ -188,7 +189,7 @@ function App() {
   const [isBottomSheetOpen, setIsBottomSheetOpen] = useState(false)
   // One surface for everything there is to decide, and one flag for it. Reminders first
   // when that is what was asked for, which is the only thing the menu still chooses.
-  const [settings, setSettings] = useState<'closed' | 'open'>('closed')
+  const [settings, setSettings] = useState<'closed' | 'open' | 'reminders'>('closed')
   // Whether somebody went looking for the question, and whether they have closed it. The
   // question's own number lives in the dialog, because it lives exactly as long as the
   // dialog does.
@@ -228,6 +229,11 @@ function App() {
   // Android only: nowhere else can a notification arrive with the app closed, so nowhere
   // else is there a setting to show.
   const hasReminders = useRemindersAvailable()
+  // The corner of the header is the menu on the Android app from the first frame. Waiting
+  // for the answer above drew a gear that turned into the menu on every launch (#204). Read
+  // once: what the webview says it is does not change while it runs.
+  const [androidApp] = useState(onAndroidApp)
+  const menuInCorner = androidApp || hasReminders
   // Desktop and Android: everywhere else there is no command to call, and the page's own
   // CSP forbids reaching any host, so there is nothing to show a setting for.
   const checkinFields = useCheckinFields()
@@ -594,19 +600,15 @@ function App() {
   }
 
   /**
-   * Two entries, and only where the reminder exists.
-   *
-   * Everything else that used to be here is in Settings now. Where there is no reminder
-   * this list would have one item, and a menu with one item is a button wearing a hat: the
-   * header puts the gear there instead and Settings opens with one press.
-   */
-  /**
-   * What sits in the corner of the header: a gear, or the menu where there are two things.
+   * What sits in the corner of the header: a gear, or the menu on the Android app.
    *
    * Not a width: the reminder is the only entry Settings does not swallow, and it exists
-   * on Android alone. So wherever there is no reminder the menu would be a list of one,
-   * which is a button with extra steps, and the gear opens Settings in a single press. The
-   * dot for a waiting version rides on whichever of the two is there.
+   * on Android alone. So everywhere else the menu would be a list of one, which is a button
+   * with extra steps, and the gear opens Settings in a single press. On Android the menu is
+   * there from the first frame, and stays even in the rare case the answer about reminders
+   * comes back no: then it holds Settings alone, which is better than a corner that changes
+   * shape in front of the person (#204). The dot for a waiting version rides on whichever
+   * of the two is there.
    */
   const headerControl = (pad: string) => {
     const label = dotVersion === null ? 'Settings' : 'Settings, update available'
@@ -620,7 +622,7 @@ function App() {
     )
     const shape = `relative ${pad} rounded-lg text-gray-400 hover:text-gray-600 hover:bg-gray-100 transition-colors min-h-[44px] min-w-[44px] flex items-center justify-center`
 
-    if (!hasReminders) {
+    if (!menuInCorner) {
       return (
         <button
           type="button"
@@ -665,11 +667,18 @@ function App() {
           },
           { type: 'divider' },
         ] satisfies DropdownMenuItem[])),
-    {
-      label: 'Daily reminder',
-      icon: <BellIcon className="w-4 h-4" aria-hidden="true" />,
-      onClick: () => setSettings('open'),
-    },
+    // Settings at the reminder, its switch with the focus: the entry is a way in of its
+    // own and not a second Settings (#204). Gone when the answer about reminders says
+    // there are none, which leaves the menu and not the gear: see headerControl.
+    ...(hasReminders
+      ? [
+          {
+            label: 'Daily reminder',
+            icon: <BellIcon className="w-4 h-4" aria-hidden="true" />,
+            onClick: () => setSettings('reminders'),
+          },
+        ]
+      : []),
     {
       label: 'Settings',
       icon: <GearIcon className="w-4 h-4" aria-hidden="true" />,
@@ -1017,7 +1026,14 @@ function App() {
               over it, because they were dialogs before this existed and still ask a
               question of their own. */}
           <Settings
-            isOpen={settings === 'open'}
+            isOpen={settings !== 'closed'}
+            at={settings === 'reminders' ? 'reminders' : undefined}
+            // Back to the corner that opened it, whichever entry was tapped: the entry the
+            // tap focused is gone by the time Settings closes, and without this the focus
+            // fell on <body> and a screen reader started again from the top.
+            fallbackFocus={() =>
+              onScreen('[data-testid="more-options"] > button, [data-testid="settings-button"]')
+            }
             onClose={() => setSettings('closed')}
             onExport={() => {
               setExportAsked(true)
