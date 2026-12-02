@@ -33,10 +33,11 @@ Before, on a Mac, opening the Today bar or the gear with a click and closing it 
 you nowhere in particular, so the next Tab started again from the top of the page. Now you are
 back on the bar or the gear you clicked, with the outline that shows where you are when you used
 the keyboard to close it. Import, Export, editing an activity and the question before deleting one
-used to open with you still on the page behind them, so nothing told a screen reader they had opened until you pressed Tab. Now
-they take you in as they open. Import, Export and editing an activity put you on the window
-itself, so a screen reader says its title first and an Enter pressed too soon does nothing; the
-next Tab goes to its close button. The question before deleting starts on Cancel.
+used to open with you still on the page behind them, so nothing told a screen reader they had
+opened until you pressed Tab. Now they take you in as they open. Import, Export and editing an
+activity put you on the window itself, so a screen reader says its title first and an Enter
+pressed too soon does nothing; the next Tab goes to its close button. The question before deleting
+starts on Cancel.
 
 **On Android, the back button closes the menu instead of leaving Daylo.**
 With the ⋮ menu open, pressing back closed the whole app. Now it closes the menu, the same as
@@ -60,7 +61,7 @@ Once a file is in, it says "Choose a different file" on a phone and on a compute
 **When Daylo cannot save, the warning now has an Export button.**
 If your device refuses to save, for example because its storage is full, Daylo used to show
 a red message asking you to open Settings and export a backup. It now shows a warning at the
-top of the screen with an Export button that opens the backup straight away, so nothing is
+top of the screen with an Export button that opens Export straight away, so nothing is
 lost while you look for it. The warning stays at the top of the screen, over whatever you
 have open and however far down the page you are, until you press Export, close it, or Daylo
 can save again; if saving fails again later, it comes back. While it is there nothing
