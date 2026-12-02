@@ -3,6 +3,91 @@
 What changed in each release, for the people who use Daylo. Earlier versions are not
 listed: this file starts at 1.1.2, when the first change worth warning about arrived.
 
+## 1.6.2
+
+**On Android, if you installed Daylo from its website, a new version is announced in a small sheet that you can close, and then waits in the menu.**
+Before, a strip above the calendar said a new version was out. It pushed the month down and cut
+off the bottom of the current week. Now a sheet comes up once, at a quiet moment and never on top
+of anything else, with Later and Download. After you close it, a green dot on the three dots and
+an "Update to" entry at the top of the menu keep the offer until you install the new version.
+
+**In Settings, your version and the new one each have their own row, and the button says which version it gets.**
+Before, About showed your version with a Download or Update button beside it, which looked like
+it would fetch the version you already have, and the new version was named in a separate line
+underneath. Now "Your version" and "New version" sit in two rows, and the button names the
+version it fetches: "Update to" and the number where Daylo can update itself, "Download" and the
+number on Android and on computers where it cannot. When there is nothing new, "Up to date" sits
+under the label and About takes less room. On a computer, Settings now also offers the update
+while the notice above the calendar is still showing, and "Restart to finish" if it was
+installed but Daylo could not reopen by itself.
+
+**A double click on a day opens the day, and nothing else.**
+Many calendars open a day with a double click. In Daylo the first click opened the day and the
+second one landed on the window that had just appeared. It could tick an activity you had not
+done, open the form for a new one, or close the window again. Now the window ignores clicks for
+a moment as it opens, so the second click goes nowhere. Escape and the back button still close
+it straight away.
+
+**Closing Today or Settings puts you back where you were, and Import and Export now open with you inside them.**
+Before, on a Mac, opening the Today bar or the gear with a click and closing it with Escape left
+you nowhere in particular, so the next Tab started again from the top of the page. Now you are
+back on the bar or the gear you clicked, with the outline that shows where you are when you used
+the keyboard to close it. Import, Export, editing an activity and the question before deleting one
+used to open with you still on the page behind them, so nothing told a screen reader they had opened until you pressed Tab. Now
+they take you in as they open. Import, Export and editing an activity put you on the window
+itself, so a screen reader says its title first and an Enter pressed too soon does nothing; the
+next Tab goes to its close button. The question before deleting starts on Cancel.
+
+**On Android, the back button closes the menu instead of leaving Daylo.**
+With the ⋮ menu open, pressing back closed the whole app. Now it closes the menu, the same as
+tapping outside it, and you stay where you were. With the menu closed, back works as it always did.
+
+**On a phone, the day sheet no longer shows a grey bar at the top that did nothing.**
+Before, the sheet where you tick off a day had the same small bar as the activities sheet, which
+usually means you can drag the sheet down to close it. Dragging it did nothing. Now the sheet opens
+straight on the date, and closes as before with the cross, Done or a tap outside.
+
+**Daylo says less where a number said nothing, a run starts at two days in a row, and Import asks you to choose a file.**
+Before, an activity with no run going read "41 days · 0 streak", a single day read "1 streak",
+and in your first month the year said "Best: Dec" about the only month there was. Now a run is
+only mentioned from two days in a row: the streak at the top of the screen appears on your
+second day in a row, and beside each activity the line gives just the days until then. The best
+month waits until you have days done in two different months. On a phone, Import used to say "Drop
+your backup file here" and "or click to browse", which a phone cannot do. Now it says "Choose
+your backup file".
+Once a file is in, it says "Choose a different file" on a phone and on a computer alike.
+
+**When Daylo cannot save, the warning now has an Export button.**
+If your device refuses to save, for example because its storage is full, Daylo used to show
+a red message asking you to open Settings and export a backup. It now shows a warning at the
+top of the screen with an Export button that opens the backup straight away, so nothing is
+lost while you look for it. The warning stays at the top of the screen, over whatever you
+have open and however far down the page you are, until you press Export, close it, or Daylo
+can save again; if saving fails again later, it comes back. While it is there nothing
+else pops up over it, and closing it does not bring up another message in its place: news of
+a new version waits for the next time you open Daylo, and you can still update from Settings
+in the meantime.
+
+**Tapping the reminder now shows today on top, even with Export or Import open.**
+If Export or Import was open when you tapped the daily reminder, it stayed on top of
+today's list, and going back closed a list you never saw. Now they close and today's list
+is what you see.
+
+**The "How is it going?" question no longer pops up over other screens.**
+It used to appear on top of Import, or disappear when you opened a day and come back when
+you closed it. Now it waits until nothing else is open, and if something hides it, it does
+not come back on its own. You can still answer it any time from "Send feedback" in
+Settings.
+
+**On Android, "Daily reminder" in the ⋮ menu takes you straight to the reminder.**
+The menu's two entries, "Daily reminder" and "Settings", used to open exactly the same screen.
+Now "Daily reminder" opens Settings with the reminder ready to change. The ⋮ is also there as soon
+as Daylo opens, instead of starting as a gear and changing shape a moment later.
+
+**The choices in Export and Import are drawn in Daylo's green.**
+The round buttons for the file format and for how to import took the colour of the system theme,
+which on some Linux desktops was orange. They now match the rest of the app.
+
 ## 1.6.1
 
 **The Today bar in the month view stands out more, and its corners are even.**
