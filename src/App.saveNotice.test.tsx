@@ -288,6 +288,98 @@ describe('while something covers the page', () => {
   })
 })
 
+// On a phone the Year view is long, and being scrolled down is the normal case. The card's
+// place is then above the screen, so it is pinned the same way, and goes back when its
+// place is in view again. What is watched is its place in the page, which stays in the
+// flow, not the card, which leaves it when pinned. jsdom has no IntersectionObserver, so a
+// fake one stands in and is told by hand whether the place is in view.
+describe('scrolled away from its place', () => {
+  const watchers: Array<{ callback: IntersectionObserverCallback; target: Element | null }> = []
+  class FakeObserver {
+    callback: IntersectionObserverCallback
+    target: Element | null = null
+    constructor(callback: IntersectionObserverCallback) {
+      this.callback = callback
+      watchers.push(this)
+    }
+    observe(target: Element) {
+      this.target = target
+    }
+    unobserve() {}
+    disconnect() {
+      this.target = null
+    }
+    takeRecords() {
+      return []
+    }
+  }
+  /** Says to everything watching the card's place whether that place is in view. */
+  const placeInView = (inView: boolean) =>
+    act(() => {
+      for (const w of watchers) {
+        if (w.target === null) continue
+        w.callback(
+          [{ isIntersecting: inView, target: w.target } as IntersectionObserverEntry],
+          w as unknown as IntersectionObserver
+        )
+      }
+    })
+
+  beforeEach(() => {
+    watchers.length = 0
+    vi.stubGlobal('IntersectionObserver', FakeObserver)
+    remindersAvailable.mockResolvedValue(false)
+    platform.published = null
+  })
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it('is pinned while its place is out of view, and goes back when it is in view', async () => {
+    render(<App />)
+    await settle()
+    writeFailed()
+    expect(await screen.findByTestId('save-notice')).toHaveAttribute('data-pinned', 'false')
+
+    placeInView(false)
+    await waitFor(() => expect(card()).toHaveAttribute('data-pinned', 'true'))
+    // Its place stays in the page while it is pinned: that is what is watched.
+    expect(screen.getByTestId('save-notice-place')).toBeInTheDocument()
+
+    placeInView(true)
+    await waitFor(() => expect(card()).toHaveAttribute('data-pinned', 'false'))
+  })
+
+  it('can be pressed while pinned for being out of view', async () => {
+    render(<App />)
+    await settle()
+    writeFailed()
+    await screen.findByTestId('save-notice')
+    placeInView(false)
+    await waitFor(() => expect(card()).toHaveAttribute('data-pinned', 'true'))
+
+    await userEvent.click(within(card()!).getByRole('button', { name: 'Export' }))
+    expect(await screen.findByRole('dialog', { name: /export/i })).toBeInTheDocument()
+  })
+
+  // Nothing traps the focus while it is pinned for this, so closing it from the keyboard
+  // sends the focus where it goes from its place: the title of the view.
+  it('gives the focus to the title of the view when closed from the keyboard', async () => {
+    render(<App />)
+    await settle()
+    writeFailed()
+    await screen.findByTestId('save-notice')
+    placeInView(false)
+    await waitFor(() => expect(card()).toHaveAttribute('data-pinned', 'true'))
+    act(() => within(card()!).getByRole('button', { name: 'Dismiss' }).focus())
+
+    await userEvent.keyboard('{Enter}')
+
+    await waitFor(() => expect(card()).not.toBeInTheDocument())
+    expect(document.activeElement).toBe(screen.getAllByTestId('month-title-button')[0])
+  })
+})
+
 describe('closed from the keyboard', () => {
   beforeEach(() => {
     remindersAvailable.mockResolvedValue(false)

@@ -32,7 +32,7 @@ import { useCalendarStore } from './store'
 import { useRescueStore } from './store/rescue'
 import { useSaveNotice } from './store/saveNotice'
 import { CouldNotOpen } from './components/data/CouldNotOpen'
-import { SaveNotice } from './components/data/SaveNotice'
+import { SaveNoticePlace } from './components/data/SaveNotice'
 import {
   useAnimatedPresence,
   useAppVersion,
@@ -797,17 +797,17 @@ function App() {
                 it went) the update card stands under it: it is narrating something that is
                 happening, and "Daylo will close and open again" hidden would be the app
                 restarting without a word, losing what Export was there to save. */}
-            {saveNoticeUp ? (
-              <SaveNotice
-                onExport={openExport}
-                pinned={pageCovered}
-                focusAfter={() =>
-                  onScreen(
-                    '[data-testid="update-notice"] button, [data-testid="month-title-button"], [data-testid="year-title"]'
-                  )
-                }
-              />
-            ) : null}
+            <SaveNoticePlace
+              up={saveNoticeUp}
+              covered={pageCovered}
+              header={headerRef}
+              onExport={openExport}
+              focusAfter={() =>
+                onScreen(
+                  '[data-testid="update-notice"] button, [data-testid="month-title-button"], [data-testid="year-title"]'
+                )
+              }
+            />
             {updates.notice === null ||
             updates.apk ||
             (saveNoticeShown && isOffer(updates.notice)) ? null : (
