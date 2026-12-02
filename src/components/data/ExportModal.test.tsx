@@ -136,3 +136,20 @@ describe('ExportModal', () => {
     expect(screen.getByRole('button', { name: /export json/i })).toBeEnabled()
   })
 })
+
+// Opened from Settings like Import, and it left the focus behind it the same way (#246).
+describe('the focus as Export opens', () => {
+  it('goes into the dialog', async () => {
+    const opener = document.createElement('button')
+    document.body.append(opener)
+    opener.focus()
+    const { rerender } = render(<ExportModal isOpen={false} onClose={vi.fn()} />)
+
+    rerender(<ExportModal isOpen onClose={vi.fn()} />)
+
+    // To the dialog itself, which says its title, rather than somewhere inside it. It used
+    // to accept any control inside, which was the close button.
+    await waitFor(() => expect(screen.getByRole('dialog')).toHaveFocus())
+    opener.remove()
+  })
+})

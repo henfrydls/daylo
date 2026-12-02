@@ -1,5 +1,11 @@
 import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest'
-import { focusFromKeyboard, followInputModality, giveFocusBack } from './quietFocus'
+import {
+  focusFromKeyboard,
+  focusOnOpen,
+  followInputModality,
+  giveFocusBack,
+  whatOpened,
+} from './quietFocus'
 
 /**
  * Focus given back by script lights the keyboard ring only when the keyboard was driving.
@@ -184,5 +190,86 @@ describe('focus moved for a key', () => {
     focusFromKeyboard(target)
     target.blur()
     expect(target).not.toHaveAttribute('data-focus-keyboard')
+  })
+})
+
+/**
+ * What opened a sheet, when the engine did not put the focus on it. In Safari and the Mac
+ * app a click does not focus a button: the focus goes to the nearest ancestor a click can
+ * focus (the calendar's <main>), or off everything to <body>. The trap used to take that
+ * for the opener, and Escape left the focus there (the Mac test of 1.6.1, points 13 and 14).
+ */
+describe('what opened it', () => {
+  const press = (on: Element) => on.dispatchEvent(new Event('pointerdown', { bubbles: true }))
+
+  it('is the button that was pressed, when the press left the focus on the page', () => {
+    press(target)
+    expect(document.activeElement).toBe(document.body)
+    expect(whatOpened(document.activeElement)).toBe(target)
+  })
+
+  it('is the button that was pressed, when the focus went to a box around it', () => {
+    const box = document.createElement('main')
+    box.tabIndex = -1
+    document.body.append(box)
+    box.append(target)
+    press(target.appendChild(document.createElement('span')))
+    box.focus()
+    expect(whatOpened(document.activeElement)).toBe(target)
+    box.remove()
+  })
+
+  it('is where the focus is, when the engine put it on the button', () => {
+    press(target)
+    target.focus()
+    expect(whatOpened(document.activeElement)).toBe(target)
+  })
+
+  it('is where the focus is, when that is somewhere else than the press', () => {
+    const other = document.createElement('button')
+    document.body.append(other)
+    press(target)
+    other.focus()
+    expect(whatOpened(document.activeElement)).toBe(other)
+    other.remove()
+  })
+
+  it('is where the focus is after a key, which opened it instead of the press', () => {
+    press(target)
+    key('Enter')
+    expect(whatOpened(document.activeElement)).toBe(document.body)
+  })
+
+  it('is where the focus is after a press on something that is not a control', () => {
+    press(target)
+    press(document.body)
+    expect(whatOpened(document.activeElement)).toBe(document.body)
+  })
+
+  it('is where the focus is once the pressed button has left the page', () => {
+    press(target)
+    target.remove()
+    expect(whatOpened(document.activeElement)).toBe(document.body)
+    document.body.append(target)
+  })
+})
+
+/** The first focus inside a dialog that takes it as it opens. */
+describe('focus put in a dialog as it opens', () => {
+  it('asks for no ring when a pointer opened it', () => {
+    pointer()
+    const focus = vi.spyOn(target, 'focus')
+    focusOnOpen(target)
+    expect(focus).toHaveBeenCalledWith({ preventScroll: true, focusVisible: false })
+    expect(target).toHaveFocus()
+  })
+
+  it('asks for the ring when a key opened it, even where the engine would give none', () => {
+    key('Enter')
+    noRing()
+    const focus = vi.spyOn(target, 'focus')
+    focusOnOpen(target)
+    expect(focus).toHaveBeenCalledWith({ focusVisible: true })
+    expect(target).toHaveAttribute('data-focus-keyboard')
   })
 })

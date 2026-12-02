@@ -207,3 +207,48 @@ describe('the focus after confirming an import', () => {
     await waitFor(() => expect(opener).toHaveFocus())
   })
 })
+
+/**
+ * Import did not take the focus as it opened (#246): it stayed on what opened it, Settings'
+ * row or the line under the empty month, and Tab went on behind the dialog. Somebody on a
+ * keyboard or a screen reader opened Import and was not in it.
+ */
+describe('the focus as Import opens', () => {
+  it('goes into the dialog', async () => {
+    const opener = document.createElement('button')
+    document.body.append(opener)
+    opener.focus()
+    const { rerender } = render(<ImportModal isOpen={false} onClose={vi.fn()} />)
+
+    rerender(<ImportModal isOpen onClose={vi.fn()} />)
+
+    // To the dialog itself, which says "Import Data", rather than somewhere inside it.
+    // It used to accept any control inside, which was the close button.
+    await waitFor(() => expect(screen.getByRole('dialog', { name: 'Import Data' })).toHaveFocus())
+    opener.remove()
+  })
+
+  // On the close button an Enter pressed a moment after the one that opened Import, a key
+  // held a little long, closed it again. On the dialog it does nothing, and does not open
+  // the file picker either.
+  it('does nothing with an Enter pressed right after it opens', async () => {
+    const onClose = vi.fn()
+    const opener = document.createElement('button')
+    document.body.append(opener)
+    opener.focus()
+    const { rerender } = render(<ImportModal isOpen={false} onClose={onClose} />)
+    rerender(<ImportModal isOpen onClose={onClose} />)
+    await waitFor(() =>
+      expect(screen.getByRole('dialog')).toContainElement(document.activeElement as HTMLElement)
+    )
+    const input = document.querySelector('input[type="file"]') as HTMLInputElement
+    const picker = vi.spyOn(input, 'click')
+
+    await userEvent.keyboard('{Enter}')
+
+    expect(onClose).not.toHaveBeenCalled()
+    expect(picker).not.toHaveBeenCalled()
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
+    opener.remove()
+  })
+})

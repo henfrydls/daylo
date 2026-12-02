@@ -1,4 +1,5 @@
 export { useFocusTrap } from './useFocusTrap'
+export { useFirstFocus } from './useFirstFocus'
 export { useAppVersion } from './useAppVersion'
 export { useMediaQuery } from './useMediaQuery'
 export { useAnimatedPresence } from './useAnimatedPresence'

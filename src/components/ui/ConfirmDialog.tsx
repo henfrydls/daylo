@@ -1,7 +1,13 @@
-import { useRef, useEffect } from 'react'
+import { useRef } from 'react'
 import { createPortal } from 'react-dom'
 import { Button } from './Button'
-import { useFocusTrap, useAnimatedPresence, useArrival, useCountsAsOpenDialog } from '../../hooks'
+import {
+  useFocusTrap,
+  useFirstFocus,
+  useAnimatedPresence,
+  useArrival,
+  useCountsAsOpenDialog,
+} from '../../hooks'
 import { DIALOG_CURVE, DIALOG_STAYS_FOR } from './Modal'
 
 interface ConfirmDialogProps {
@@ -51,17 +57,8 @@ export function ConfirmDialog({
   useFocusTrap(dialogRef, isOpen, { onEscape: onClose, autoFocus: false })
   useCountsAsOpenDialog(isOpen)
 
-  // Focus the cancel button when dialog opens (safer default)
-  useEffect(() => {
-    if (isOpen && dialogRef.current) {
-      setTimeout(() => {
-        const cancelButton = dialogRef.current?.querySelector<HTMLElement>(
-          '[data-testid="confirm-dialog-cancel"]'
-        )
-        cancelButton?.focus()
-      }, 0)
-    }
-  }, [isOpen])
+  // Cancel, the safer default, which is its first control, once the dialog is on the page.
+  useFirstFocus(dialogRef, isOpen && shouldRender)
 
   if (!shouldRender) return null
 

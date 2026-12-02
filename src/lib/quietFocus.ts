@@ -19,6 +19,15 @@ import { isTab } from './keys'
 
 let keyboard = false
 
+/**
+ * The control the last press of the pointer landed on, until a key is pressed. See
+ * whatOpened.
+ */
+let pressed: HTMLElement | null = null
+
+/** What a press can open something from. */
+const CONTROL = 'button, [href], input, select, textarea, summary, [role="button"]'
+
 const MODIFIERS = new Set(['Shift', 'Control', 'Alt', 'Meta', 'AltGraph', 'CapsLock'])
 
 /** Once, before the first render. Returns what stops it, for the tests. */
@@ -33,13 +42,15 @@ export function followInputModality(target: Window): () => void {
       (event.target.isContentEditable || event.target.matches('input, textarea, select'))
     if (field && !isTab(event) && event.key !== 'Escape') return
     keyboard = true
+    pressed = null
     // A key means the keyboard is in charge again, and its ring is owed.
     for (const quiet of target.document.querySelectorAll('[data-focus-quiet]')) {
       quiet.removeAttribute('data-focus-quiet')
     }
   }
-  const onPointer = () => {
+  const onPointer = (event: Event) => {
     keyboard = false
+    pressed = event.target instanceof Element ? event.target.closest<HTMLElement>(CONTROL) : null
     // A press means the pointer is in charge, and the ring a key asked for is not owed any
     // more, even on the element the press lands on and that keeps the focus.
     for (const lit of target.document.querySelectorAll('[data-focus-keyboard]')) {
@@ -52,7 +63,39 @@ export function followInputModality(target: Window): () => void {
     target.removeEventListener('keydown', onKey, true)
     target.removeEventListener('pointerdown', onPointer, true)
     keyboard = false
+    pressed = null
   }
+}
+
+/**
+ * What opened the sheet or dialog that is opening now, given where the focus is.
+ *
+ * Usually the same thing: the engine puts the focus on the button that was pressed. Safari
+ * and the Mac app (WKWebView) do not: a click does not focus a button there. The focus goes
+ * to the nearest box around it that a click can focus (the calendar's <main>) or, with none,
+ * off everything to <body>. Taken for the opener, that is where Escape sent the focus back
+ * to: measured on a Mac with 1.6.1, after a click on the Today bar or on the gear.
+ *
+ * So when the last thing that drove the page was a press on a control, and the focus is on
+ * <body> or on a box around that control, the control is what opened it. Anything else
+ * (a key since the press, the focus somewhere that is not around the press, a press on
+ * something that is not a control, a control that has left the page) is the focus itself.
+ */
+export function whatOpened(focused: Element | null): HTMLElement | null {
+  const here = focused instanceof HTMLElement ? focused : null
+  if (pressed === null || !pressed.isConnected || pressed === here) return here
+  const page = pressed.ownerDocument
+  if (here === null || here === page.body || here.contains(pressed)) return pressed
+  return here
+}
+
+/**
+ * The first focus inside a dialog that takes it as it opens: with the ring when a key opened
+ * it, and without one when a pointer did, by the same account as the focus given back.
+ */
+export function focusOnOpen(element: HTMLElement): void {
+  if (keyboard) focusFromKeyboard(element)
+  else giveFocusBack(element)
 }
 
 export function giveFocusBack(element: HTMLElement): void {

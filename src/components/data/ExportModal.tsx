@@ -56,6 +56,7 @@ export function ExportModal({ isOpen, onClose }: ExportModalProps) {
       isOpen={isOpen}
       onClose={onClose}
       title="Export Your Data"
+      takeFocus
       footer={
         <div className="flex gap-3">
           <Button variant="secondary" onClick={onClose} className="flex-1">

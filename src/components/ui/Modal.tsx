@@ -1,8 +1,14 @@
-import { useContext, useRef } from 'react'
+import { useContext, useId, useRef } from 'react'
 import { createPortal } from 'react-dom'
 import { DayScopeContext } from '../../lib/dayScope'
 import type { ReactNode } from 'react'
-import { useFocusTrap, useAnimatedPresence, useArrival, useCountsAsOpenDialog } from '../../hooks'
+import {
+  useFocusTrap,
+  useFirstFocus,
+  useAnimatedPresence,
+  useArrival,
+  useCountsAsOpenDialog,
+} from '../../hooks'
 import { XIcon } from './Icons'
 
 /**
@@ -88,6 +94,16 @@ interface ModalProps {
    * which is the page itself for a dialog nobody opened. See useFocusTrap.
    */
   fallbackFocus?: () => HTMLElement | null
+  /**
+   * Whether the focus goes into it as it opens, to the dialog itself, which says its title.
+   * Not to the close button: a reader heard "Close modal" before anything said what had
+   * opened, and an Enter pressed a moment too late closed it again. The first Tab goes to
+   * the close button. For a dialog somebody opened, who should then be in it (#246): Import,
+   * Export, the form that edits an activity (a new one keeps its name field's autoFocus).
+   * Not for one that arrives by itself (the question with stars, the update sheet), which
+   * would take the focus from whatever they were doing, and which is not made focusable.
+   */
+  takeFocus?: boolean
   'data-testid'?: string
 }
 
@@ -99,9 +115,14 @@ export function Modal({
   footer,
   describedBy,
   fallbackFocus,
+  takeFocus = false,
   'data-testid': testId,
 }: ModalProps) {
   const modalRef = useRef<HTMLDivElement>(null)
+  // One id per dialog: one leaving while the next arrives are on the page together, and the
+  // title is the first thing heard as the focus lands on the dialog. Starts with
+  // "modal-title" so a test can still find every one of them by it.
+  const titleId = `modal-title${useId()}`
   const { shouldRender, isVisible } = useAnimatedPresence(isOpen, DIALOG_STAYS_FOR)
   // A frame at the state it comes from, before it is told to go to the other one. Without
   // it the dialog is painted finished and the transition has nothing to run: it was simply
@@ -109,6 +130,7 @@ export function Modal({
   const arrived = useArrival(isVisible)
 
   useFocusTrap(modalRef, isOpen, { onEscape: onClose, autoFocus: false, fallbackFocus })
+  useFirstFocus(modalRef, takeFocus && isOpen && shouldRender, 'itself')
   useCountsAsOpenDialog(isOpen)
 
   // A form opened from inside what the new day builds again keeps that mark, though the
@@ -132,19 +154,22 @@ export function Modal({
       />
       <div
         ref={modalRef}
-        className={`relative bg-white rounded-t-xl sm:rounded-xl shadow-xl max-w-md w-full mx-0 sm:mx-4 px-6 pt-4 sm:pt-6 pb-[calc(1rem_+_var(--inset-bottom))] sm:pb-[calc(1.5rem_+_var(--inset-bottom))] max-h-[90dvh] flex flex-col overflow-hidden motion-safe:transition-[translate,scale,opacity] duration-[250ms] ${DIALOG_CURVE} ${
+        // Focusable by script only, and only for a dialog that takes the focus, without the
+        // ring: the ring is for a control, and the focus on the dialog means it has opened.
+        tabIndex={takeFocus ? -1 : undefined}
+        className={`relative ${takeFocus ? 'focus:outline-none ' : ''}bg-white rounded-t-xl sm:rounded-xl shadow-xl max-w-md w-full mx-0 sm:mx-4 px-6 pt-4 sm:pt-6 pb-[calc(1rem_+_var(--inset-bottom))] sm:pb-[calc(1.5rem_+_var(--inset-bottom))] max-h-[90dvh] flex flex-col overflow-hidden motion-safe:transition-[translate,scale,opacity] duration-[250ms] ${DIALOG_CURVE} ${
           arrived
             ? 'translate-y-0 opacity-100 sm:scale-100'
             : 'translate-y-full opacity-0 sm:translate-y-0 sm:scale-95'
         }`}
         role="dialog"
         aria-modal="true"
-        aria-labelledby="modal-title"
+        aria-labelledby={titleId}
         aria-describedby={describedBy}
         data-testid={testId}
       >
         <div className="flex items-center justify-between mb-4 shrink-0">
-          <h2 id="modal-title" className="text-base sm:text-lg font-semibold text-gray-900">
+          <h2 id={titleId} className="text-base sm:text-lg font-semibold text-gray-900">
             {title}
           </h2>
           <button
