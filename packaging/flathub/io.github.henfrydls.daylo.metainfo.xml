@@ -39,7 +39,7 @@
   </branding>
   <content_rating type="oars-1.1" />
   <releases>
-    <release version="1.6.2" date="2026-12-06">
+    <release version="1.6.2" date="2026-12-07">
       <url>https://github.com/henfrydls/daylo/releases/tag/v1.6.2</url>
       <description>
         <p>A streak now starts at two days in a row, and Daylo no longer shows numbers that say nothing, such as "0 streak" or a best month when there is only one. A double click on a day opens the day and nothing else. When Daylo cannot save, a warning at the top of the screen offers Export straight away. Settings shows your version and the new one in two rows, and the button says which version it gets. Import, Export and editing an activity take the keyboard in as they open, and closing Today or Settings puts you back where you were. The "How is it going?" question waits until nothing else is open, and the choices in Export and Import are drawn in Daylo's green.</p>
