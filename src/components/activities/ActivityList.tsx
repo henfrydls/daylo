@@ -1,10 +1,80 @@
-import { useState, useCallback, memo } from 'react'
-import { Button, ConfirmDialog, PencilIcon, TrashIcon, useToast } from '../ui'
+import { useState, useCallback, useEffect, useLayoutEffect, useRef, memo } from 'react'
+import { Button, ConfirmDialog, PencilIcon, TrashIcon } from '../ui'
 import { ActivityForm } from './ActivityForm'
-import { useCalendarStore } from '../../store'
+import { useCalendarStore, placeFor } from '../../store'
+import { useUndoDelete } from '../../store/undoDelete'
 import { useMediaQuery } from '../../hooks'
+import { count } from '../../lib/plural'
+import { giveFocusBack } from '../../lib/quietFocus'
 import type { Activity } from '../../types'
 import { useShallow } from 'zustand/react/shallow'
+
+/** What the question before deleting says: the activity by its name, and its days. */
+interface Asked {
+  id: string
+  name: string
+  days: number
+}
+
+/** Where the focus goes after a commit that took away the button holding it. */
+type FocusNext = { to: 'undo'; id: string } | { to: 'row'; id: string } | { to: 'add' } | null
+
+/**
+ * A deleted activity, in the place it had, for as long as it can be put back (#208). Its
+ * row is the news: no toast, which on a phone covered the round button and cut the name
+ * short. Same height as the row it was, so nothing moves under the finger until it goes.
+ */
+function GoneRow({
+  activity,
+  onUndo,
+  onGone,
+}: {
+  activity: Activity
+  onUndo: () => void
+  /** Told as it leaves the page, with whether it held the focus then. */
+  onGone: (hadFocus: boolean) => void
+}) {
+  const undoRef = useRef<HTMLButtonElement>(null)
+  const goneRef = useRef(onGone)
+  useLayoutEffect(() => {
+    goneRef.current = onGone
+  })
+  // A layout effect's cleanup runs while the row is still on the page, so whether Undo
+  // held the focus can still be read; once it is gone the focus is on <body> either way.
+  useLayoutEffect(() => {
+    const undo = undoRef.current
+    return () => goneRef.current(undo !== null && undo === document.activeElement)
+  }, [])
+
+  return (
+    <li
+      className="flex items-center justify-between gap-3 p-2 sm:p-3 rounded-lg bg-gray-50"
+      data-testid="activity-gone"
+      data-activity-id={activity.id}
+    >
+      <div className="flex items-center gap-2 sm:gap-3 min-w-0 flex-1">
+        <div
+          className="w-4 h-4 rounded-full flex-shrink-0 border-2 border-dashed border-gray-300"
+          aria-hidden="true"
+        />
+        {/* Struck through for whoever is looking; "deleted" for whoever is listening. */}
+        <span className="min-w-0 truncate text-sm sm:text-base font-medium text-gray-500 line-through">
+          {activity.name}
+        </span>
+        <span className="sr-only"> deleted</span>
+      </div>
+      <button
+        ref={undoRef}
+        type="button"
+        onClick={onUndo}
+        className="shrink-0 rounded-lg px-2 text-sm font-medium text-emerald-700 underline underline-offset-2 hover:text-emerald-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 min-h-[44px] sm:min-h-[32px]"
+        data-testid="activity-undo"
+      >
+        Undo
+      </button>
+    </li>
+  )
+}
 
 export const ActivityList = memo(function ActivityList() {
   const isDesktop = useMediaQuery('(min-width: 1024px)')
@@ -12,18 +82,38 @@ export const ActivityList = memo(function ActivityList() {
   const [isFormOpen, setIsFormOpen] = useState(false)
   const [showAll, setShowAll] = useState(false)
   const [editingActivity, setEditingActivity] = useState<Activity | undefined>()
-  const [deleteConfirm, setDeleteConfirm] = useState<{
-    isOpen: boolean
-    activityId: string | null
-  }>({
-    isOpen: false,
-    activityId: null,
-  })
+  // Kept past the answer, so the words do not change while the dialog is leaving.
+  const [asked, setAsked] = useState<Asked | null>(null)
+  const [deleteOpen, setDeleteOpen] = useState(false)
 
   // Use individual selectors to prevent over-subscription
   const activities = useCalendarStore(useShallow((state) => state.activities))
-  const deleteActivity = useCalendarStore((state) => state.deleteActivity)
-  const { showToast } = useToast()
+  const pending = useUndoDelete(useShallow((state) => state.pending))
+  const removeWithUndo = useUndoDelete((state) => state.remove)
+  const undo = useUndoDelete((state) => state.undo)
+
+  const listRef = useRef<HTMLUListElement>(null)
+  const addRef = useRef<HTMLButtonElement>(null)
+  const focusNext = useRef<FocusNext>(null)
+  // After every commit, and not on a dependency: the button to go to is drawn in the same
+  // commit that takes away the one that had the focus. Effects run after the trap of the
+  // closing question has given the focus back, so this has the last word.
+  useEffect(() => {
+    const next = focusNext.current
+    if (next === null) return
+    focusNext.current = null
+    const target =
+      next.to === 'add'
+        ? addRef.current
+        : next.to === 'undo'
+          ? listRef.current?.querySelector<HTMLElement>(
+              `[data-activity-id="${next.id}"] [data-testid="activity-undo"]`
+            )
+          : listRef.current?.querySelector<HTMLElement>(
+              `[data-activity-id="${next.id}"] [data-testid="activity-delete"]`
+            )
+    if (target) giveFocusBack(target)
+  })
 
   const handleEdit = useCallback((activity: Activity) => {
     setEditingActivity(activity)
@@ -37,19 +127,56 @@ export const ActivityList = memo(function ActivityList() {
   }, [])
 
   const handleDeleteClick = useCallback((id: string) => {
-    setDeleteConfirm({ isOpen: true, activityId: id })
+    const { activities, logs } = useCalendarStore.getState()
+    // Days, not records: an old import can leave two records for one day.
+    const days = new Set(logs.filter((l) => l.activityId === id && l.completed).map((l) => l.date))
+      .size
+    setAsked({ id, name: activities.find((a) => a.id === id)?.name ?? '', days })
+    setDeleteOpen(true)
   }, [])
 
   const handleConfirmDelete = useCallback(() => {
-    if (deleteConfirm.activityId) {
-      deleteActivity(deleteConfirm.activityId)
-      showToast('Activity deleted', 'success')
-    }
-  }, [deleteConfirm.activityId, deleteActivity, showToast])
+    if (asked === null) return
+    // Deleted now and saved now, as before. What is new is the way back for a few seconds,
+    // offered on the row itself, and the focus goes there: the bin that was pressed is gone.
+    if (removeWithUndo(asked.id) !== null) focusNext.current = { to: 'undo', id: asked.id }
+  }, [asked, removeWithUndo])
 
   const handleCloseDeleteConfirm = useCallback(() => {
-    setDeleteConfirm({ isOpen: false, activityId: null })
+    setDeleteOpen(false)
   }, [])
+
+  const handleUndo = useCallback(
+    (id: string) => {
+      undo(id)
+      focusNext.current = { to: 'row', id }
+    },
+    [undo]
+  )
+
+  // Its time is up: if Undo held the focus, it goes to "+ Add", which is always there,
+  // rather than falling to the page. Put back, the row's own handler has said where.
+  const handleGone = useCallback((hadFocus: boolean) => {
+    if (hadFocus && focusNext.current === null) focusNext.current = { to: 'add' }
+  }, [])
+
+  // The list as it was, with the rows just deleted still in their places.
+  type Row = { gone: boolean; activity: Activity }
+  const rows: Row[] = activities.map((activity) => ({ gone: false, activity }))
+  for (const removed of pending) {
+    const at = placeFor(
+      removed,
+      rows.map((r) => r.activity.id)
+    )
+    rows.splice(at, 0, { gone: true, activity: removed.activity })
+  }
+
+  const daysGo =
+    asked === null
+      ? ''
+      : asked.days === 0
+        ? 'It has no logged days.'
+        : `Its ${count(asked.days, 'logged day', 'logged days')} will be deleted too.`
 
   return (
     <div className="bg-white rounded-xl border border-gray-200 p-3 sm:p-4">
@@ -58,6 +185,7 @@ export const ActivityList = memo(function ActivityList() {
         {/* Grey while there is nothing yet: the green to press then is the door on the
             calendar, and two greens are two things to choose between. */}
         <Button
+          ref={addRef}
           size="sm"
           variant={activities.length === 0 ? 'secondary' : 'primary'}
           onClick={() => {
@@ -70,10 +198,10 @@ export const ActivityList = memo(function ActivityList() {
         </Button>
       </div>
 
-      {activities.length === 0 ? (
-        // Below lg this panel is a sheet from the bottom edge, and deleting the last
-        // activity raises "Activity deleted" in that corner: pb-24 keeps the words above
-        // the toast. In the desktop sidebar the toast is nowhere near.
+      {rows.length === 0 ? (
+        // Below lg this panel is a sheet from the bottom edge, and toasts come up in that
+        // corner: pb-24 keeps the words above them. In the desktop sidebar they are nowhere
+        // near.
         <p
           className="text-gray-500 text-sm text-center pt-8 pb-24 lg:pb-8"
           data-testid="activity-list-empty"
@@ -81,46 +209,57 @@ export const ActivityList = memo(function ActivityList() {
           No activities yet.
         </p>
       ) : (
-        <ul className="space-y-2" role="list" aria-label="Activities list">
-          {(showAll ? activities : activities.slice(0, maxVisible)).map((activity, index) => (
-            <li
-              key={activity.id}
-              className="flex items-center justify-between p-2 sm:p-3 rounded-lg hover:bg-gray-50 has-focus-visible:bg-gray-50 transition-colors group"
-              style={{
-                animation: 'view-fade 200ms var(--ease-emphasized-decel) both',
-                animationDelay: `${index * 30}ms`,
-              }}
-              data-testid="activity-item"
-            >
-              <div className="flex items-center gap-2 sm:gap-3 min-w-0 flex-1">
-                <div
-                  className="w-4 h-4 rounded-full flex-shrink-0"
-                  style={{ backgroundColor: activity.color }}
-                  aria-hidden="true"
-                />
-                <span className="text-gray-900 font-medium text-sm sm:text-base truncate">
-                  {activity.name}
-                </span>
-              </div>
-              {/* Always visible on mobile (touch devices), hover-only on desktop */}
-              <div className="flex items-center gap-1 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100 transition-opacity flex-shrink-0">
-                <button
-                  onClick={() => handleEdit(activity)}
-                  className="p-2.5 sm:p-1.5 rounded-lg text-gray-400 hover:text-gray-600 hover:bg-gray-100 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus:opacity-100 min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0 flex items-center justify-center"
-                  aria-label={`Edit ${activity.name}`}
-                >
-                  <PencilIcon className="w-4 h-4" />
-                </button>
-                <button
-                  onClick={() => handleDeleteClick(activity.id)}
-                  className="p-2.5 sm:p-1.5 rounded-lg text-gray-400 hover:text-red-600 hover:bg-red-50 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-red-500 focus:opacity-100 min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0 flex items-center justify-center"
-                  aria-label={`Delete ${activity.name}`}
-                >
-                  <TrashIcon className="w-4 h-4" />
-                </button>
-              </div>
-            </li>
-          ))}
+        <ul ref={listRef} className="space-y-2" role="list" aria-label="Activities list">
+          {(showAll ? rows : rows.slice(0, maxVisible)).map(({ gone, activity }, index) =>
+            gone ? (
+              <GoneRow
+                key={`gone-${activity.id}`}
+                activity={activity}
+                onUndo={() => handleUndo(activity.id)}
+                onGone={handleGone}
+              />
+            ) : (
+              <li
+                key={activity.id}
+                className="flex items-center justify-between p-2 sm:p-3 rounded-lg hover:bg-gray-50 has-focus-visible:bg-gray-50 transition-colors group"
+                style={{
+                  animation: 'view-fade 200ms var(--ease-emphasized-decel) both',
+                  animationDelay: `${index * 30}ms`,
+                }}
+                data-testid="activity-item"
+                data-activity-id={activity.id}
+              >
+                <div className="flex items-center gap-2 sm:gap-3 min-w-0 flex-1">
+                  <div
+                    className="w-4 h-4 rounded-full flex-shrink-0"
+                    style={{ backgroundColor: activity.color }}
+                    aria-hidden="true"
+                  />
+                  <span className="text-gray-900 font-medium text-sm sm:text-base truncate">
+                    {activity.name}
+                  </span>
+                </div>
+                {/* Always visible on mobile (touch devices), hover-only on desktop */}
+                <div className="flex items-center gap-1 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100 transition-opacity flex-shrink-0">
+                  <button
+                    onClick={() => handleEdit(activity)}
+                    className="p-2.5 sm:p-1.5 rounded-lg text-gray-400 hover:text-gray-600 hover:bg-gray-100 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus:opacity-100 min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0 flex items-center justify-center"
+                    aria-label={`Edit ${activity.name}`}
+                  >
+                    <PencilIcon className="w-4 h-4" />
+                  </button>
+                  <button
+                    onClick={() => handleDeleteClick(activity.id)}
+                    className="p-2.5 sm:p-1.5 rounded-lg text-gray-400 hover:text-red-600 hover:bg-red-50 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-red-500 focus:opacity-100 min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0 flex items-center justify-center"
+                    aria-label={`Delete ${activity.name}`}
+                    data-testid="activity-delete"
+                  >
+                    <TrashIcon className="w-4 h-4" />
+                  </button>
+                </div>
+              </li>
+            )
+          )}
         </ul>
       )}
 
@@ -137,11 +276,11 @@ export const ActivityList = memo(function ActivityList() {
       <ActivityForm isOpen={isFormOpen} onClose={handleCloseForm} activity={editingActivity} />
 
       <ConfirmDialog
-        isOpen={deleteConfirm.isOpen}
+        isOpen={deleteOpen}
         onClose={handleCloseDeleteConfirm}
         onConfirm={handleConfirmDelete}
-        title="Delete Activity"
-        message="Are you sure you want to delete this activity? All related logs will be lost."
+        title={asked === null ? 'Delete activity' : `Delete "${asked.name}"?`}
+        message={daysGo}
         confirmText="Delete"
         cancelText="Cancel"
         variant="danger"
