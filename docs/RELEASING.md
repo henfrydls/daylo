@@ -33,11 +33,32 @@ this was introduced is already written straight into `CHANGELOG.md`; leave it th
 
 ### 1b. Write the one line the update dialog shows
 
-`changelog.d/RELEASE-NOTE.md`, one line, at most 200 characters. It is what somebody will see
-in the update dialog, and for most people it will be the only thing they ever read about
-the release. Nothing displays it yet: the band that will is still being designed, and this
-is checked ahead of it because a missing or stale note would be seen by everybody at once
-on the day something does.
+`changelog.d/RELEASE-NOTE.md`, one line, at most 200 characters. For most people it will be
+the only thing they ever read about the release. Since 1.6.3 Daylo shows it itself, so
+everybody sees it, whichever store or package they updated from:
+
+- **After updating, once.** On the first launch of the new version, a card under the header
+  says "Daylo is now 1.6.3." On a wide screen the note follows in the same line; on a phone
+  the card says "What's new" and the note opens in the card when that is pressed. It does
+  not come up on a new installation, nor before the first activity exists.
+- **In Settings, always.** About has a row, "What's new in 1.6.3", with the note under it.
+  It opens `CHANGELOG.md` on GitHub.
+
+The note is read at build time (`scripts/release-for-build.js`), so the build tagged is the
+note shown. Write it for somebody who already has the new version, not for somebody
+deciding whether to update: "Daylo is now 1.6.3." comes before it.
+
+**A version that ships in silence** (as 1.5.4 and 1.5.5 did, for Play alone) says nothing
+after the update. Put its number in `changelog.d/SILENT`, one line, in the version pull
+request:
+
+```bash
+echo 1.5.4 > changelog.d/SILENT
+```
+
+Only the version it names is silent. A `SILENT` left behind from an older release does
+nothing to the next one, so there is nothing to remember to delete. The row in Settings is
+there either way: nobody is interrupted by a row.
 
 It is written by hand rather than taken from `changelog.d/`, and that is not laziness. The
 fragments are written to be read on a page: each spends its best sentences on _why_

@@ -1156,3 +1156,15 @@ describe('Tab with Settings open', () => {
     expect(gear).toHaveFocus()
   })
 })
+
+describe('what is new in this version (#194)', () => {
+  it('says the version and its note in About, and leads to the whole list of changes', async () => {
+    const { RELEASE_NOTE, THIS_VERSION, CHANGES_URL } = await import('../../lib/whatsNew')
+    show({})
+    const row = screen.getByTestId('settings-whats-new')
+    expect(row).toHaveTextContent(`What's new in ${THIS_VERSION}`)
+    expect(row).toHaveTextContent(RELEASE_NOTE)
+    expect(row).toHaveAttribute('href', CHANGES_URL)
+    expect(row).toHaveAttribute('target', '_blank')
+  })
+})
