@@ -1,4 +1,4 @@
-import { test, expect, devices, type Page } from '@playwright/test'
+import { test, expect, devices, type Page } from './test'
 
 test.use({ ...devices['Pixel 7'], isMobile: true, hasTouch: true })
 

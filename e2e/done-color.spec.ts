@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test'
+import { test, expect, type Page } from './test'
 
 /**
  * The color of a completed day (#207), chosen in Settings and kept: the month behind the
@@ -38,8 +38,7 @@ test.beforeEach(async ({ page }) => {
   await expect(page.locator('[data-testid="app-header"]')).toBeVisible()
 })
 
-const tenth = (page: import('@playwright/test').Page) =>
-  page.getByRole('button', { name: new RegExp(`^${TENTH},`) })
+const tenth = (page: Page) => page.getByRole('button', { name: new RegExp(`^${TENTH},`) })
 
 test('a done day is green until something else is chosen, and keeps the choice', async ({
   page,

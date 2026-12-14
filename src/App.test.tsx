@@ -159,7 +159,9 @@ beforeEach(() => {
   sendComment.mockReset().mockResolvedValue(true)
   // The ordinary case for most of this file: a device that has run Daylo before and has
   // a decision on disk. The tests about the first launch say otherwise for themselves.
-  useCalendarStore.setState({ _checkinStart: 'decided' })
+  // This version has run here before: the card that says what changed (#194) is
+  // App.whatsNew.test.tsx's, and would hold back what these tests are about.
+  useCalendarStore.setState({ _checkinStart: 'decided', lastVersionRan: __APP_VERSION__ })
   useCalendarStore.setState({
     activities: [],
     logs: [],

@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test'
+import { test, expect, type Page } from './test'
 
 /**
  * Export and Import, which are dialogs and until now did not arrive or leave.

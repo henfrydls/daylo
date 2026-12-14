@@ -90,6 +90,9 @@ beforeEach(() => {
   useOpenDialogs.setState({ open: 0 })
   useSaveNotice.setState({ up: false, shown: false })
   useCalendarStore.setState({
+    // This version has run here before: the card that says what changed (#194) is
+    // App.whatsNew.test.tsx's, and would hold back what these tests are about.
+    lastVersionRan: __APP_VERSION__,
     _hasHydrated: true,
     _checkinStart: 'decided',
     checkinEnabled: false,

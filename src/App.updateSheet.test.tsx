@@ -90,6 +90,9 @@ beforeEach(() => {
   checkinFields.mockReset().mockResolvedValue({ version: '1.6.1', os: 'android', source: 'apk' })
   useOpenDialogs.setState({ open: 0 })
   useCalendarStore.setState({
+    // This version has run here before: the card that says what changed (#194) is
+    // App.whatsNew.test.tsx's, and would hold back what these tests are about.
+    lastVersionRan: __APP_VERSION__,
     _hasHydrated: true,
     _checkinStart: 'decided',
     checkinEnabled: false,

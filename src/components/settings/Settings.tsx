@@ -15,6 +15,7 @@ import { WhatGetsSent } from './WhatGetsSent'
 import { turnOffCheckin, turnOnCheckin } from '../../lib/checkin'
 import { isTauri } from '@tauri-apps/api/core'
 import { openLink } from '../../lib/openLink'
+import { CHANGES_URL, RELEASE_NOTE, THIS_VERSION } from '../../lib/whatsNew'
 import { FEEDBACK_MAILTO } from '../../lib/feedbackInvite'
 import type { UpdateStatus } from '../../hooks/useUpdates'
 import { count } from '../../lib/plural'
@@ -469,6 +470,30 @@ export function Settings({
                 <NewVersion status={updates.status} onInstall={updates.install} />
               ) : null}
             </div>
+            {/* What changed in this version, for whoever closed the card without reading
+                it, and the way to the whole list (#194). There in every version with a note,
+                including one that shipped in silence: nobody is interrupted by a row. */}
+            {RELEASE_NOTE === '' ? null : (
+              <a
+                href={CHANGES_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                data-testid="settings-whats-new"
+                onClick={(event) => {
+                  // As in Away below: decided now, before the webview follows the link.
+                  if (!isTauri()) return
+                  event.preventDefault()
+                  void openLink(CHANGES_URL)
+                }}
+                className="flex min-h-[48px] w-full items-center justify-between gap-3 py-3 text-gray-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+              >
+                <span className="min-w-0">
+                  <span className="block">What&apos;s new in {THIS_VERSION}</span>
+                  <span className="mt-0.5 block text-sm text-gray-500">{RELEASE_NOTE}</span>
+                </span>
+                <ChevronRightIcon className="h-5 w-5 shrink-0 text-gray-400" aria-hidden="true" />
+              </a>
+            )}
             <div className="py-3">
               <p className="text-gray-900">Made by DLSLabs</p>
               <p className="mt-0.5 text-sm text-gray-500">Henfry De Los Santos</p>

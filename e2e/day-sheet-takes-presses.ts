@@ -1,4 +1,4 @@
-import { expect, type Page } from '@playwright/test'
+import { expect, type Page } from './test'
 
 /**
  * The day's sheet ignores presses for a moment after it opens, so that the second click of
