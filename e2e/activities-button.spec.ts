@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test'
+import { test, expect, type Page } from './test'
 
 /**
  * Where the button that opens the activities sits on a screen with no sidebar (#209): at
