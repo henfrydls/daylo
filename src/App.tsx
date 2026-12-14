@@ -53,6 +53,8 @@ import { UpdateDot } from './components/updates/UpdateDot'
 import { UpdateNotice } from './components/updates/UpdateNotice'
 import { isOffer } from './components/updates/offers'
 import { UpdateSheet } from './components/updates/UpdateSheet'
+import { WhatsNew } from './components/updates/WhatsNew'
+import { useWhatsNew } from './hooks/useWhatsNew'
 import { HeaderStreak } from './components/streak/HeaderStreak'
 import { sendComment, sendRating, sendShown } from './lib/feedback'
 import { FEEDBACK_MAILTO, openMailto, shouldInviteFeedback } from './lib/feedbackInvite'
@@ -275,9 +277,22 @@ function App() {
   // Everything about a newer version: whether this copy can be told about one at all,
   // what the card says, what the sheet says, and the one action behind both.
   const updates = useUpdates()
+  // The card that says what changed, on the first launch after an update (#194). In a
+  // session in which it came up, nothing else puts itself: the question with stars, the
+  // APK's update sheet and the reminder offer wait for the next launch. See each one.
+  const whatsNew = useWhatsNew()
+  const whatsNewShown = whatsNew.shown
+  // An offer to update found in that session waits too, unspent: one card in that place,
+  // never two. Until the next launch the gear's dot has it, as it has it behind the cross.
+  const offerHeldBack =
+    whatsNewShown && updates.notice !== null && isOffer(updates.notice) && !updates.apk
   // The version still waiting once the card is no longer the one saying it, or null. The
   // cross means later, and this is where later lives.
-  const updateWaiting = updates.waiting
+  const updateWaiting =
+    updates.waiting ??
+    (offerHeldBack && updates.notice !== null && 'version' in updates.notice
+      ? updates.notice.version
+      : null)
   // What the dot in the corner of the header says. On a desktop, the version behind the
   // card's cross, as it always was. On the loose APK, the version out from the moment it is
   // known: the sheet says it once and the dot and the menu go on saying it.
@@ -455,7 +470,12 @@ function App() {
   const [questionUp, setQuestionUp] = useState(false)
   // Export, Import and the dialogs count themselves; the panel and Settings do not.
   const nothingElseOpen =
-    !isBottomSheetOpen && settings === 'closed' && otherDialogs === 0 && !saveNoticeShown
+    !isBottomSheetOpen &&
+    settings === 'closed' &&
+    otherDialogs === 0 &&
+    !saveNoticeShown &&
+    // Nor in a session that opened by saying what changed (#194).
+    !whatsNewShown
   const questionIsOpen =
     questionDue &&
     selectedDate === null &&
@@ -513,7 +533,10 @@ function App() {
     !feedbackAsked &&
     !(reminderOfferOwed && tickedThisSession) &&
     offerThisSession === null &&
-    !saveNoticeShown
+    !saveNoticeShown &&
+    // Nor in a session that opened by saying what changed: the version waits for the next
+    // launch, and the dot and the menu entry have it meanwhile (#194).
+    !whatsNewShown
   // Latched, as the reminder offer is: whether it may come up is read to open it, not to
   // keep it open. Its own dialog counts in useOpenDialogs, which would otherwise close it
   // the moment it opened. It closes on an answer, and `later` takes the notice away so it
@@ -837,9 +860,24 @@ function App() {
             {saveNoticeUp ? <SaveNotice onExport={openExport} /> : null}
             {updates.notice === null ||
             updates.apk ||
-            (saveNoticeShown && isOffer(updates.notice)) ? null : (
+            (saveNoticeShown && isOffer(updates.notice)) ||
+            offerHeldBack ? null : (
               <UpdateNotice state={updates.notice} onAct={updates.act} onLater={updates.later} />
             )}
+            {/* What changed, once, in the update card's own place (#194). Not while an
+                update is being taken, which is what this place is then for: the card
+                narrating it stays, and this one goes. A write that fails while it is up
+                leaves it where it is: the card that says so is pinned over the page so that
+                nothing moves, and taking this one away would move everything under it. A
+                write that failed before it came up keeps it from coming (useWhatsNew). */}
+            {whatsNew.up && (updates.notice === null || isOffer(updates.notice) || updates.apk) ? (
+              <WhatsNew
+                version={whatsNew.version}
+                note={whatsNew.note}
+                drawing={onPhone ? 'line' : 'full'}
+                onClose={whatsNew.close}
+              />
+            ) : null}
 
             {/* flex-1 so the grid takes the rest of the column, and the card inside it
                 fills that on a phone. Before this, a short view left grey below the card:
@@ -1005,7 +1043,9 @@ function App() {
               !isExportOpen &&
               !isImportOpen &&
               !questionIsOpen &&
-              !saveNoticeShown
+              !saveNoticeShown &&
+              // Nor in a session that opened by saying what changed (#194).
+              !whatsNewShown
             }
           />
 

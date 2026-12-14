@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test'
+import { test, expect, type Page } from './test'
 
 /**
  * The first day of a reinstalled Daylo looks exactly like the first day of a new one.

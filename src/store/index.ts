@@ -122,6 +122,7 @@ function wrongField(stored: Record<string, unknown>): string | null {
     checkinEnabled: 'boolean',
     checkinId: 'string or null',
     updateNoticeSeenFor: 'string or null',
+    lastVersionRan: 'string or null',
     updatesEnabled: 'boolean',
   }
   for (const [field, kind] of Object.entries(kinds)) {
@@ -526,6 +527,12 @@ interface CalendarState {
    */
   updateNoticeSeenFor: string | null
   /**
+   * The version of Daylo that last ran here, or null for a copy that has only ever run
+   * versions from before this was kept (1.6.2 and older). Persisted. It is what tells a
+   * copy that has just been updated from one that is simply being opened again (#194).
+   */
+  lastVersionRan: string | null
+  /**
    * Whether Daylo asks GitHub about newer versions. On by default, and that default is
    * the decision: the alternative needed a line offering to turn it on, which is the kind
    * of line this app was told not to have.
@@ -601,6 +608,8 @@ interface CalendarState {
   markFeedbackAsked: () => void
   /** The update card for this version has been put. */
   markUpdateNoticeSeen: (version: string) => void
+  /** This version has run here (#194). */
+  markVersionRan: (version: string) => void
   setUpdatesEnabled: (enabled: boolean) => void
   /** Takes this session's offer slot, if nobody has taken it. */
   claimOffer: (kind: 'reminder') => void
@@ -717,6 +726,7 @@ export const useCalendarStore = create<CalendarState>()(
       _checkinStart: 'new',
       _feedbackAsked: false,
       updateNoticeSeenFor: null,
+      lastVersionRan: null,
       updatesEnabled: true,
 
       setReminder: (enabled, hour, minute) =>
@@ -756,6 +766,7 @@ export const useCalendarStore = create<CalendarState>()(
       markFeedbackAsked: () => set({ feedbackInviteSeen: true, _feedbackAsked: true }),
 
       markUpdateNoticeSeen: (version) => set({ updateNoticeSeenFor: version }),
+      markVersionRan: (version) => set({ lastVersionRan: version }),
 
       setUpdatesEnabled: (enabled) => set({ updatesEnabled: enabled }),
 
@@ -1015,6 +1026,7 @@ export const useCalendarStore = create<CalendarState>()(
         checkinId: state.checkinId,
         checkinLastAttempt: state.checkinLastAttempt,
         updateNoticeSeenFor: state.updateNoticeSeenFor,
+        lastVersionRan: state.lastVersionRan,
         updatesEnabled: state.updatesEnabled,
       }),
       // The default merge would do, except that it cannot say whether a field was absent

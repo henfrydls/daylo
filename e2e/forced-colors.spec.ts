@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test'
+import { test, expect, type Page } from './test'
 
 /**
  * Daylo draws its own checkbox and radio (.app-checkbox and .app-radio in index.css). In

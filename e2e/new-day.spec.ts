@@ -1,4 +1,4 @@
-import { test, expect, devices, type Page } from '@playwright/test'
+import { test, expect, devices, type Page } from './test'
 import { daySheetTakesPresses } from './day-sheet-takes-presses'
 
 /**

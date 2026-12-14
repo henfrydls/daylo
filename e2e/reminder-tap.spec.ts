@@ -1,4 +1,4 @@
-import { test, expect, devices, type Page } from '@playwright/test'
+import { test, expect, devices, type Page } from './test'
 
 /**
  * A tap on the daily reminder, with the streak open (#192, #270).

@@ -1,4 +1,4 @@
-import { test, expect, devices, type Page } from '@playwright/test'
+import { test, expect, devices, THIS_VERSION, type Page } from './test'
 import { daySheetTakesPresses } from './day-sheet-takes-presses'
 
 /**
@@ -477,8 +477,10 @@ test.describe('the check-in, with nothing on the screen about it', () => {
     await asTheAndroidApp(page)
     // Somebody who has used Daylo for three weeks, from a version before the check-in:
     // nothing stored about it at all. Past the invitation's week, and already asked about
-    // the reminder, so nothing else is owed ahead of it.
-    await page.addInitScript(() => {
+    // the reminder, so nothing else is owed ahead of it. And not on the first launch of a
+    // new version, whose card that says what changed (#194) would hold the invitation for
+    // the next launch: that rule is App.whatsNew.test.tsx's, and this test is the check-in's.
+    await page.addInitScript((lastVersionRan) => {
       if (sessionStorage.getItem('seeded')) return
       sessionStorage.setItem('seeded', '1')
       // Twenty days, from 2026-10-13 to 2026-11-01, one record each.
@@ -512,11 +514,12 @@ test.describe('the check-in, with nothing on the screen about it', () => {
             reminderOffered: true,
             firstOpenedAt: '2026-10-13',
             feedbackInviteSeen: false,
+            lastVersionRan,
           },
           version: 0,
         })
       )
-    })
+    }, THIS_VERSION)
     await page.clock.install({ time: new Date('2026-11-13T10:00:00') })
     await page.goto('/')
     await expect(page.getByTestId('log-today-bar')).toBeVisible()

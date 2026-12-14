@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test'
+import { test, expect } from './test'
 
 /**
  * The settings panel, on a screen with room for one beside the calendar.
