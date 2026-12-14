@@ -560,6 +560,19 @@ interface CalendarState {
   updateActivity: (id: string, updates: Partial<Pick<Activity, 'name' | 'color'>>) => void
   deleteActivity: (id: string) => void
   /**
+   * Puts back an activity deleted a moment ago, with its days, where it was in the list.
+   * Does nothing if an activity with that id is there again. See undoDelete.
+   *
+   * The first day moves from `firstDay.from` to `firstDay.to`, which undoDelete works out
+   * from every deletion still standing: with two waiting, the one put back is not the only
+   * one that kept a day. Left alone if it is no longer `from`, because then something else
+   * (an import) has moved it since, and that is not this Undo's to take back.
+   */
+  restoreActivity: (
+    removed: RemovedActivity,
+    firstDay: { from: string | null; to: string | null }
+  ) => void
+  /**
    * Import's "replace": these activities and records instead of all of them. Keeps the
    * earliest day done of what it replaces in firstDayKept.
    */
@@ -622,6 +635,36 @@ interface CalendarState {
   // Helpers
   getLogsForDate: (date: string) => ActivityLog[]
   getLogsForActivity: (activityId: string) => ActivityLog[]
+}
+
+/** What a deletion took, kept in memory for as long as Undo is offered (see undoDelete). */
+export interface RemovedActivity {
+  activity: Activity
+  /**
+   * The ids around it in the list when it went, nearest first. Its place is found from its
+   * neighbours rather than from a number: with two deletions waiting, each number counts a
+   * list without the other, and putting one back moves the other's place.
+   */
+  after: string[]
+  before: string[]
+  logs: ActivityLog[]
+}
+
+/**
+ * Where a removed activity goes back among these ids: just before the nearest one that came
+ * after it and is still there, or else just after the nearest one that came before it, or
+ * else first.
+ */
+export function placeFor(removed: RemovedActivity, ids: string[]): number {
+  for (const id of removed.after) {
+    const at = ids.indexOf(id)
+    if (at !== -1) return at
+  }
+  for (const id of removed.before) {
+    const at = ids.indexOf(id)
+    if (at !== -1) return at + 1
+  }
+  return 0
 }
 
 const OPENED_AT = new Date()
@@ -788,6 +831,26 @@ export const useCalendarStore = create<CalendarState>()(
             oldestDone(state.logs.filter((l) => l.activityId === id))
           ),
         }))
+      },
+
+      restoreActivity: (removed, firstDay) => {
+        set((state) => {
+          if (state.activities.some((a) => a.id === removed.activity.id)) return state
+          const activities = [...state.activities]
+          activities.splice(
+            placeFor(
+              removed,
+              activities.map((a) => a.id)
+            ),
+            0,
+            removed.activity
+          )
+          return {
+            activities,
+            logs: [...state.logs, ...removed.logs],
+            firstDayKept: state.firstDayKept === firstDay.from ? firstDay.to : state.firstDayKept,
+          }
+        })
       },
 
       replaceRecords: (activities, logs) => {
