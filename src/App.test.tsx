@@ -166,6 +166,7 @@ beforeEach(() => {
     _hasHydrated: true,
     reminderEnabled: false,
     reminderOffered: true,
+    activitiesButton: 'top',
   })
 })
 
@@ -480,13 +481,17 @@ describe('the first day', () => {
     updatedAt: '2026-01-01',
   }
 
-  // With nothing to manage, the round button only led to a panel that said so. The door
-  // is the one green thing to press.
-  it('has no floating button with no activities', async () => {
+  // The way into the activities is at the top now (#209), outlined and not green, and it is
+  // there with nothing to manage too: the door stays the one green thing to press. What it
+  // no longer has is the round green button in the corner.
+  it('has the Activities button at the top, and no round one, with no activities', async () => {
     render(<App />)
     await act(async () => {})
 
-    expect(screen.queryByTestId('fab-button')).not.toBeInTheDocument()
+    const button = screen.getByTestId('fab-button')
+    expect(button).toHaveAccessibleName('Activities')
+    expect(screen.getByTestId('app-bar')).toContainElement(button)
+    expect(screen.queryByRole('button', { name: 'Open activities panel' })).toBeNull()
     expect(screen.getAllByTestId('first-day-door').length).toBeGreaterThan(0)
   })
 
@@ -572,7 +577,9 @@ describe('the first day', () => {
     )
   })
 
-  it('brings the door back, and takes the button away, when the last activity goes', async () => {
+  // The button stays: the row of the activity just deleted, with its Undo, is in the panel
+  // it opens (#209, and the review of #317).
+  it('brings the door back, and keeps the button, when the last activity goes', async () => {
     useCalendarStore.setState({ activities: [habit] })
     render(<App />)
     await act(async () => {})
@@ -580,7 +587,91 @@ describe('the first day', () => {
     act(() => useCalendarStore.getState().deleteActivity('a1'))
 
     expect(screen.getAllByTestId('first-day-door').length).toBeGreaterThan(0)
-    expect(screen.queryByTestId('fab-button')).not.toBeInTheDocument()
+    expect(screen.getByTestId('fab-button')).toHaveAccessibleName('Activities')
+  })
+})
+
+describe('the activities button, at the top or in the corner (#209)', () => {
+  const habit = {
+    id: 'a1',
+    name: 'Exercise',
+    color: '#10B981',
+    createdAt: '2026-01-01',
+    updatedAt: '2026-01-01',
+  }
+  const corner = () => screen.queryByRole('button', { name: 'Open activities panel' })
+  /** The white card the calendar is drawn in. */
+  const card = () => screen.getByTestId('calendar-card')
+
+  for (const activities of [[], [habit]]) {
+    const some = activities.length > 0 ? 'with an activity' : 'with no activities'
+
+    it(`has one button, in the top bar, for somebody who never chose, ${some}`, async () => {
+      useCalendarStore.setState({ activities })
+      render(<App />)
+      await act(async () => {})
+
+      const buttons = screen.getAllByTestId('fab-button')
+      expect(buttons).toHaveLength(1)
+      expect(buttons[0]).toHaveAccessibleName('Activities')
+      expect(screen.getByTestId('app-bar')).toContainElement(buttons[0])
+      expect(buttons[0]).toHaveClass('lg:hidden', 'min-h-[44px]')
+      expect(buttons[0].className).not.toMatch(/sm:min-h-0/)
+      expect(corner()).toBeNull()
+      expect(card().className).not.toMatch(/\bpb-16\b/)
+    })
+
+    it(`has one button, in the corner, for somebody who chose it, ${some}`, async () => {
+      useCalendarStore.setState({ activities, activitiesButton: 'floating' })
+      render(<App />)
+      await act(async () => {})
+
+      const buttons = screen.getAllByTestId('fab-button')
+      expect(buttons).toHaveLength(1)
+      expect(buttons[0]).toBe(corner())
+      expect(screen.getByTestId('app-bar')).not.toContainElement(buttons[0])
+      expect(screen.queryByRole('button', { name: 'Activities' })).toBeNull()
+      // And 64px under the calendar, below lg only, so scrolled to the end the last row of
+      // days is clear of the button.
+      expect(card()).toHaveClass('pb-16', 'lg:pb-0')
+    })
+  }
+
+  it('opens the panel from the top', async () => {
+    useCalendarStore.setState({ activities: [habit] })
+    render(<App />)
+    await act(async () => {})
+
+    const button = screen.getByRole('button', { name: 'Activities' })
+    expect(button).toHaveAttribute('aria-expanded', 'false')
+    await userEvent.click(button)
+    expect(button).toHaveAttribute('aria-expanded', 'true')
+    expect(await screen.findByRole('dialog', { name: 'Activities and statistics' })).toBeVisible()
+  })
+
+  it('draws a place from a later build at the top', async () => {
+    useCalendarStore.setState({ activitiesButton: 'sidebar' })
+    render(<App />)
+    await act(async () => {})
+
+    expect(screen.getByTestId('fab-button')).toHaveAccessibleName('Activities')
+    expect(corner()).toBeNull()
+  })
+
+  it('moves the button as the place is chosen in Settings', async () => {
+    useCalendarStore.setState({ activities: [habit] })
+    render(<App />)
+    await act(async () => {})
+    await openSettings()
+
+    await userEvent.click(screen.getByRole('radio', { name: 'Bottom corner' }))
+    expect(screen.getAllByTestId('fab-button')).toHaveLength(1)
+    expect(corner()).toBeInTheDocument()
+
+    await userEvent.click(screen.getByRole('radio', { name: 'At the top' }))
+    expect(screen.getAllByTestId('fab-button')).toHaveLength(1)
+    expect(corner()).toBeNull()
+    expect(screen.getByTestId('fab-button')).toHaveAccessibleName('Activities')
   })
 })
 

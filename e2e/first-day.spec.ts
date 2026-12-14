@@ -23,7 +23,10 @@ test('the door leads to a logged today, and the next morning to two days', async
   await page.clock.install({ time: new Date('2026-11-13T10:00:00') })
   await page.goto('/')
   await expect(page.locator(DOOR)).toHaveText(/Add your first activity/)
-  await expect(page.getByTestId('fab-button')).toHaveCount(0)
+  // The way into the activities is at the top with none yet (#209), and the round green
+  // button is not there: the door stays the one green thing to press.
+  await expect(page.getByTestId('fab-button')).toHaveAccessibleName('Activities')
+  await expect(page.getByRole('button', { name: 'Open activities panel' })).toHaveCount(0)
 
   await page.locator(DOOR).click()
   const name = page.getByTestId('quicklog-new-activity-input')
@@ -132,7 +135,9 @@ test('the toast after deleting the last activity leaves the words in sight', asy
   expect(Math.round(vp.height - (box.y + box.height))).toBe(16)
   expect(Math.round(vp.width - (box.x + box.width))).toBe(16)
 
-  await expect(page.getByTestId('fab-button')).toHaveCount(0)
+  // The button that opened the panel stays, so the Undo in it can be reached again (#209).
+  await expect(page.getByTestId('fab-button')).toHaveCount(1)
+  await expect(page.getByTestId('fab-button')).toHaveAccessibleName('Activities')
 })
 
 /**
@@ -221,7 +226,10 @@ test.describe('the focus after the first day changes the page', () => {
     })
   }
 
-  test('closing the panel after deleting the last activity gives the focus to the door', async ({
+  // The button that opened the panel stays on the page with no activities (#209), so the
+  // focus goes back to it, as it does from any panel. It used to go away, and the focus
+  // went to the door instead.
+  test('closing the panel after deleting the last activity gives the focus back to its button', async ({
     page,
   }) => {
     await page.addInitScript(() => {
@@ -258,7 +266,8 @@ test.describe('the focus after the first day changes the page', () => {
       .getByRole('button', { name: 'Delete' })
       .click()
     await expect(page.getByTestId('delete-activity-confirm')).toHaveCount(0)
-    await expect(page.getByTestId('fab-button')).toHaveCount(0)
+    // The button that opened the panel stays with no activities left (#209).
+    await expect(page.getByTestId('fab-button')).toHaveAccessibleName('Activities')
 
     // The confirm closed over the panel: the focus goes back into the panel, not to the
     // page behind it, and Tab keeps going round inside it.
@@ -273,7 +282,8 @@ test.describe('the focus after the first day changes the page', () => {
     await page.keyboard.press('Escape')
     await expect(sheet).toHaveCount(0)
 
-    expect(await active(page)).toBe('first-day-door')
+    expect(await active(page)).toBe('fab-button')
+    await expect(page.getByTestId('fab-button')).toHaveAccessibleName('Activities')
   })
 
   test('importing from the door in Year leaves the focus on the year', async ({ page }) => {

@@ -92,7 +92,7 @@ async function importTheBackup(page: Page) {
 
 for (const [width, height] of [
   [360, 800],
-  // A tablet: the line is on one row again and the round button is still there.
+  // A tablet: the line is on one row again and the Activities button is still there.
   [768, 1024],
   [1200, 800],
 ] as const) {
@@ -119,9 +119,17 @@ for (const [width, height] of [
     // ...grown below the words and not over the ones above them.
     for (const words of await wordsAround(page)) expect(overlap(target, words)).toBe(false)
 
-    // The round button that opens the activities is not there until there is one: the
-    // door is the one green thing to press.
-    await expect(page.locator('[data-testid="fab-button"]')).toHaveCount(0)
+    // The round green button is not there with no activities: the door is the one green
+    // thing to press. Below the sidebar the way into the activities is at the top (#209),
+    // outlined, and there with none yet; beside the sidebar there is no button at all.
+    await expect(page.getByRole('button', { name: 'Open activities panel' })).toHaveCount(0)
+    const top = page.locator('[data-testid="fab-button"]')
+    if (width < 1024) {
+      await expect(top).toBeVisible()
+      await expect(top).toHaveAccessibleName('Activities')
+    } else {
+      await expect(top).toBeHidden()
+    }
 
     await button.click()
     await expect(page.locator(DIALOG)).toBeVisible()

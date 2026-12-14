@@ -1,5 +1,5 @@
 import { useEffect, useRef, type CSSProperties, type ReactNode, type Ref } from 'react'
-import { useCalendarStore } from '../../store'
+import { buttonPlace, useCalendarStore, type ButtonPlace } from '../../store'
 import { useShallow } from 'zustand/react/shallow'
 import {
   useAnimatedPresence,
@@ -8,6 +8,7 @@ import {
   useDailyReminder,
   useFocusTrap,
   useKeyboardRing,
+  useMediaQuery,
 } from '../../hooks'
 import { Button, ChevronLeftIcon, ChevronRightIcon, Switch, XIcon } from '../ui'
 import { WhatGetsSent } from './WhatGetsSent'
@@ -211,6 +212,9 @@ export function Settings({
   const reminder = useDailyReminder()
   // The time field decides its own ring: see useKeyboardRing for why the browser cannot.
   const ring = useKeyboardRing(isOpen)
+  // The same width at which the sidebar takes over from the button (lg). With the sidebar
+  // there is no button to place, and a setting that changes nothing is not shown.
+  const hasSidebar = useMediaQuery('(min-width: 1024px)')
 
   // Once the surface is in the page, which is a render after it is asked for. After the
   // focus trap has noted what opened it, so closing still gives the focus back there.
@@ -376,6 +380,7 @@ export function Settings({
 
           <Section title="Calendar">
             <DoneColorRow />
+            {hasSidebar ? null : <ActivitiesButtonRow />}
           </Section>
 
           <Section title="Data" aside={held}>
@@ -573,6 +578,120 @@ function DoneColorRow() {
         })}
       </div>
     </fieldset>
+  )
+}
+
+const BUTTON_PLACES: { id: ButtonPlace; name: string }[] = [
+  { id: 'top', name: 'At the top' },
+  { id: 'floating', name: 'Bottom corner' },
+]
+
+/**
+ * Where the button that opens the activities sits on a screen with no sidebar (#209).
+ *
+ * Two radios, and real ones: one tab stop, the arrow keys move and choose, and a screen
+ * reader says the group's name, each place's name and which is chosen. Each is a small
+ * drawing of the screen with the button where it would be, because "floating" is a word
+ * for people who build apps, and the drawing needs none.
+ *
+ * No Save: it is a preference like the switches around it, and on a narrow window the
+ * button behind the panel moves as it is pressed.
+ */
+function ActivitiesButtonRow() {
+  const chosen = buttonPlace(useCalendarStore((s) => s.activitiesButton))
+  const setActivitiesButton = useCalendarStore((s) => s.setActivitiesButton)
+  return (
+    <fieldset
+      className="pb-3"
+      data-testid="activities-button-place"
+      aria-describedby="activities-button-about"
+    >
+      {/* The top of the row is on the legend: a fieldset's own padding goes under it. */}
+      <legend className="pt-3 text-gray-900">Activities button</legend>
+      <p id="activities-button-about" className="mt-0.5 text-sm text-gray-500">
+        In the corner it can cover a day.
+      </p>
+      <div className="mt-3 grid grid-cols-2 gap-3">
+        {BUTTON_PLACES.map((place) => {
+          const on = chosen === place.id
+          return (
+            <label key={place.id} className="relative cursor-pointer">
+              <input
+                type="radio"
+                name="activities-button"
+                value={place.id}
+                checked={on}
+                onChange={() => setActivitiesButton(place.id)}
+                className="peer sr-only"
+                data-testid={`activities-button-${place.id}`}
+              />
+              {/* Chosen is said three ways that are not a color: the tick, the darker
+                  edge and the heavier name. */}
+              <span
+                className={`flex flex-col items-center gap-2 rounded-lg border px-3 pb-2.5 pt-3 text-sm peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-emerald-500 ${
+                  on
+                    ? 'border-emerald-700 bg-emerald-50 font-semibold text-gray-900 ring-1 ring-emerald-700'
+                    : 'border-gray-200 text-gray-600'
+                }`}
+              >
+                <PlaceDrawing place={place.id} />
+                {place.name}
+              </span>
+              {on ? (
+                <svg
+                  className="absolute right-2.5 top-2.5 h-4 w-4 text-emerald-700"
+                  viewBox="0 0 16 16"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth={2}
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="M3 8.5l3.2 3.2L13 5" />
+                </svg>
+              ) : null}
+            </label>
+          )
+        })}
+      </div>
+    </fieldset>
+  )
+}
+
+/** A phone the size of a thumbnail, with the button where that place puts it. */
+function PlaceDrawing({ place }: { place: ButtonPlace }) {
+  return (
+    <svg className="h-14 w-10" viewBox="0 0 40 56" fill="none" aria-hidden="true">
+      <rect x="1" y="1" width="38" height="54" rx="6" className="fill-white stroke-gray-300" />
+      {/* The top bar, and the grid of days under it. */}
+      <path d="M1 15h38" className="stroke-gray-300" />
+      <rect x="5" y="7" width="9" height="4" rx="2" className="fill-gray-300" />
+      {[21, 28, 35, 42].map((y) =>
+        [5, 13, 21, 29].map((x) => (
+          <rect
+            key={`${x}-${y}`}
+            x={x}
+            y={y}
+            width="6"
+            height="5"
+            rx="1"
+            className="fill-gray-200"
+          />
+        ))
+      )}
+      {place === 'top' ? (
+        <rect x="23" y="5.5" width="12" height="7" rx="2" className="fill-emerald-600" />
+      ) : (
+        <circle
+          cx="31"
+          cy="46"
+          r="5.5"
+          className="fill-emerald-600 stroke-white"
+          strokeWidth={1.5}
+        />
+      )}
+    </svg>
   )
 }
 
