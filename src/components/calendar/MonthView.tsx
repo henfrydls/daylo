@@ -1,4 +1,4 @@
-import { useMemo, useCallback, memo, useState, useRef } from 'react'
+import { useMemo, useCallback, memo, useState, useRef, type CSSProperties } from 'react'
 import { flushSync } from 'react-dom'
 import { useCalendarStore } from '../../store'
 import { useTravel } from '../../lib/travel'
@@ -17,6 +17,20 @@ import { TodayBarShell } from './TodayBarShell'
 import { giveFocusBack } from '../../lib/quietFocus'
 import { monthCompletion, type MonthCompletion } from '../../lib/monthCompletion'
 import { useFirstDay } from '../../hooks/useFirstDay'
+import { doneColor } from '../../lib/colors'
+
+/**
+ * The day that is open, on top of whatever its fill says (#207).
+ *
+ * It used to be emerald-50 with an emerald-500 ring. That fill is now what a done day
+ * looks like, in green; it is the wrong color in the other four, and a fill where None
+ * asks for no fill. And the ring is only ever seen through the day sheet's veil (black at
+ * 50%), where emerald-500 on a done day is 1.89:1. emerald-900 there is 3.72 on the pink
+ * and the purple, 3.93 on the yellow and 4.01 on the white of None and of a day with
+ * nothing in it, measured on the pixels. emerald-700, the green of today's number, stays
+ * under 3 on four of the five colors.
+ */
+const SELECTED = 'ring-2 ring-inset ring-emerald-900'
 
 const DAYS_OF_WEEK = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
 const DAYS_OF_WEEK_SHORT = ['S', 'M', 'T', 'W', 'T', 'F', 'S']
@@ -142,6 +156,7 @@ export const MonthView = memo(function MonthView({ onImport }: MonthViewProps) {
   const setSelectedMonth = useCalendarStore((state) => state.setSelectedMonth)
   const setSelectedYear = useCalendarStore((state) => state.setSelectedYear)
   const selectedDate = useCalendarStore((state) => state.selectedDate)
+  const done = doneColor(useCalendarStore((state) => state.doneColor))
   const setSelectedDate = useCalendarStore((state) => state.setSelectedDate)
   const setCurrentView = useCalendarStore((state) => state.setCurrentView)
   // On the phone the title walks the rail back to Year, the same way the finger does.
@@ -463,23 +478,44 @@ export const MonthView = memo(function MonthView({ onImport }: MonthViewProps) {
           </div>
 
           {/* Days Grid */}
-          <div className="grid grid-cols-7">
+          <div
+            className="grid grid-cols-7"
+            style={{ '--done': done.fill, '--done-over': done.over } as CSSProperties}
+          >
             {enrichedDays.map((day, index) => {
               const isLastRow = index >= 35
               const isLastColumn = (index + 1) % 7 === 0
 
               const isSelected = day.dateStr === selectedDate
+              // #207: a day of this month with something in it wears the chosen color.
+              // With None that color is the white of any other day, and the dots say it.
+              const isDone = day.isCurrentMonth && day.logs.length > 0
 
               return (
                 <button
                   key={day.dateStr}
                   onClick={() => handleDayClick(day.dateStr)}
+                  data-done={isDone ? 'true' : undefined}
                   className={`
                     ripple-container relative min-h-[60px] sm:min-h-[80px] p-1.5 sm:p-2 text-left transition-colors
-                    hover:bg-gray-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-emerald-500
+                    focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-emerald-700
                     ${!isLastRow ? 'border-b border-gray-200' : ''}
                     ${!isLastColumn ? 'border-r border-gray-200' : ''}
-                    ${isSelected ? 'bg-emerald-50 ring-2 ring-inset ring-emerald-500' : day.isCurrentMonth ? 'bg-white' : 'bg-gray-50'}
+                    ${
+                      // The fill says what the day is, and only that: done, in the month,
+                      // or outside it. A day of another month stays grey, with its dots.
+                      !day.isCurrentMonth
+                        ? 'bg-gray-50'
+                        : isDone
+                          ? 'bg-(--done) hover:bg-(--done-over)'
+                          : 'bg-white hover:bg-gray-50'
+                    }
+                    ${
+                      // The ring says it is the day that is open, over whatever the fill
+                      // is. It used to bring emerald-50 with it, which is now what a done
+                      // day looks like, and its emerald-500 is 2.34:1 on that fill.
+                      isSelected ? SELECTED : ''
+                    }
                   `}
                   aria-label={`${day.dateStr}, ${count(day.logs.length, 'activity', 'activities')} completed${
                     day.dateStr === yesterdayStr && yesterdayIsOpen ? ', yesterday, still open' : ''
@@ -505,13 +541,24 @@ export const MonthView = memo(function MonthView({ onImport }: MonthViewProps) {
 
                   {/* Activity Dots */}
                   {day.logs.length > 0 && (
-                    <div className="flex flex-wrap gap-0.5 sm:gap-1 mt-1" aria-hidden="true">
-                      {day.logs.slice(0, 3).map((log) => {
+                    // h-2: the row is as tall as its dots whatever "+N" measures, so the
+                    // number sits at the same height in every cell of a row.
+                    <div className="flex h-2 items-center gap-0.5 sm:gap-1 mt-1" aria-hidden="true">
+                      {day.logs.slice(0, 3).map((log, at) => {
                         const activity = activityMap.get(log.activityId)
                         return (
                           <span
                             key={log.id}
-                            className="w-1.5 h-1.5 sm:w-2 sm:h-2 rounded-full"
+                            // 8px at every width (#207). On the phone a fourth activity
+                            // takes the third dot's place as "+2", so the line never wraps.
+                            //
+                            // forced-color-adjust-none: under Windows' high contrast the
+                            // engine paints every background in the system's, and the
+                            // dots were gone along with the fill, on main as well. A dot
+                            // that keeps its color is what is left to say the day is done.
+                            className={`w-2 h-2 shrink-0 rounded-full forced-color-adjust-none ${
+                              at === 2 && day.logs.length > 3 ? 'hidden sm:inline-block' : ''
+                            }`}
                             style={{
                               backgroundColor: activity?.color || '#10B981',
                             }}
@@ -519,8 +566,11 @@ export const MonthView = memo(function MonthView({ onImport }: MonthViewProps) {
                         )
                       })}
                       {day.logs.length > 3 && (
-                        <span className="text-[10px] sm:text-xs text-gray-400 font-medium">
-                          +{day.logs.length - 3}
+                        // gray-600: gray-500 is 4.84:1 on white and 4.40 on the palest
+                        // pink, under the 4.5 a 10px figure needs.
+                        <span className="text-[10px] leading-none sm:text-xs text-gray-600 font-medium">
+                          <span className="sm:hidden">+{day.logs.length - 2}</span>
+                          <span className="hidden sm:inline">+{day.logs.length - 3}</span>
                         </span>
                       )}
                     </div>

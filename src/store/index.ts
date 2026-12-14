@@ -2,7 +2,7 @@ import { create } from 'zustand'
 import { persist, createJSONStorage, type StateStorage } from 'zustand/middleware'
 import type { Activity, ActivityLog } from '../types'
 import { formatDate, generateId, parseDateString } from '../lib/dates'
-import { firstFreeColor } from '../lib/colors'
+import { DEFAULT_DONE_COLOR, firstFreeColor } from '../lib/colors'
 import { activityFault, isPlainObject, logFault } from '../lib/recordShape'
 import { earliest, oldestDone } from '../lib/firstDay'
 import { mergeData } from '../lib/dataExport'
@@ -142,6 +142,9 @@ function wrongField(stored: Record<string, unknown>): string | null {
   ) {
     return 'yearMode'
   }
+
+  // Any string: an id from a later build is drawn as the default, not refused.
+  if (stored.doneColor !== undefined && typeof stored.doneColor !== 'string') return 'doneColor'
 
   const attempt = stored.checkinLastAttempt
   if (attempt !== undefined && attempt !== null) {
@@ -362,6 +365,13 @@ interface CalendarState {
    * because somebody who prefers one should not have to say so after every reload.
    */
   yearMode: 'all' | 'byActivity'
+  /**
+   * What a completed day is filled with in the month (#207): an id from DONE_COLORS, one
+   * of which is 'none'. A string and not the union, because a copy written by a later
+   * build may hold an id this one does not know, and doneColor() draws that as green.
+   */
+  doneColor: string
+  setDoneColor: (id: string) => void
   selectedMonth: number
   _hasHydrated: boolean
   _viewTransitionDirection: ViewTransitionDirection
@@ -538,6 +548,19 @@ interface CalendarState {
   updateActivity: (id: string, updates: Partial<Pick<Activity, 'name' | 'color'>>) => void
   deleteActivity: (id: string) => void
   /**
+   * Puts back an activity deleted a moment ago, with its days, where it was in the list.
+   * Does nothing if an activity with that id is there again. See undoDelete.
+   *
+   * The first day moves from `firstDay.from` to `firstDay.to`, which undoDelete works out
+   * from every deletion still standing: with two waiting, the one put back is not the only
+   * one that kept a day. Left alone if it is no longer `from`, because then something else
+   * (an import) has moved it since, and that is not this Undo's to take back.
+   */
+  restoreActivity: (
+    removed: RemovedActivity,
+    firstDay: { from: string | null; to: string | null }
+  ) => void
+  /**
    * Import's "replace": these activities and records instead of all of them. Keeps the
    * earliest day done of what it replaces in firstDayKept.
    */
@@ -604,6 +627,36 @@ interface CalendarState {
   getLogsForActivity: (activityId: string) => ActivityLog[]
 }
 
+/** What a deletion took, kept in memory for as long as Undo is offered (see undoDelete). */
+export interface RemovedActivity {
+  activity: Activity
+  /**
+   * The ids around it in the list when it went, nearest first. Its place is found from its
+   * neighbours rather than from a number: with two deletions waiting, each number counts a
+   * list without the other, and putting one back moves the other's place.
+   */
+  after: string[]
+  before: string[]
+  logs: ActivityLog[]
+}
+
+/**
+ * Where a removed activity goes back among these ids: just before the nearest one that came
+ * after it and is still there, or else just after the nearest one that came before it, or
+ * else first.
+ */
+export function placeFor(removed: RemovedActivity, ids: string[]): number {
+  for (const id of removed.after) {
+    const at = ids.indexOf(id)
+    if (at !== -1) return at
+  }
+  for (const id of removed.before) {
+    const at = ids.indexOf(id)
+    if (at !== -1) return at + 1
+  }
+  return 0
+}
+
 const OPENED_AT = new Date()
 
 /**
@@ -640,6 +693,7 @@ export const useCalendarStore = create<CalendarState>()(
       // today off. The year is one tap away for whoever wants it.
       currentView: 'month' as ViewType,
       yearMode: 'all' as const,
+      doneColor: DEFAULT_DONE_COLOR,
       selectedMonth: OPENED_AT.getMonth(),
       _hasHydrated: false,
       _viewTransitionDirection: null as ViewTransitionDirection,
@@ -770,6 +824,26 @@ export const useCalendarStore = create<CalendarState>()(
         }))
       },
 
+      restoreActivity: (removed, firstDay) => {
+        set((state) => {
+          if (state.activities.some((a) => a.id === removed.activity.id)) return state
+          const activities = [...state.activities]
+          activities.splice(
+            placeFor(
+              removed,
+              activities.map((a) => a.id)
+            ),
+            0,
+            removed.activity
+          )
+          return {
+            activities,
+            logs: [...state.logs, ...removed.logs],
+            firstDayKept: state.firstDayKept === firstDay.from ? firstDay.to : state.firstDayKept,
+          }
+        })
+      },
+
       replaceRecords: (activities, logs) => {
         set((state) => ({
           activities,
@@ -863,6 +937,7 @@ export const useCalendarStore = create<CalendarState>()(
       setCurrentView: (view, direction) =>
         set({ currentView: view, _viewTransitionDirection: direction ?? null }),
       setYearMode: (mode) => set({ yearMode: mode }),
+      setDoneColor: (id) => set({ doneColor: id }),
 
       setSelectedMonth: (month) => set({ selectedMonth: month }),
       navigateToMonth: (year, month) =>
@@ -934,6 +1009,7 @@ export const useCalendarStore = create<CalendarState>()(
         activities: state.activities,
         logs: state.logs,
         yearMode: state.yearMode,
+        doneColor: state.doneColor,
         reminderEnabled: state.reminderEnabled,
         reminderHour: state.reminderHour,
         reminderTimeChosen: state.reminderTimeChosen,

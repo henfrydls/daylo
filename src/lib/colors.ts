@@ -28,6 +28,56 @@ export const ACTIVITY_COLORS = [
 ] as const
 
 /**
+ * What a completed day can wear in the month (#207): nothing, or one of five colors.
+ *
+ * The five are all as pale as the green the Today bar and a ticked row already wear
+ * (emerald-50): between 2.6 and 3.5 away from white on the scale where that green is 3.0.
+ * They are Tailwind's -50 of emerald, sky, violet, rose and yellow, written as hex so they
+ * can be handed to the grid as custom properties.
+ *
+ * `none` is the month as it was before there was a fill: a completed day is a white day
+ * with its dots. Its `fill` and `over` are the white and the gray-50 of a day with nothing
+ * in it, so the grid draws it without knowing it is a special case.
+ *
+ * `over` is the fill under a pointer, the -100 of the same family. `edge` is only for the
+ * swatch in Settings, whose fill would not show on a white panel: 3:1 or more on white.
+ * Pink's is pink-600 and not rose-600, which reads as red; yellow's is a step darker than
+ * yellow-600, which is 2.93. None's is gray-500: the one swatch with no hue in it.
+ *
+ * Five colors and not seven: at this lightness teal is the green again (1.0 apart on that
+ * scale) and gray is the cell of another month (0.1). Blue and purple are already the
+ * closest pair, at 1.6.
+ */
+export const DONE_COLORS = [
+  { id: 'none', name: 'None', fill: '#FFFFFF', over: '#F9FAFB', edge: '#6A7282' },
+  { id: 'green', name: 'Green', fill: '#ECFDF5', over: '#D0FAE5', edge: '#009966' },
+  { id: 'blue', name: 'Blue', fill: '#F0F9FF', over: '#DFF2FE', edge: '#0084D1' },
+  { id: 'purple', name: 'Purple', fill: '#F5F3FF', over: '#EDE9FE', edge: '#7F22FE' },
+  { id: 'pink', name: 'Pink', fill: '#FFF1F2', over: '#FFE4E6', edge: '#E60076' },
+  { id: 'yellow', name: 'Yellow', fill: '#FEFCE8', over: '#FEF9C2', edge: '#CA8100' },
+] as const
+
+type DoneColor = (typeof DONE_COLORS)[number]
+export type DoneColorId = DoneColor['id']
+
+// The default is second in the list, after None. The type is what holds it there: move
+// the rows and this line stops compiling.
+const GREEN: Extract<DoneColor, { id: 'green' }> = DONE_COLORS[1]
+
+/** What somebody who never chose gets. */
+export const DEFAULT_DONE_COLOR: DoneColorId = GREEN.id
+
+/**
+ * The entry for a stored id, or the default green for one this build does not know: a
+ * color is not a reason to refuse to open somebody's data. Green and not none, because an
+ * id nobody here knows was a color to whoever chose it. The stored id is left as it is,
+ * so a build that does know it draws it again.
+ */
+export function doneColor(id: string): DoneColor {
+  return DONE_COLORS.find((c) => c.id === id) ?? GREEN
+}
+
+/**
  * A hex color in one spelling: uppercase, six digits. A backup can carry "#10b981" or
  * "#1B9", which an import accepts, and read as written the first is not the #10B981 the
  * palette calls green.

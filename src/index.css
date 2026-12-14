@@ -253,15 +253,87 @@
   }
 }
 
+/* A color to choose in Settings (#207): a radio drawn as a small day of that color. It is
+ * the input itself, like the two above, so the arrow keys, the group and "1 of 6" all come
+ * from the platform. The fill and the edge come from the element, as --swatch and
+ * --swatch-edge.
+ *
+ * 44px on a phone, which is the whole target, and 36px where there is a pointer. The
+ * chosen one is said three ways, because the fills are pale and two of them are close: a
+ * dark tick, a 2px dark border, and the name under it in dark type (in Settings.tsx). */
+.done-swatch {
+  appearance: none;
+  -webkit-appearance: none;
+  flex-shrink: 0;
+  width: 2.75rem;
+  height: 2.75rem;
+  margin: 0;
+  border-radius: 0.5rem;
+  border: 2px solid var(--swatch-edge);
+  background-color: var(--swatch);
+  cursor: pointer;
+  @variant sm {
+    width: 2.25rem;
+    height: 2.25rem;
+  }
+  @variant focus-visible {
+    outline: 2px solid var(--color-emerald-600);
+    outline-offset: 2px;
+  }
+}
+
+.done-swatch:checked {
+  border: 2px solid var(--color-gray-900);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23101828' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3.5 8.5l3 3L12.5 5'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: center;
+  background-size: 60%;
+}
+
+/* "None", the choice that is not a color: white, a grey edge, and a grey line from corner
+ * to corner, which is how "no fill" is drawn wherever colors are chosen. Grey and not the
+ * red some of those use: the one swatch that stands for no color should not bring one, and
+ * red here is the color of Delete.
+ *
+ * Chosen, it keeps the line, so it is still the same swatch, and the tick goes over it on
+ * a white halo. The line falls to the right so that the tick crosses it: rising, it ran
+ * along the tick's long stroke and the two read as one bent line at 36px. */
+.done-swatch-none {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%236A7282' stroke-width='0.75'%3E%3Cpath d='M-1 -1L17 17'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: center;
+  background-size: 100% 100%;
+}
+
+.done-swatch-none:checked {
+  background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3.5 8.5l3 3L12.5 5' stroke='white' stroke-width='6'/%3E%3Cpath d='M3.5 8.5l3 3L12.5 5' stroke='%23101828' stroke-width='2'/%3E%3C/svg%3E"),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%236A7282' stroke-width='0.75'%3E%3Cpath d='M-1 -1L17 17'/%3E%3C/svg%3E");
+  background-size:
+    60%,
+    100% 100%;
+}
+
 /* Windows' high contrast, which the Store copy's WebView2 follows, forces the colours and
    drops background images: the chosen radio looked like the empty one, and the white tick
    was gone on a light theme. There the platform draws them again, in the system's colours,
-   which is what that setting is for. */
+   which is what that setting is for. The color swatches become plain radios the same way:
+   their fills are gone there, and the names under them are what is left to choose by.
+   None is a radio like the other five there, without its line: with no fills to compare it
+   to, the word under it says it. */
 @media (forced-colors: active) {
   .app-checkbox,
-  .app-radio {
+  .app-radio,
+  .done-swatch {
     appearance: auto;
     -webkit-appearance: auto;
+  }
+  .done-swatch,
+  .done-swatch:checked {
+    width: 1.25rem;
+    height: 1.25rem;
+    margin: 0.75rem;
+    background-image: none;
   }
 }
 

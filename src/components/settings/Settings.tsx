@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode, type Ref } from 'react'
+import { useEffect, useRef, type CSSProperties, type ReactNode, type Ref } from 'react'
 import { useCalendarStore } from '../../store'
 import { useShallow } from 'zustand/react/shallow'
 import {
@@ -19,6 +19,7 @@ import { FEEDBACK_MAILTO } from '../../lib/feedbackInvite'
 import type { UpdateStatus } from '../../hooks/useUpdates'
 import { count } from '../../lib/plural'
 import { focusAsDriven } from '../../lib/quietFocus'
+import { DONE_COLORS, doneColor } from '../../lib/colors'
 
 /** How long the panel takes to arrive and to leave. */
 const TAKES = 250
@@ -374,6 +375,10 @@ export function Settings({
             </Section>
           ) : null}
 
+          <Section title="Calendar">
+            <DoneColorRow />
+          </Section>
+
           <Section title="Data" aside={held}>
             <GoRow label="Export" onClick={onExport} testId="settings-export" />
             <GoRow label="Import" onClick={onImport} testId="settings-import" />
@@ -504,6 +509,95 @@ export function Settings({
         </div>
       </div>
     </div>
+  )
+}
+
+/**
+ * The color a completed day takes in the month (#207), or None for no color at all, which
+ * is the month as it was before: the dots and nothing under them.
+ *
+ * Radios, and real ones: one tab stop, the arrow keys move and choose, and a screen
+ * reader says the group's name, each color's name and which is chosen without anything
+ * written for it. Each has its name under it on the screen as well, because five pale
+ * fills are not something everybody can tell apart, and under forced colours the fills
+ * are gone and the names are all there is.
+ *
+ * There is no Save: it is a preference like the switches above it, and the month behind
+ * the panel changes as it is pressed, which on a computer is the preview.
+ */
+function DoneColorRow() {
+  const chosen = doneColor(useCalendarStore((s) => s.doneColor))
+  const setDoneColor = useCalendarStore((s) => s.setDoneColor)
+  // The person's own dots on the sample, so it is their month and not a drawing of one.
+  const dots = useCalendarStore(useShallow((s) => s.activities.slice(0, 2).map((a) => a.color)))
+  return (
+    <fieldset className="pb-3" data-testid="done-color" aria-describedby="done-color-about">
+      {/* The top of the row is on the legend: a fieldset's own padding goes under it. */}
+      <legend className="pt-3 text-gray-900">Completed days</legend>
+      <p id="done-color-about" className="mt-0.5 text-sm text-gray-500">
+        The color of a day in the month once something is done. The year stays green.
+      </p>
+      <div className="mt-3 grid grid-cols-6 gap-1">
+        {DONE_COLORS.map((color) => (
+          <label
+            key={color.id}
+            className="flex min-w-0 cursor-pointer flex-col items-center gap-1.5 text-xs"
+          >
+            <input
+              type="radio"
+              name="done-color"
+              value={color.id}
+              checked={chosen.id === color.id}
+              onChange={() => setDoneColor(color.id)}
+              className={color.id === 'none' ? 'done-swatch done-swatch-none' : 'done-swatch'}
+              style={{ '--swatch': color.fill, '--swatch-edge': color.edge } as CSSProperties}
+              data-testid={`done-color-${color.id}`}
+            />
+            <span
+              className={chosen.id === color.id ? 'font-semibold text-gray-900' : 'text-gray-600'}
+            >
+              {color.name}
+            </span>
+          </label>
+        ))}
+      </div>
+      {/* Seven days as the month draws them, two of them with nothing done. The fills are
+          pale enough that a swatch alone does not say what the month will look like, and
+          on a phone this panel covers the month. A picture, not a control. */}
+      <div
+        className="mt-4 grid grid-cols-7 overflow-hidden rounded-lg border border-gray-200"
+        aria-hidden="true"
+        data-testid="done-color-sample"
+      >
+        {[8, 9, 10, 11, 12, 13, 14].map((day, at) => {
+          const isDone = at !== 3 && at !== 6
+          return (
+            <div
+              key={day}
+              className={`min-h-[52px] p-1.5 ${at < 6 ? 'border-r border-gray-200' : ''}`}
+              style={{ backgroundColor: isDone ? chosen.fill : '#fff' }}
+            >
+              <span className="inline-flex h-6 w-6 items-center justify-center text-xs font-medium text-gray-900">
+                {day}
+              </span>
+              {isDone ? (
+                <div className="mt-1 flex h-2 items-center gap-0.5">
+                  {(dots.length > 0 ? dots : ['#10B981'])
+                    .slice(0, at % 2 === 0 ? 2 : 1)
+                    .map((c, i) => (
+                      <span
+                        key={i}
+                        className="h-2 w-2 rounded-full forced-color-adjust-none"
+                        style={{ backgroundColor: c }}
+                      />
+                    ))}
+                </div>
+              ) : null}
+            </div>
+          )
+        })}
+      </div>
+    </fieldset>
   )
 }
 
