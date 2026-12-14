@@ -60,3 +60,25 @@ test('None leaves a done day white, as the month was', async ({ page }) => {
   await page.getByRole('radio', { name: 'None' }).check()
   await expect(tenth(page)).toHaveCSS('background-color', 'rgb(255, 255, 255)')
 })
+
+// The fill is the month's. The year keeps its greens whatever is chosen: nothing in it
+// reads the choice today, and this is what says so if something starts to.
+test('the year stays green with Pink chosen', async ({ page }) => {
+  await page.getByRole('button', { name: 'Year', exact: true }).first().click()
+  const cells = page.locator('[data-testid="day-cell"]')
+  await expect(cells.first()).toBeVisible()
+  const colors = () =>
+    cells.evaluateAll((all) => all.map((c) => getComputedStyle(c).backgroundColor))
+  const before = await colors()
+  // Something in it is done, so there is a green to keep.
+  expect(new Set(before).size).toBeGreaterThan(1)
+
+  await page.locator('[data-testid="settings-button"]:visible').click()
+  await page.getByRole('radio', { name: 'Pink' }).check()
+  await page.keyboard.press('Escape')
+  await expect(page.locator('[data-testid="settings-surface"]')).toBeHidden()
+
+  const after = await colors()
+  expect(after).toEqual(before)
+  expect(after).not.toContain('rgb(255, 241, 242)')
+})
