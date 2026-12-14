@@ -1156,3 +1156,56 @@ describe('Tab with Settings open', () => {
     expect(gear).toHaveFocus()
   })
 })
+
+describe('the color of a completed day (#207)', () => {
+  beforeEach(() => {
+    useCalendarStore.setState({ doneColor: 'green' })
+  })
+
+  it('is a section of its own, Calendar, with six choices named on the screen', () => {
+    show({})
+    const group = screen.getByRole('group', { name: 'Completed days' })
+    expect(sectionOf(group)).toBe('Calendar')
+    const radios = screen.getAllByRole('radio')
+    expect(radios.map((r) => r.closest('label')!.textContent)).toEqual([
+      'None',
+      'Green',
+      'Blue',
+      'Purple',
+      'Pink',
+      'Yellow',
+    ])
+    expect(group).toHaveAccessibleDescription(
+      'The color of a day in the month once something is done. The year stays green.'
+    )
+  })
+
+  it('has green chosen for somebody who never chose', () => {
+    show({})
+    expect(screen.getByRole('radio', { name: 'Green' })).toBeChecked()
+  })
+
+  it('keeps a choice the moment it is pressed, with nothing to save', async () => {
+    show({})
+    await userEvent.click(screen.getByRole('radio', { name: 'Pink' }))
+    expect(useCalendarStore.getState().doneColor).toBe('pink')
+    expect(screen.getByRole('radio', { name: 'Pink' })).toBeChecked()
+    await userEvent.click(screen.getByRole('radio', { name: 'None' }))
+    expect(useCalendarStore.getState().doneColor).toBe('none')
+  })
+
+  it('draws None apart from the colors, as no color at all', () => {
+    show({})
+    expect(screen.getByTestId('done-color-none')).toHaveClass('done-swatch-none')
+    expect(screen.getByTestId('done-color-green')).not.toHaveClass('done-swatch-none')
+  })
+
+  it('shows a week in the chosen color, with nothing done on two of its days', async () => {
+    show({})
+    await userEvent.click(screen.getByRole('radio', { name: 'Blue' }))
+    const days = Array.from(screen.getByTestId('done-color-sample').children) as HTMLElement[]
+    const fills = days.map((d) => d.style.backgroundColor)
+    expect(fills.filter((f) => f === 'rgb(240, 249, 255)')).toHaveLength(5)
+    expect(fills.filter((f) => f === 'rgb(255, 255, 255)')).toHaveLength(2)
+  })
+})
