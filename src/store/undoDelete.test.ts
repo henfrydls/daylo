@@ -187,6 +187,18 @@ describe('the first day, with more than one deletion waiting', () => {
     expect(kept()).toBe('2026-12-01')
   })
 
+  // An import that replaces everything moves the first day under a waiting deletion: what
+  // stands is then what the import left, not what was there before it.
+  it('starts again from what an import left, for the next deletion', () => {
+    const { remove, undo } = useUndoDelete.getState()
+    remove('a1')
+    useCalendarStore.getState().replaceRecords([WALK], [log('a2', '2026-11-01')])
+    expect(kept()).toBe('2026-11-01')
+    remove('a2')
+    undo('a2')
+    expect(kept()).toBe('2026-11-01')
+  })
+
   it('is left alone when something else has moved it since', () => {
     const { remove, undo } = useUndoDelete.getState()
     remove('a1')

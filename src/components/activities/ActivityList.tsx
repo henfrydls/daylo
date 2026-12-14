@@ -185,12 +185,15 @@ export const ActivityList = memo(function ActivityList() {
   // somebody who cannot see it. A region in the page from the start, because one that
   // arrives with its words is one most screen readers do not read.
   const said = useUndoDelete((state) => state.said)
-  const saying =
+  const words =
     said === null
       ? ''
       : said.kind === 'deleted'
         ? `${said.activity.name} deleted.`
         : `${said.activity.name} is back.`
+  // Every other turn ends in a no-break space, which nobody hears and which makes the same
+  // words new to the region (see Said.turn).
+  const saying = said !== null && said.turn % 2 === 0 ? `${words}\u00a0` : words
 
   const daysGo =
     asked === null

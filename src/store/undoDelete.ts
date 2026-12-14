@@ -19,6 +19,11 @@ export const UNDO_FOR = 8000
 export interface Said {
   kind: 'deleted' | 'back'
   activity: Activity
+  /**
+   * Counts up with every one. A live region says nothing when its words do not change, and
+   * two activities with the same name deleted one after the other are the same words.
+   */
+  turn: number
 }
 
 interface UndoDeleteState {
@@ -71,7 +76,13 @@ export const useUndoDelete = create<UndoDeleteState>((set, get) => {
       const before = useCalendarStore.getState()
       const index = before.activities.findIndex((a) => a.id === id)
       if (index === -1) return null
-      if (get().pending.length === 0) standing = before.firstDayKept
+      // Again from what is there now when nothing is waiting, or when something other than
+      // these deletions has moved it since (an import that replaces everything): then what
+      // stands is what that left, and the deletions before it are part of it.
+      const waiting = get().pending
+      if (waiting.length === 0 || before.firstDayKept !== keptWith(waiting)) {
+        standing = before.firstDayKept
+      }
       before.deleteActivity(id)
       const removed: RemovedActivity = {
         activity: before.activities[index],
@@ -88,7 +99,7 @@ export const useUndoDelete = create<UndoDeleteState>((set, get) => {
       )
       set((state) => ({
         pending: [...state.pending, removed],
-        said: { kind: 'deleted', activity: removed.activity },
+        said: { kind: 'deleted', activity: removed.activity, turn: (state.said?.turn ?? 0) + 1 },
       }))
       return removed
     },
@@ -102,7 +113,9 @@ export const useUndoDelete = create<UndoDeleteState>((set, get) => {
         to: keptWith(pending.filter((r) => r !== removed)),
       })
       drop(removed)
-      set({ said: { kind: 'back', activity: removed.activity } })
+      set((state) => ({
+        said: { kind: 'back', activity: removed.activity, turn: (state.said?.turn ?? 0) + 1 },
+      }))
     },
 
     clear: () => {

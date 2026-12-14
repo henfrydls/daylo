@@ -231,6 +231,29 @@ describe('what a screen reader is told', () => {
     expect(said).toHaveTextContent('Walk is back.')
   })
 
+  // The same words twice are not news to a live region: the second deletion of an activity
+  // with the same name has to change what the region holds, or it is not said.
+  it('says a second deletion with the same words as well', () => {
+    seed([activity('a1', 'Walk'), activity('a2', 'Walk')])
+    render(<ActivityList />)
+    const said = screen.getByTestId('activity-list-said')
+    fireEvent.click(screen.getAllByRole('button', { name: 'Delete Walk' })[0])
+    settle()
+    fireEvent.click(
+      within(screen.getByTestId('delete-activity-confirm')).getByRole('button', { name: 'Delete' })
+    )
+    settle()
+    const first = said.textContent
+    fireEvent.click(screen.getByRole('button', { name: 'Delete Walk' }))
+    settle()
+    fireEvent.click(
+      within(screen.getByTestId('delete-activity-confirm')).getByRole('button', { name: 'Delete' })
+    )
+    settle()
+    expect(said.textContent).not.toBe(first)
+    expect(said).toHaveTextContent('Walk deleted.')
+  })
+
   it('names Undo after what it undoes, starting with what it shows', () => {
     render(<ActivityList />)
     deleteIt('Walk')
