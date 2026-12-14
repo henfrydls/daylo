@@ -53,7 +53,7 @@ after the update. Put its number in `changelog.d/SILENT`, one line, in the versi
 request:
 
 ```bash
-echo 1.5.4 > changelog.d/SILENT
+echo 1.5.4 > changelog.d/SILENT   # "v1.5.4" works too
 ```
 
 Only the version it names is silent. A `SILENT` left behind from an older release does

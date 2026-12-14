@@ -20,6 +20,11 @@ export function releaseForBuild(root, version) {
   const notePath = join(root, 'changelog.d', 'RELEASE-NOTE.md')
   const silentPath = join(root, 'changelog.d', 'SILENT')
   const note = existsSync(notePath) ? readFileSync(notePath, 'utf-8').trim() : ''
-  const quiet = existsSync(silentPath) && readFileSync(silentPath, 'utf-8').trim() === version
+  // "v1.5.4" as well as "1.5.4": the tags are written with the v, and a file that silenced
+  // nothing because of one letter would ship a card nobody meant to show.
+  const named = existsSync(silentPath)
+    ? readFileSync(silentPath, 'utf-8').trim().replace(/^v/, '')
+    : ''
+  const quiet = named === version
   return { note, quiet }
 }

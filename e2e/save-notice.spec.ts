@@ -1,4 +1,4 @@
-import { test, expect, devices, type Page } from '@playwright/test'
+import { test, expect, devices, type Page } from './test'
 
 /**
  * The card that says a write failed, in Chromium: the engine of the Android WebView and of

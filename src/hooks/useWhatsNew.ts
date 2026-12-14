@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useCalendarStore } from '../store'
 import { useSaveNotice } from '../store/saveNotice'
+import { isNewer } from '../lib/updater'
 import { justUpdated, RELEASE_IS_QUIET, RELEASE_NOTE, THIS_VERSION } from '../lib/whatsNew'
 
 /**
@@ -44,9 +45,14 @@ export function useWhatsNew(): WhatsNew {
   }
 
   // Written down whatever the answer, so a new installation, or a version that ships in
-  // silence, is not told about itself on the next launch either.
+  // silence, is not told about itself on the next launch either. Only ever upwards: going
+  // back to 1.6.3 for a while and then to 1.6.4 again must not tell 1.6.4's news twice.
   useEffect(() => {
-    if (state !== 'unknown') markVersionRan(THIS_VERSION)
+    if (state === 'unknown') return
+    const { lastVersionRan } = useCalendarStore.getState()
+    if (lastVersionRan === null || isNewer(THIS_VERSION, lastVersionRan)) {
+      markVersionRan(THIS_VERSION)
+    }
   }, [state, markVersionRan])
 
   const close = useCallback(() => setState('closed'), [])

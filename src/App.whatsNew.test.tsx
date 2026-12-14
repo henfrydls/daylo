@@ -208,6 +208,15 @@ describe('the card that says what changed', () => {
     expect(card()).not.toBeInTheDocument()
   })
 
+  // 1.6.4, then 1.6.3 for a while, then 1.6.4 again: the card for 1.6.4 was already said.
+  it('does not write an older version down over a newer one', async () => {
+    useCalendarStore.setState({ lastVersionRan: '99.0.0' })
+    render(<App />)
+    await settle()
+    expect(card()).not.toBeInTheDocument()
+    expect(useCalendarStore.getState().lastVersionRan).toBe('99.0.0')
+  })
+
   it('comes up for a copy from before versions were written down', async () => {
     useCalendarStore.setState({ lastVersionRan: null })
     render(<App />)
@@ -295,5 +304,29 @@ describe('on a desktop with a newer version out', () => {
     expect(screen.getAllByTestId('settings-button')[0]).toHaveAccessibleName(
       'Settings, update available'
     )
+  })
+
+  // Once an update is being taken, the card in that place narrates it, and this one goes:
+  // the two never stand together.
+  it('gives the place to an update being taken', async () => {
+    check.mockResolvedValue({
+      version: '9.9.9',
+      // Started, and then still going: an update being taken.
+      download: vi.fn((onEvent: (event: unknown) => void) => {
+        onEvent({ event: 'Started', data: { contentLength: 100 } })
+        return new Promise(() => {})
+      }),
+      install: vi.fn(),
+    })
+    render(<App />)
+    await settle()
+    expect(card()).toBeInTheDocument()
+
+    await userEvent.click(screen.getAllByTestId('settings-button')[0])
+    await userEvent.click(await screen.findByTestId('settings-update'))
+    await settle()
+
+    expect(screen.getByTestId('update-notice')).toBeInTheDocument()
+    expect(card()).not.toBeInTheDocument()
   })
 })

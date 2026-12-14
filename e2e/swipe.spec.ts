@@ -1,4 +1,4 @@
-import { test, expect, devices } from '@playwright/test'
+import { test, expect, devices } from './test'
 
 /**
  * The carousel, driven by a real finger.

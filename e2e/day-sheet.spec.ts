@@ -1,4 +1,4 @@
-import { test, expect, devices } from '@playwright/test'
+import { test, expect, devices } from './test'
 
 /**
  * The day sheet coming and going, measured frame by frame.

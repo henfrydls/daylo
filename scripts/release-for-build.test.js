@@ -27,6 +27,11 @@ describe('what a build says about its own version', () => {
     expect(releaseForBuild(root, '1.6.3').quiet).toBe(true)
   })
 
+  it('is quiet when SILENT names this version the way the tags do, with a v', () => {
+    silent('v1.6.3\n')
+    expect(releaseForBuild(root, '1.6.3').quiet).toBe(true)
+  })
+
   // Left behind from an older release, it must not silence the next one.
   it('is not quiet when SILENT names another version', () => {
     silent('1.5.4\n')

@@ -1,9 +1,5 @@
-import { test, expect, devices, type Page } from '@playwright/test'
-import { readFileSync } from 'fs'
+import { test, expect, devices, THIS_VERSION, type Page } from './test'
 import { daySheetTakesPresses } from './day-sheet-takes-presses'
-
-/** The version this build is, as package.json says. */
-const THIS_VERSION: string = JSON.parse(readFileSync('package.json', 'utf-8')).version
 
 /**
  * The first day and the second, on a phone, in a real browser.
