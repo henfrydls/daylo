@@ -69,9 +69,12 @@ test('the door leads to a logged today, and the next morning to two days', async
   await expect(page.locator('[data-testid="streak-chip"]:visible')).toHaveText('2 days')
 })
 
-// Deleting the last activity brings the door back, and "Activity deleted" comes up in the
-// corner where the phone's panel ends. It used to sit over "No activities yet.".
-test('the toast after deleting the last activity leaves the words in sight', async ({ page }) => {
+// Deleting the last activity brings the door back at once, and the row stays in the panel,
+// struck through, with Undo for a few seconds (#208). No toast: on a phone it covered the
+// round button and the bottom of the panel. Once the time is up the panel says it is empty.
+test('the last activity deleted stays in its row with Undo, then the panel says it is empty', async ({
+  page,
+}) => {
   await page.addInitScript(() => {
     if (sessionStorage.getItem('seeded')) return
     sessionStorage.setItem('seeded', '1')
@@ -102,37 +105,33 @@ test('the toast after deleting the last activity leaves the words in sight', asy
   await expect(page.locator('[data-testid="bottom-sheet-backdrop"]')).toHaveCSS('opacity', '1')
   await page.waitForTimeout(350)
 
-  await sheet.getByRole('button', { name: 'Delete Read' }).click()
-  await page.getByTestId('delete-activity-confirm').getByRole('button', { name: 'Delete' }).click()
-  const toast = page.getByRole('alert').filter({ hasText: 'Activity deleted' })
-  await expect(toast).toBeVisible()
-  await settle(page)
+  const deleteRead = async () => {
+    await sheet.getByRole('button', { name: 'Delete Read' }).click()
+    const confirm = page.getByTestId('delete-activity-confirm')
+    await expect(confirm.getByText('Delete "Read"?')).toBeVisible()
+    await confirm.getByRole('button', { name: 'Delete' }).click()
+    await expect(confirm).toHaveCount(0)
+  }
 
-  const words = sheet.getByTestId('activity-list-empty')
-  await expect(words).toHaveText('No activities yet.')
-  const add = sheet.getByTestId('add-activity-button')
-  await expect(add).toHaveClass(/bg-gray-100/)
-
-  // The words themselves, not their padded box.
-  const text = await words.evaluate((p) => {
-    const range = document.createRange()
-    range.selectNodeContents(p)
-    const r = range.getBoundingClientRect()
-    return { top: r.top, bottom: r.bottom, left: r.left, right: r.right }
-  })
-  const box = (await toast.boundingBox())!
-  const apart =
-    text.bottom <= box.y ||
-    text.top >= box.y + box.height ||
-    text.right <= box.x ||
-    text.left >= box.x + box.width
-  expect(apart).toBe(true)
-  // And the toast is where it always was: the bottom right corner, over the inset.
-  const vp = page.viewportSize()!
-  expect(Math.round(vp.height - (box.y + box.height))).toBe(16)
-  expect(Math.round(vp.width - (box.x + box.width))).toBe(16)
-
+  await deleteRead()
+  const gone = sheet.getByTestId('activity-gone')
+  await expect(gone).toContainText('Read')
+  await expect(gone.getByRole('button', { name: 'Undo deleting Read' })).toBeFocused()
+  await expect(page.getByRole('alert')).toHaveCount(0)
+  // Deleted already: the door is back, and closing Daylo now leaves it deleted.
   await expect(page.getByTestId('fab-button')).toHaveCount(0)
+
+  // Undo puts it back, and the round button with it.
+  await gone.getByRole('button', { name: 'Undo deleting Read' }).click()
+  await expect(sheet.getByTestId('activity-item')).toHaveText('Read')
+  await expect(page.getByTestId('fab-button')).toHaveCount(1)
+
+  // Deleted again and left alone, it goes for good.
+  await deleteRead()
+  await expect(gone).toHaveCount(0, { timeout: 10_000 })
+  await expect(sheet.getByTestId('activity-list-empty')).toHaveText('No activities yet.')
+  await expect(sheet.getByTestId('add-activity-button')).toHaveClass(/bg-gray-100/)
+  await expect(sheet.getByTestId('add-activity-button')).toBeFocused()
 })
 
 /**
