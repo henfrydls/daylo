@@ -72,8 +72,8 @@ interface UseFocusTrapOptions {
   autoFocus?: boolean
   /**
    * Where the focus goes back to when what opened the trap is no longer on the page. The
-   * first activity replaces the door that opened the day sheet with the Today bar, and
-   * deleting the last one takes away the round button that opened the activities panel.
+   * first activity replaces the door that opened the day sheet with the Today bar, and a
+   * window widened past lg under the activities panel takes away the button that opened it.
    */
   fallbackFocus?: () => HTMLElement | null
 }

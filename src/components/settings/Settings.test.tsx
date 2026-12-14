@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { render, screen, act, fireEvent, waitFor } from '@testing-library/react'
+import { render, screen, act, fireEvent, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { Settings } from './Settings'
 import { useCalendarStore } from '../../store'
@@ -1178,7 +1178,7 @@ describe('the color of a completed day (#207)', () => {
     show({})
     const group = screen.getByRole('group', { name: 'Completed days' })
     expect(sectionOf(group)).toBe('Calendar')
-    const radios = screen.getAllByRole('radio')
+    const radios = within(group).getAllByRole('radio')
     expect(radios.map((r) => r.closest('label')!.textContent)).toEqual([
       'None',
       'Green',
@@ -1219,5 +1219,72 @@ describe('the color of a completed day (#207)', () => {
     const fills = days.map((d) => d.style.backgroundColor)
     expect(fills.filter((f) => f === 'rgb(240, 249, 255)')).toHaveLength(5)
     expect(fills.filter((f) => f === 'rgb(255, 255, 255)')).toHaveLength(2)
+  })
+})
+
+describe('the place of the activities button (#209)', () => {
+  beforeEach(() => {
+    useCalendarStore.setState({ activitiesButton: 'top' })
+  })
+
+  /** A window as wide as a desktop one, where the sidebar holds the activities. */
+  const wide = () =>
+    vi.spyOn(window, 'matchMedia').mockImplementation(
+      (query: string) =>
+        ({
+          matches: query === '(min-width: 1024px)',
+          media: query,
+          onchange: null,
+          addListener: () => {},
+          removeListener: () => {},
+          addEventListener: () => {},
+          removeEventListener: () => {},
+          dispatchEvent: () => false,
+        }) as MediaQueryList
+    )
+
+  it('is a row of Calendar, under Completed days, with two places named on the screen', () => {
+    show({})
+    const group = screen.getByRole('group', { name: 'Activities button' })
+    expect(sectionOf(group)).toBe('Calendar')
+    const colors = screen.getByRole('group', { name: 'Completed days' })
+    expect(colors.compareDocumentPosition(group) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    const radios = within(group).getAllByRole('radio')
+    expect(radios.map((r) => r.closest('label')!.textContent)).toEqual([
+      'At the top',
+      'Bottom corner',
+    ])
+    expect(group).toHaveAccessibleDescription('In the corner it can cover a day.')
+  })
+
+  it('has the top chosen for somebody who never chose', () => {
+    show({})
+    expect(screen.getByRole('radio', { name: 'At the top' })).toBeChecked()
+    expect(screen.getByRole('radio', { name: 'Bottom corner' })).not.toBeChecked()
+  })
+
+  it('keeps a choice the moment it is pressed, both ways, with nothing to save', async () => {
+    show({})
+    await userEvent.click(screen.getByRole('radio', { name: 'Bottom corner' }))
+    expect(useCalendarStore.getState().activitiesButton).toBe('floating')
+    expect(screen.getByRole('radio', { name: 'Bottom corner' })).toBeChecked()
+    await userEvent.click(screen.getByRole('radio', { name: 'At the top' }))
+    expect(useCalendarStore.getState().activitiesButton).toBe('top')
+    expect(screen.getByRole('radio', { name: 'At the top' })).toBeChecked()
+  })
+
+  it('shows a place from a later build as the top', () => {
+    useCalendarStore.setState({ activitiesButton: 'sidebar' })
+    show({})
+    expect(screen.getByRole('radio', { name: 'At the top' })).toBeChecked()
+  })
+
+  // At 1024 and wider the sidebar holds the activities and there is no button to place.
+  it('is not there beside the sidebar', () => {
+    wide()
+    show({})
+    expect(screen.getByRole('group', { name: 'Completed days' })).toBeInTheDocument()
+    expect(screen.queryByRole('group', { name: 'Activities button' })).not.toBeInTheDocument()
+    expect(screen.queryByTestId('activities-button-place')).not.toBeInTheDocument()
   })
 })

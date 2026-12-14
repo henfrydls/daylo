@@ -28,7 +28,7 @@ import { DayScope } from './components/DayScope'
 import type { DropdownMenuItem } from './components/ui'
 import { AppSkeleton } from './components/skeletons'
 import { DailyReminder, Settings } from './components/settings'
-import { useCalendarStore } from './store'
+import { buttonPlace, useCalendarStore } from './store'
 import { useRescueStore } from './store/rescue'
 import { useSaveNotice } from './store/saveNotice'
 import { CouldNotOpen } from './components/data/CouldNotOpen'
@@ -261,9 +261,15 @@ function App() {
   const markStoreReviewOffered = useCalendarStore((s) => s.markStoreReviewOffered)
   const offerStoreReview = checkinFields?.source === 'store' && !storeReviewOffered
   const logs = useCalendarStore((state) => state.logs)
-  // With no activities the round button only led to a panel that said so, beside the door
-  // that does the job: one green thing to press, not two.
   const hasActivities = useCalendarStore((state) => state.activities.length > 0)
+  // Where the way into the activities is below lg, where there is no sidebar (#209): in
+  // the top bar, over no day, or the round button in the corner for whoever wants it where
+  // it was. One or the other, so there is one data-testid="fab-button" on the page. And
+  // either one is there with no activities too: the row of an activity deleted a moment
+  // ago, with its Undo, is in the panel it opens.
+  const buttonFloats = useCalendarStore(
+    (state) => buttonPlace(state.activitiesButton) === 'floating'
+  )
 
   const firstOpenedAt = useCalendarStore((state) => state.firstOpenedAt)
   const feedbackInviteSeen = useCalendarStore((state) => state.feedbackInviteSeen)
@@ -818,6 +824,34 @@ function App() {
                   </div>
                   <div className="flex items-center justify-between sm:justify-end gap-3">
                     <ViewToggle />
+                    {/* #209. In the bar that stays at the top, so it is over no day at any
+                        height or scroll. Its name is its text. */}
+                    {!buttonFloats && (
+                      <button
+                        type="button"
+                        onClick={() => setIsBottomSheetOpen(true)}
+                        className="lg:hidden inline-flex items-center gap-2 rounded-lg px-3 min-h-[44px] text-sm font-medium transition-colors border border-gray-200 bg-white text-gray-700 hover:bg-gray-50 active:bg-gray-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-1"
+                        aria-haspopup="dialog"
+                        aria-expanded={isBottomSheetOpen}
+                        data-testid="fab-button"
+                      >
+                        <svg
+                          className="w-5 h-5 text-emerald-700"
+                          fill="none"
+                          viewBox="0 0 24 24"
+                          stroke="currentColor"
+                          aria-hidden="true"
+                        >
+                          <path
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                            strokeWidth={2}
+                            d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4"
+                          />
+                        </svg>
+                        Activities
+                      </button>
+                    )}
                     {/* And the same pair up here, because 107 of the 115 copies are
                         desktop and the Statistics tile that used to carry this number is
                         gone in this version. A chip only on the phone would have left the
@@ -888,7 +922,13 @@ function App() {
               {/* Calendar Section */}
               <div
                 ref={containerRef}
-                className="min-h-full lg:min-h-0 lg:col-span-3 bg-white rounded-xl border border-gray-200 overflow-hidden touch-pan-y"
+                // With the round button in the corner, the card keeps 64px of its own
+                // under the view: scrolled to the end, the last row of the calendar is
+                // clear of the button. It does nothing for a page that is not scrolled.
+                className={`min-h-full lg:min-h-0 lg:col-span-3 bg-white rounded-xl border border-gray-200 overflow-hidden touch-pan-y ${
+                  buttonFloats ? 'pb-16 lg:pb-0' : ''
+                }`}
+                data-testid="calendar-card"
               >
                 {onPhone ? (
                   // Both views, side by side, in the order the toggle shows them: Year on the
@@ -961,8 +1001,8 @@ function App() {
             </div>
           </main>
 
-          {/* FAB Button - Visible only on mobile (< lg), once there is something to manage */}
-          {hasActivities && (
+          {/* The round button, below lg, for whoever chose it in Settings */}
+          {buttonFloats && (
             <button
               onClick={() => setIsBottomSheetOpen(true)}
               className="fixed bottom-[calc(1.5rem+var(--inset-bottom))] right-[calc(1.5rem+var(--inset-right))] z-20 lg:hidden w-14 h-14 bg-emerald-500 hover:bg-emerald-600 active:bg-emerald-700 text-white rounded-full shadow-lg flex items-center justify-center transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2"
@@ -990,8 +1030,8 @@ function App() {
           <BottomSheet
             isOpen={isBottomSheetOpen}
             onClose={() => setIsBottomSheetOpen(false)}
-            // Deleting the last activity takes away the round button that opened it, and
-            // brings the door back: the one thing left to press.
+            // The button that opened it is always on the page. This is for a width that
+            // changed under the sheet, past lg, where there is no button at all.
             fallbackFocus={() => onScreen('[data-testid="first-day-door"]')}
             aria-label="Activities and statistics"
           >

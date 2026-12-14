@@ -95,6 +95,9 @@ sh_ am start -W -n "$ACTIVITY" >/dev/null
 sock=$(devtools_socket) || { log "no DevTools socket after 60 s (is this a debug APK?)"; exit 1; }
 adb forward "tcp:$PORT" "localabstract:$sock" >/dev/null
 
+# The Activities button in the corner, since S1 and the panel are measured from it: the
+# default is the top (#209), and without this S1 measures nothing and calls it a GAP.
+#
 # Twelve activities, so the panel's list is longer than the panel and has to be scrolled to
 # its end, and the day sheet's Done sits as low as it can.
 now=$(date -u +%Y-%m-%dT%H:%M:%S.000Z)
@@ -110,7 +113,8 @@ js "(() => {
     reminderTimeChosen: false, reminderOffered: true,
     firstOpenedAt: '$now', feedbackInviteSeen: true, storeReviewOffered: true,
     checkinEnabled: false, checkinId: null,
-    checkinLastAttempt: null, updateNoticeSeenFor: null, updatesEnabled: false } }))
+    checkinLastAttempt: null, updateNoticeSeenFor: null, updatesEnabled: false,
+    activitiesButton: 'floating' } }))
   // The app flushes its own pending write when the page goes away, which would put the
   // empty state back over this before the reload reads it (it did, once in four runs).
   Storage.prototype.setItem = () => {}

@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { FeedbackRating, STARS_TAKE_A_PRESS_AFTER } from './FeedbackRating'
+import { useCalendarStore } from '../../store'
 
 const onShown = vi.fn()
 const onClose = vi.fn()
@@ -360,5 +361,23 @@ describe('the two lines after the stars', () => {
 
     await waitFor(() => expect(screen.getByTestId('feedback-rating-failed')).toBeInTheDocument())
     expect(screen.queryByTestId('feedback-write-to-us')).not.toBeInTheDocument()
+  })
+})
+
+// The space under the stars is the corner button's (#209): with the button at the top
+// there is nothing in that corner, and the space would be 80 pixels of nothing.
+describe('the space under the stars', () => {
+  const group = () => screen.getByRole('group', { name: 'How is it going?' })
+
+  it('is there when the Activities button is in the corner', () => {
+    useCalendarStore.setState({ activitiesButton: 'floating' })
+    show()
+    expect(group()).toHaveClass('pb-20')
+  })
+
+  it('is not there when the Activities button is at the top', () => {
+    useCalendarStore.setState({ activitiesButton: 'top' })
+    show()
+    expect(group()).not.toHaveClass('pb-20')
   })
 })

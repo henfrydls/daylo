@@ -145,6 +145,10 @@ function wrongField(stored: Record<string, unknown>): string | null {
 
   // Any string: an id from a later build is drawn as the default, not refused.
   if (stored.doneColor !== undefined && typeof stored.doneColor !== 'string') return 'doneColor'
+  // The same for the place of the activities button (#209): a later place opens at the top.
+  if (stored.activitiesButton !== undefined && typeof stored.activitiesButton !== 'string') {
+    return 'activitiesButton'
+  }
 
   const attempt = stored.checkinLastAttempt
   if (attempt !== undefined && attempt !== null) {
@@ -354,6 +358,13 @@ const aTickToday = (): Partial<CalendarState> => ({
   reminderLastTickDay: formatDate(new Date()),
 })
 
+export type ButtonPlace = 'top' | 'floating'
+
+/** The place the stored word names, or the top for a word this build does not know. */
+export function buttonPlace(stored: string): ButtonPlace {
+  return stored === 'floating' ? 'floating' : 'top'
+}
+
 interface CalendarState {
   activities: Activity[]
   logs: ActivityLog[]
@@ -372,6 +383,14 @@ interface CalendarState {
    */
   doneColor: string
   setDoneColor: (id: string) => void
+  /**
+   * Where the button that opens the activities is on a screen with no sidebar (#209):
+   * 'top', in the bar beside Year and Month, or 'floating', the round one in the corner.
+   * A string and not the union, because a copy written by a later build may hold a place
+   * this one does not know, and buttonPlace() reads that as the top.
+   */
+  activitiesButton: string
+  setActivitiesButton: (place: ButtonPlace) => void
   selectedMonth: number
   _hasHydrated: boolean
   _viewTransitionDirection: ViewTransitionDirection
@@ -694,6 +713,7 @@ export const useCalendarStore = create<CalendarState>()(
       currentView: 'month' as ViewType,
       yearMode: 'all' as const,
       doneColor: DEFAULT_DONE_COLOR,
+      activitiesButton: 'top',
       selectedMonth: OPENED_AT.getMonth(),
       _hasHydrated: false,
       _viewTransitionDirection: null as ViewTransitionDirection,
@@ -937,6 +957,7 @@ export const useCalendarStore = create<CalendarState>()(
       setCurrentView: (view, direction) =>
         set({ currentView: view, _viewTransitionDirection: direction ?? null }),
       setYearMode: (mode) => set({ yearMode: mode }),
+      setActivitiesButton: (place) => set({ activitiesButton: place }),
       setDoneColor: (id) => set({ doneColor: id }),
 
       setSelectedMonth: (month) => set({ selectedMonth: month }),
@@ -1010,6 +1031,7 @@ export const useCalendarStore = create<CalendarState>()(
         logs: state.logs,
         yearMode: state.yearMode,
         doneColor: state.doneColor,
+        activitiesButton: state.activitiesButton,
         reminderEnabled: state.reminderEnabled,
         reminderHour: state.reminderHour,
         reminderTimeChosen: state.reminderTimeChosen,
