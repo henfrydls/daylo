@@ -2,7 +2,7 @@ import { create } from 'zustand'
 import { persist, createJSONStorage, type StateStorage } from 'zustand/middleware'
 import type { Activity, ActivityLog } from '../types'
 import { formatDate, generateId, parseDateString } from '../lib/dates'
-import { firstFreeColor } from '../lib/colors'
+import { DEFAULT_DONE_COLOR, firstFreeColor } from '../lib/colors'
 import { activityFault, isPlainObject, logFault } from '../lib/recordShape'
 import { earliest, oldestDone } from '../lib/firstDay'
 import { mergeData } from '../lib/dataExport'
@@ -141,6 +141,9 @@ function wrongField(stored: Record<string, unknown>): string | null {
   ) {
     return 'yearMode'
   }
+
+  // Any string: an id from a later build is drawn as the default, not refused.
+  if (stored.doneColor !== undefined && typeof stored.doneColor !== 'string') return 'doneColor'
 
   const attempt = stored.checkinLastAttempt
   if (attempt !== undefined && attempt !== null) {
@@ -361,6 +364,13 @@ interface CalendarState {
    * because somebody who prefers one should not have to say so after every reload.
    */
   yearMode: 'all' | 'byActivity'
+  /**
+   * What a completed day is filled with in the month (#207): an id from DONE_COLORS, one
+   * of which is 'none'. A string and not the union, because a copy written by a later
+   * build may hold an id this one does not know, and doneColor() draws that as green.
+   */
+  doneColor: string
+  setDoneColor: (id: string) => void
   selectedMonth: number
   _hasHydrated: boolean
   _viewTransitionDirection: ViewTransitionDirection
@@ -631,6 +641,7 @@ export const useCalendarStore = create<CalendarState>()(
       // today off. The year is one tap away for whoever wants it.
       currentView: 'month' as ViewType,
       yearMode: 'all' as const,
+      doneColor: DEFAULT_DONE_COLOR,
       selectedMonth: OPENED_AT.getMonth(),
       _hasHydrated: false,
       _viewTransitionDirection: null as ViewTransitionDirection,
@@ -852,6 +863,7 @@ export const useCalendarStore = create<CalendarState>()(
       setCurrentView: (view, direction) =>
         set({ currentView: view, _viewTransitionDirection: direction ?? null }),
       setYearMode: (mode) => set({ yearMode: mode }),
+      setDoneColor: (id) => set({ doneColor: id }),
 
       setSelectedMonth: (month) => set({ selectedMonth: month }),
       navigateToMonth: (year, month) =>
@@ -923,6 +935,7 @@ export const useCalendarStore = create<CalendarState>()(
         activities: state.activities,
         logs: state.logs,
         yearMode: state.yearMode,
+        doneColor: state.doneColor,
         reminderEnabled: state.reminderEnabled,
         reminderHour: state.reminderHour,
         reminderTimeChosen: state.reminderTimeChosen,
