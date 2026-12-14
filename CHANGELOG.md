@@ -3,6 +3,33 @@
 What changed in each release, for the people who use Daylo. Earlier versions are not
 listed: this file starts at 1.1.2, when the first change worth warning about arrived.
 
+## 1.6.3
+
+**Deleting an activity says which one and how many days go with it, and can be undone.**
+Before, the question only asked "Are you sure you want to delete this activity?", and once
+you said yes it was gone for good. Now it names the activity and counts its days, for
+example "Delete "Read 20 minutes"? Its 6 logged days will be deleted too." After you delete
+it, its row stays in the list for a few seconds, struck through, with Undo. Undo brings it
+back in its place with all its days, so your streak is as it was. On a computer, Ctrl+Z or
+Cmd+Z does the same.
+
+**After an update, Daylo says what changed.** The first time you open a new version, a
+card at the top says which version you are on now and what it brings. On a phone or
+tablet it is one line, and "What's new" opens the rest. It comes up once, and not at all
+on a new installation. Settings, under About, also has "What's new in" this version, which
+opens the full list of changes.
+
+**Completed days in the month are filled with a soft color.** At a glance you can see
+which days had something done, without counting the dots. Choose the color in Settings,
+under Calendar: green, blue, purple, pink or yellow, or None to keep the month as it was.
+The year stays green.
+
+**On a phone or tablet, the Activities button is now at the top, where it covers no day.**
+It sits beside Year and Month and is always there, even before you add your first activity. The
+round button in the bottom corner could sit on top of a day in the month. If you prefer it
+there, choose Settings, then Calendar, then Activities button, and pick Bottom corner. The
+calendar then leaves room under the last row so you can scroll every day into view.
+
 ## 1.6.2
 
 **On Android, if you installed Daylo from its website, a new version is announced in a small sheet that you can close, and then waits in the menu.**

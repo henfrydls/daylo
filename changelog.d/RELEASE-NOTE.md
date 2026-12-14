@@ -1,1 +1,1 @@
-A streak now starts at two days in a row, Daylo says less where a number said nothing, and a double click on a day no longer ticks anything by mistake.
+Completed days now show in a soft color you can change in Settings, a deleted activity can be undone, and on a phone the Activities button is at the top, where it covers no day.

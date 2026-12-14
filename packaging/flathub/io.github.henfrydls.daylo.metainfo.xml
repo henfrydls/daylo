@@ -39,6 +39,12 @@
   </branding>
   <content_rating type="oars-1.1" />
   <releases>
+    <release version="1.6.3" date="2026-12-14">
+      <url>https://github.com/henfrydls/daylo/releases/tag/v1.6.3</url>
+      <description>
+        <p>Completed days in the month are filled with a soft color, so you can see at a glance which days had something done. Choose it in Settings, under Calendar: green, blue, purple, pink or yellow, or None to keep the month as it was. Deleting an activity now names it and counts its days, and for a few seconds afterwards it can be undone, with all its days back. After an update, Daylo says once what the new version brings, and Settings has a "What's new" row. On a phone or tablet the Activities button is at the top, where it covers no day, and Settings can put it back in the bottom corner.</p>
+      </description>
+    </release>
     <release version="1.6.2" date="2026-12-07">
       <url>https://github.com/henfrydls/daylo/releases/tag/v1.6.2</url>
       <description>
