@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Button, DIALOG_LEAVES_IN, Modal } from '../ui'
 import { newAnswer } from '../../lib/feedback'
 import { count } from '../../lib/plural'
+import { buttonPlace, useCalendarStore } from '../../store'
 
 interface FeedbackRatingProps {
   isOpen: boolean
@@ -98,6 +99,7 @@ export function FeedbackRating({
   onStoreReview,
   onWriteToUs,
 }: FeedbackRatingProps) {
+  const cornerButton = buttonPlace(useCalendarStore((s) => s.activitiesButton)) === 'floating'
   // Made here and kept for as long as this is mounted, which is the whole of its life:
   // unmounting is the only way it goes, and the next question makes another one. A number
   // that outlived the dialog would be an identifier, and this one may not be.
@@ -199,7 +201,9 @@ export function FeedbackRating({
       }
     >
       <div
-        // The bottom space is the floating button's, and it is there to be empty.
+        // The bottom space is the floating button's, and it is there to be empty. Only
+        // when that button is there: with the Activities button at the top (#209, the
+        // default) nothing is in that corner and the space would be 80 pixels of nothing.
         //
         // On a phone this dialog is a sheet at the bottom edge, and that button lives in
         // the same corner as the fifth star: measured on 2026-10-21, 48 by 48 pixels of
@@ -216,7 +220,7 @@ export function FeedbackRating({
         // `sm:pb-0` because above that width this is no longer a sheet at the bottom edge
         // but a dialog in the middle of the screen, nowhere near the button, which was
         // measured too: no overlap at 520.
-        className="flex justify-center gap-1 pb-20 sm:pb-0"
+        className={`flex justify-center gap-1 ${cornerButton ? 'pb-20 sm:pb-0' : ''}`}
         role="group"
         aria-label="How is it going?"
         inert={!settled}
