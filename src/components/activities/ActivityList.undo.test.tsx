@@ -131,7 +131,7 @@ describe('after Delete', () => {
     ])
     const gone = screen.getByTestId('activity-gone')
     expect(within(gone).getByText('Walk')).toHaveClass('line-through')
-    expect(within(gone).getByRole('button', { name: 'Undo' })).toBeInTheDocument()
+    expect(within(gone).getByRole('button', { name: 'Undo deleting Walk' })).toBeInTheDocument()
   })
 
   it('says "deleted" to a screen reader as well', () => {
@@ -152,13 +152,13 @@ describe('after Delete', () => {
     render(<ActivityList />)
     deleteIt('Walk')
 
-    expect(screen.getByRole('button', { name: 'Undo' })).toHaveFocus()
+    expect(screen.getByRole('button', { name: 'Undo deleting Walk' })).toHaveFocus()
   })
 
   it('Undo brings it back in its place, with its days, and the focus to its row', () => {
     render(<ActivityList />)
     deleteIt('Walk')
-    fireEvent.click(screen.getByRole('button', { name: 'Undo' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Undo deleting Walk' }))
 
     expect(screen.queryByTestId('activity-gone')).toBeNull()
     expect(screen.getAllByTestId('activity-item').map((r) => r.textContent)).toEqual([
@@ -201,11 +201,92 @@ describe('the last activity', () => {
     deleteIt('Walk')
 
     expect(screen.queryByTestId('activity-list-empty')).toBeNull()
-    expect(screen.getByRole('button', { name: 'Undo' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Undo deleting Walk' })).toBeInTheDocument()
 
     act(() => {
       vi.advanceTimersByTime(UNDO_FOR)
     })
     expect(screen.getByTestId('activity-list-empty')).toHaveTextContent('No activities yet.')
+  })
+})
+
+describe('what a screen reader is told', () => {
+  beforeEach(() => {
+    seed([activity('a1', 'Read 20 minutes'), activity('a2', 'Walk')])
+  })
+
+  // The toast this replaces was an alert. The row is not a live region (a region that
+  // arrives with its words is one most screen readers do not read), so the list keeps one
+  // from the start, and says it there.
+  it('says the activity was deleted in a polite live region that was there before', () => {
+    render(<ActivityList />)
+    const said = screen.getByTestId('activity-list-said')
+    expect(said).toHaveAttribute('aria-live', 'polite')
+    expect(said).toHaveTextContent('')
+
+    deleteIt('Walk')
+    expect(said).toHaveTextContent('Walk deleted.')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Undo deleting Walk' }))
+    expect(said).toHaveTextContent('Walk is back.')
+  })
+
+  it('names Undo after what it undoes, starting with what it shows', () => {
+    render(<ActivityList />)
+    deleteIt('Walk')
+    expect(screen.getByTestId('activity-undo')).toHaveAccessibleName('Undo deleting Walk')
+    expect(screen.getByTestId('activity-undo')).toHaveTextContent('Undo')
+  })
+})
+
+describe('Ctrl+Z', () => {
+  beforeEach(() => {
+    seed([activity('a1', 'Read 20 minutes'), activity('a2', 'Walk')])
+  })
+
+  it('puts it back, and the focus goes to its row as Undo would have sent it', () => {
+    render(<ActivityList />)
+    deleteIt('Walk')
+    expect(screen.getByRole('button', { name: 'Undo deleting Walk' })).toHaveFocus()
+
+    fireEvent.keyDown(document.activeElement!, { key: 'z', ctrlKey: true })
+    settle()
+
+    expect(useCalendarStore.getState().activities.map((a) => a.id)).toEqual(['a1', 'a2'])
+    expect(screen.getByRole('button', { name: 'Delete Walk' })).toHaveFocus()
+  })
+})
+
+describe('a folded list on a phone (five shown)', () => {
+  const six = ['One', 'Two', 'Three', 'Four', 'Five', 'Six'].map((name, i) =>
+    activity(`a${i + 1}`, name)
+  )
+
+  // The deleted row stands where it was, so it must not push a living one out of the
+  // folded list, nor take away the button that shows the rest.
+  it('keeps every living activity that was shown in sight while a deleted one waits', () => {
+    seed(six)
+    render(<ActivityList />)
+    expect(screen.queryByRole('button', { name: 'Delete Six' })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Show all (6)' })).toBeInTheDocument()
+
+    deleteIt('Two')
+
+    // Five living ones now, so all five are shown, with Two struck through among them.
+    for (const name of ['One', 'Three', 'Four', 'Five', 'Six']) {
+      expect(screen.getByRole('button', { name: `Delete ${name}` })).toBeInTheDocument()
+    }
+    expect(screen.getByTestId('activity-gone')).toHaveTextContent('Two')
+    expect(screen.queryByRole('button', { name: /^Show all/ })).toBeNull()
+  })
+
+  it('still offers the rest when more than five are living', () => {
+    seed([...six, activity('a7', 'Seven')])
+    render(<ActivityList />)
+    deleteIt('Two')
+
+    expect(screen.getByRole('button', { name: 'Delete Six' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Delete Seven' })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Show all (6)' })).toBeInTheDocument()
   })
 })

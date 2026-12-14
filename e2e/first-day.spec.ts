@@ -116,13 +116,13 @@ test('the last activity deleted stays in its row with Undo, then the panel says 
   await deleteRead()
   const gone = sheet.getByTestId('activity-gone')
   await expect(gone).toContainText('Read')
-  await expect(gone.getByRole('button', { name: 'Undo' })).toBeFocused()
+  await expect(gone.getByRole('button', { name: 'Undo deleting Read' })).toBeFocused()
   await expect(page.getByRole('alert')).toHaveCount(0)
   // Deleted already: the door is back, and closing Daylo now leaves it deleted.
   await expect(page.getByTestId('fab-button')).toHaveCount(0)
 
   // Undo puts it back, and the round button with it.
-  await gone.getByRole('button', { name: 'Undo' }).click()
+  await gone.getByRole('button', { name: 'Undo deleting Read' }).click()
   await expect(sheet.getByTestId('activity-item')).toHaveText('Read')
   await expect(page.getByTestId('fab-button')).toHaveCount(1)
 

@@ -1,5 +1,7 @@
 import { create } from 'zustand'
 import { useCalendarStore, type RemovedActivity } from './index'
+import { earliest, oldestDone } from '../lib/firstDay'
+import type { Activity } from '../types'
 
 /**
  * The activities deleted a moment ago, for as long as Undo is offered (#208).
@@ -13,8 +15,15 @@ import { useCalendarStore, type RemovedActivity } from './index'
 /** How long Undo is offered. */
 export const UNDO_FOR = 8000
 
+/** The last thing that happened here, for the list to say out loud and to place the focus. */
+export interface Said {
+  kind: 'deleted' | 'back'
+  activity: Activity
+}
+
 interface UndoDeleteState {
   pending: RemovedActivity[]
+  said: Said | null
   /** Deletes it, and remembers what went. Null when there is no such activity. */
   remove: (id: string) => RemovedActivity | null
   /** Puts it back, while it can still be put back. */
@@ -30,6 +39,18 @@ interface UndoDeleteState {
  */
 const clocks = new Map<RemovedActivity, ReturnType<typeof setTimeout>>()
 
+/**
+ * The first day kept as it stands without any deletion still waiting: what it was before
+ * the oldest of them, and since then every deletion whose time ran out, which stands for
+ * good and so does the day it kept. Each waiting deletion adds its own oldest day on top
+ * (deleteActivity). Putting one back is then this, with the others still waiting, and no
+ * single deletion's before-and-after can say that once two have overlapped.
+ */
+let standing: string | null = null
+
+const keptWith = (deletions: RemovedActivity[]) =>
+  earliest(standing, ...deletions.map((d) => oldestDone(d.logs)))
+
 export const useUndoDelete = create<UndoDeleteState>((set, get) => {
   const drop = (removed: RemovedActivity) => {
     clearTimeout(clocks.get(removed))
@@ -37,13 +58,20 @@ export const useUndoDelete = create<UndoDeleteState>((set, get) => {
     set((state) => ({ pending: state.pending.filter((r) => r !== removed) }))
   }
 
+  const expire = (removed: RemovedActivity) => {
+    standing = earliest(standing, oldestDone(removed.logs))
+    drop(removed)
+  }
+
   return {
     pending: [],
+    said: null,
 
     remove: (id) => {
       const before = useCalendarStore.getState()
       const index = before.activities.findIndex((a) => a.id === id)
       if (index === -1) return null
+      if (get().pending.length === 0) standing = before.firstDayKept
       before.deleteActivity(id)
       const removed: RemovedActivity = {
         activity: before.activities[index],
@@ -53,28 +81,35 @@ export const useUndoDelete = create<UndoDeleteState>((set, get) => {
           .map((a) => a.id)
           .reverse(),
         logs: before.logs.filter((l) => l.activityId === id),
-        firstDayKeptBefore: before.firstDayKept,
-        firstDayKeptAfter: useCalendarStore.getState().firstDayKept,
       }
       clocks.set(
         removed,
-        setTimeout(() => drop(removed), UNDO_FOR)
+        setTimeout(() => expire(removed), UNDO_FOR)
       )
-      set((state) => ({ pending: [...state.pending, removed] }))
+      set((state) => ({
+        pending: [...state.pending, removed],
+        said: { kind: 'deleted', activity: removed.activity },
+      }))
       return removed
     },
 
     undo: (id) => {
       const removed = get().pending.find((r) => r.activity.id === id)
       if (removed === undefined) return
-      useCalendarStore.getState().restoreActivity(removed)
+      const { pending } = get()
+      useCalendarStore.getState().restoreActivity(removed, {
+        from: keptWith(pending),
+        to: keptWith(pending.filter((r) => r !== removed)),
+      })
       drop(removed)
+      set({ said: { kind: 'back', activity: removed.activity } })
     },
 
     clear: () => {
       for (const clock of clocks.values()) clearTimeout(clock)
       clocks.clear()
-      set({ pending: [] })
+      standing = null
+      set({ pending: [], said: null })
     },
   }
 })

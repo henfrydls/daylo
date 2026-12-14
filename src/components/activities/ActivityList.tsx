@@ -32,7 +32,7 @@ function GoneRow({
   activity: Activity
   onUndo: () => void
   /** Told as it leaves the page, with whether it held the focus then. */
-  onGone: (hadFocus: boolean) => void
+  onGone: (id: string, hadFocus: boolean) => void
 }) {
   const undoRef = useRef<HTMLButtonElement>(null)
   const goneRef = useRef(onGone)
@@ -43,7 +43,9 @@ function GoneRow({
   // held the focus can still be read; once it is gone the focus is on <body> either way.
   useLayoutEffect(() => {
     const undo = undoRef.current
-    return () => goneRef.current(undo !== null && undo === document.activeElement)
+    return () => goneRef.current(activity.id, undo !== null && undo === document.activeElement)
+    // The id of a row never changes: it is the row's key.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   return (
@@ -67,6 +69,9 @@ function GoneRow({
         ref={undoRef}
         type="button"
         onClick={onUndo}
+        // What it undoes, after the word it shows, so a voice control saying "Undo" still
+        // finds it. The focus lands here after Delete, and "Undo" alone said nothing.
+        aria-label={`Undo deleting ${activity.name}`}
         className="shrink-0 rounded-lg px-2 text-sm font-medium text-emerald-700 underline underline-offset-2 hover:text-emerald-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 min-h-[44px] sm:min-h-[32px]"
         data-testid="activity-undo"
       >
@@ -146,18 +151,15 @@ export const ActivityList = memo(function ActivityList() {
     setDeleteOpen(false)
   }, [])
 
-  const handleUndo = useCallback(
-    (id: string) => {
-      undo(id)
-      focusNext.current = { to: 'row', id }
-    },
-    [undo]
-  )
+  const handleUndo = useCallback((id: string) => undo(id), [undo])
 
-  // Its time is up: if Undo held the focus, it goes to "+ Add", which is always there,
-  // rather than falling to the page. Put back, the row's own handler has said where.
-  const handleGone = useCallback((hadFocus: boolean) => {
-    if (hadFocus && focusNext.current === null) focusNext.current = { to: 'add' }
+  // The struck row has left the page. If Undo held the focus it must go somewhere rather
+  // than fall to the page: to the row that came back, whether Undo or Ctrl+Z brought it,
+  // or to "+ Add", which is always there, if its time ran out.
+  const handleGone = useCallback((id: string, hadFocus: boolean) => {
+    if (!hadFocus || focusNext.current !== null) return
+    const back = useCalendarStore.getState().activities.some((a) => a.id === id)
+    focusNext.current = back ? { to: 'row', id } : { to: 'add' }
   }, [])
 
   // The list as it was, with the rows just deleted still in their places.
@@ -170,6 +172,25 @@ export const ActivityList = memo(function ActivityList() {
     )
     rows.splice(at, 0, { gone: true, activity: removed.activity })
   }
+  // Folded, the cut counts living activities only. A struck row stands where it was, and
+  // counted it would push a living one out of sight, and with five left take away the
+  // button that shows the rest.
+  let shown = rows
+  if (!showAll) {
+    let living = 0
+    shown = rows.filter((row) => (row.gone ? living < maxVisible : ++living <= maxVisible))
+  }
+
+  // Said out loud: the toast this replaces was an alert, and a struck row is not news to
+  // somebody who cannot see it. A region in the page from the start, because one that
+  // arrives with its words is one most screen readers do not read.
+  const said = useUndoDelete((state) => state.said)
+  const saying =
+    said === null
+      ? ''
+      : said.kind === 'deleted'
+        ? `${said.activity.name} deleted.`
+        : `${said.activity.name} is back.`
 
   const daysGo =
     asked === null
@@ -210,7 +231,7 @@ export const ActivityList = memo(function ActivityList() {
         </p>
       ) : (
         <ul ref={listRef} className="space-y-2" role="list" aria-label="Activities list">
-          {(showAll ? rows : rows.slice(0, maxVisible)).map(({ gone, activity }, index) =>
+          {shown.map(({ gone, activity }, index) =>
             gone ? (
               <GoneRow
                 key={`gone-${activity.id}`}
@@ -262,6 +283,10 @@ export const ActivityList = memo(function ActivityList() {
           )}
         </ul>
       )}
+
+      <p className="sr-only" aria-live="polite" data-testid="activity-list-said">
+        {saying}
+      </p>
 
       {activities.length > maxVisible && (
         <button

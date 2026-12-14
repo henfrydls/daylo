@@ -143,6 +143,59 @@ describe('deleting with a way back', () => {
   })
 })
 
+describe('the first day, with more than one deletion waiting', () => {
+  // Walk's oldest day is 2026-11-01 here, older than Read's 2026-12-01.
+  beforeEach(() => {
+    useCalendarStore.setState({
+      logs: [log('a1', '2026-12-01'), log('a2', '2026-11-01')],
+      firstDayKept: null,
+    })
+  })
+  const kept = () => useCalendarStore.getState().firstDayKept
+
+  it('goes back to where it was when both are put back, oldest first', () => {
+    const { remove, undo } = useUndoDelete.getState()
+    remove('a1')
+    expect(kept()).toBe('2026-12-01')
+    remove('a2')
+    expect(kept()).toBe('2026-11-01')
+    undo('a1')
+    expect(kept()).toBe('2026-11-01')
+    undo('a2')
+    expect(kept()).toBe(null)
+  })
+
+  it('and newest first', () => {
+    const { remove, undo } = useUndoDelete.getState()
+    remove('a1')
+    remove('a2')
+    undo('a2')
+    expect(kept()).toBe('2026-12-01')
+    undo('a1')
+    expect(kept()).toBe(null)
+  })
+
+  // A deletion whose time ran out stands, and so does the day it kept.
+  it('keeps the day of a deletion whose time ran out in between', () => {
+    const { remove } = useUndoDelete.getState()
+    remove('a1')
+    vi.advanceTimersByTime(UNDO_FOR / 2)
+    remove('a2')
+    vi.advanceTimersByTime(UNDO_FOR / 2)
+    // Read stands now; Walk can still come back.
+    useUndoDelete.getState().undo('a2')
+    expect(kept()).toBe('2026-12-01')
+  })
+
+  it('is left alone when something else has moved it since', () => {
+    const { remove, undo } = useUndoDelete.getState()
+    remove('a1')
+    useCalendarStore.setState({ firstDayKept: '2020-01-01' })
+    undo('a1')
+    expect(kept()).toBe('2020-01-01')
+  })
+})
+
 describe('Ctrl+Z', () => {
   const press = (target: EventTarget, init: KeyboardEventInit) =>
     target.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', bubbles: true, ...init }))

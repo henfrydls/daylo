@@ -532,10 +532,17 @@ interface CalendarState {
   deleteActivity: (id: string) => void
   /**
    * Puts back an activity deleted a moment ago, with its days, where it was in the list.
-   * The first day goes back to what it was before the deletion, unless something else has
-   * moved it since. Does nothing if an activity with that id is there again. See undoDelete.
+   * Does nothing if an activity with that id is there again. See undoDelete.
+   *
+   * The first day moves from `firstDay.from` to `firstDay.to`, which undoDelete works out
+   * from every deletion still standing: with two waiting, the one put back is not the only
+   * one that kept a day. Left alone if it is no longer `from`, because then something else
+   * (an import) has moved it since, and that is not this Undo's to take back.
    */
-  restoreActivity: (removed: RemovedActivity) => void
+  restoreActivity: (
+    removed: RemovedActivity,
+    firstDay: { from: string | null; to: string | null }
+  ) => void
   /**
    * Import's "replace": these activities and records instead of all of them. Keeps the
    * earliest day done of what it replaces in firstDayKept.
@@ -612,8 +619,6 @@ export interface RemovedActivity {
   after: string[]
   before: string[]
   logs: ActivityLog[]
-  firstDayKeptBefore: string | null
-  firstDayKeptAfter: string | null
 }
 
 /**
@@ -797,7 +802,7 @@ export const useCalendarStore = create<CalendarState>()(
         }))
       },
 
-      restoreActivity: (removed) => {
+      restoreActivity: (removed, firstDay) => {
         set((state) => {
           if (state.activities.some((a) => a.id === removed.activity.id)) return state
           const activities = [...state.activities]
@@ -812,10 +817,7 @@ export const useCalendarStore = create<CalendarState>()(
           return {
             activities,
             logs: [...state.logs, ...removed.logs],
-            firstDayKept:
-              state.firstDayKept === removed.firstDayKeptAfter
-                ? removed.firstDayKeptBefore
-                : state.firstDayKept,
+            firstDayKept: state.firstDayKept === firstDay.from ? firstDay.to : state.firstDayKept,
           }
         })
       },
