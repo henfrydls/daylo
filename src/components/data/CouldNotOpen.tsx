@@ -128,7 +128,7 @@ export function CouldNotOpen() {
                 else useRescueStore.getState().forgetCopy()
               }}
               data-testid="could-not-open-have-it"
-              className="h-5 w-5 rounded border-gray-300 text-emerald-700 focus-visible:ring-2 focus-visible:ring-emerald-500"
+              className="h-5 w-5 rounded border-gray-300 accent-emerald-700 focus-visible:ring-2 focus-visible:ring-emerald-500"
             />
             I have the saved file
           </label>
