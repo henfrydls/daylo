@@ -1212,6 +1212,16 @@ describe('the color of a completed day (#207)', () => {
     expect(screen.getByTestId('done-color-green')).not.toHaveClass('done-swatch-none')
   })
 
+  // An id from a later build is drawn green, so Green is what shows as chosen, and pressing
+  // it makes the choice this build's own (#322).
+  it('makes an id from a later build green when Green is pressed', async () => {
+    useCalendarStore.setState({ doneColor: 'teal' })
+    show({})
+    expect(screen.getByRole('radio', { name: 'Green' })).toBeChecked()
+    await userEvent.click(screen.getByRole('radio', { name: 'Green' }))
+    expect(useCalendarStore.getState().doneColor).toBe('green')
+  })
+
   it('shows a week in the chosen color, with nothing done on two of its days', async () => {
     show({})
     await userEvent.click(screen.getByRole('radio', { name: 'Blue' }))
@@ -1273,10 +1283,12 @@ describe('the place of the activities button (#209)', () => {
     expect(screen.getByRole('radio', { name: 'At the top' })).toBeChecked()
   })
 
-  it('shows a place from a later build as the top', () => {
+  it('shows a place from a later build as the top, and keeps the top once it is pressed', async () => {
     useCalendarStore.setState({ activitiesButton: 'sidebar' })
     show({})
     expect(screen.getByRole('radio', { name: 'At the top' })).toBeChecked()
+    await userEvent.click(screen.getByRole('radio', { name: 'At the top' }))
+    expect(useCalendarStore.getState().activitiesButton).toBe('top')
   })
 
   // At 1024 and wider the sidebar holds the activities and there is no button to place.
