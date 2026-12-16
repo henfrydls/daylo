@@ -131,8 +131,8 @@ const onTheName = (name: Locator, back: number) =>
  * On a tablet there is no hover, so `group-hover` never applies: from 640 to 1023 the list
  * is in the Activities sheet, and from 1024 (an iPad Pro held sideways) in the sidebar.
  * Hidden there, edit and delete were invisible and still took a tap; over the end of the
- * row, a tap on a name would have opened them. Where nothing can hover, they are shown and
- * keep their own place, as on a phone.
+ * row, a tap on a name would have opened them. Where nothing can hover, the pencil is shown
+ * and keeps its own place, as on a phone, and is the one button: deleting is in its form.
  */
 test.describe('on a touch screen without hover', () => {
   test.use({ hasTouch: true, isMobile: true })
