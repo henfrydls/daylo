@@ -267,23 +267,24 @@ export const ActivityList = memo(function ActivityList() {
                     {activity.name}
                   </span>
                 </div>
-                {/* Shown on a phone and wherever nothing can hover, as on a tablet, where they
-                    keep their own place and a finger's size. Hover-only from sm with a mouse
-                    or a trackpad: there they sit over the end of the row on a fade of the
-                    row's hover color instead of keeping their width, so a name has the whole
-                    row while nothing is hovered (#216). Hidden for somebody without hover,
-                    they were invisible and still took a tap, over the end of the name. */}
-                <div className="flex items-center gap-1 opacity-100 sm:can-hover:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100 transition-opacity flex-shrink-0 sm:can-hover:absolute sm:can-hover:inset-y-0 sm:can-hover:right-0 sm:can-hover:rounded-r-lg sm:can-hover:pr-3 sm:can-hover:pl-8 sm:can-hover:bg-linear-to-l sm:can-hover:from-gray-50 sm:can-hover:from-70% sm:can-hover:to-transparent">
+                {/* Shown on a phone and wherever there is a touch screen, as on a tablet or a
+                    touch laptop, where they keep their own place and a finger's size.
+                    Hover-only from sm on a computer without one: there they sit over the end
+                    of the row on a fade of the row's hover color instead of keeping their
+                    width, so a name has the whole row while nothing is hovered (#216).
+                    Hidden for a finger, they were invisible and still took a tap, over the
+                    end of the name. */}
+                <div className="flex items-center gap-1 opacity-100 sm:no-touch:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100 transition-opacity flex-shrink-0 sm:no-touch:absolute sm:no-touch:inset-y-0 sm:no-touch:right-0 sm:no-touch:rounded-r-lg sm:no-touch:pr-3 sm:no-touch:pl-8 sm:no-touch:bg-linear-to-l sm:no-touch:from-gray-50 sm:no-touch:from-70% sm:no-touch:to-transparent">
                   <button
                     onClick={() => handleEdit(activity)}
-                    className="p-2.5 sm:can-hover:p-1.5 rounded-lg text-gray-400 hover:text-gray-600 hover:bg-gray-100 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus:opacity-100 min-h-[44px] min-w-[44px] sm:can-hover:min-h-0 sm:can-hover:min-w-0 flex items-center justify-center"
+                    className="p-2.5 sm:no-touch:p-1.5 rounded-lg text-gray-400 hover:text-gray-600 hover:bg-gray-100 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus:opacity-100 min-h-[44px] min-w-[44px] sm:no-touch:min-h-0 sm:no-touch:min-w-0 flex items-center justify-center"
                     aria-label={`Edit ${activity.name}`}
                   >
                     <PencilIcon className="w-4 h-4" />
                   </button>
                   <button
                     onClick={() => handleDeleteClick(activity.id)}
-                    className="p-2.5 sm:can-hover:p-1.5 rounded-lg text-gray-400 hover:text-red-600 hover:bg-red-50 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-red-500 focus:opacity-100 min-h-[44px] min-w-[44px] sm:can-hover:min-h-0 sm:can-hover:min-w-0 flex items-center justify-center"
+                    className="p-2.5 sm:no-touch:p-1.5 rounded-lg text-gray-400 hover:text-red-600 hover:bg-red-50 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-red-500 focus:opacity-100 min-h-[44px] min-w-[44px] sm:no-touch:min-h-0 sm:no-touch:min-w-0 flex items-center justify-center"
                     aria-label={`Delete ${activity.name}`}
                     data-testid="activity-delete"
                   >
