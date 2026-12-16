@@ -6,16 +6,15 @@
  *   'whats-new'  the card that says what changed, on the first launch after an update
  *   'save'       the card that says a write failed, which outranks everything
  *   'update'     the update card above the calendar, or the loose APK's update sheet
- *   'rating'     the question with stars, when it puts itself
+ *   'rating'     the question with stars. Opened from "Send feedback" it is asked for,
+ *                so it is never held back; but once it has been up, either way, nothing
+ *                that puts itself follows it in that session.
  *   'reminder'   the offer of a daily reminder
- *   'asked'      the question with stars opened from "Send feedback". Somebody asked for
- *                it, so it is never held back, but once it has been up nothing that puts
- *                itself follows it in that session either.
  *
  * The first two are decided by their own stores and read from there; the rest take the
  * session in the calendar store (`claimOffer`), which is not persisted.
  */
-export type Notice = 'whats-new' | 'save' | 'update' | 'rating' | 'reminder' | 'asked'
+export type Notice = 'whats-new' | 'save' | 'update' | 'rating' | 'reminder'
 
 /**
  * Whether `kind` may put itself, given the notice this session has had so far, or null.

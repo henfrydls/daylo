@@ -422,24 +422,13 @@ function App() {
         logs,
         feedbackInviteSeen,
         loggedThisSession,
-        // Taken by another notice: the question's own claim, made as it comes up, is not
-        // a reason to take it down again.
-        offerThisSession: mayPutItself(noticeThisSession, 'rating') ? null : noticeThisSession,
         reminderOfferPending: reminderOfferOwed,
       })
     } catch (error) {
       console.error('[Daylo] could not tell whether to ask for feedback', error)
       return false
     }
-  }, [
-    shownDay,
-    firstOpenedAt,
-    logs,
-    feedbackInviteSeen,
-    loggedThisSession,
-    noticeThisSession,
-    reminderOfferOwed,
-  ])
+  }, [shownDay, firstOpenedAt, logs, feedbackInviteSeen, loggedThisSession, reminderOfferOwed])
 
   // Where there is a platform, the question opens itself. Derived and not set from an
   // effect, and the session flag is why it can be: putting the question spends it, so
@@ -499,11 +488,12 @@ function App() {
       questionUp ||
       // Nor in a session another notice has had (#326).
       (mayPutItself(noticeThisSession, 'rating') && nothingElseOpen))
-  // Up, it has the session: put by itself, or asked for, after which nothing that puts
-  // itself follows it either. Its own claim is filtered out of `shouldInvite` above.
+  // Up, it has the session, whether it put itself or somebody asked for it: nothing that
+  // puts itself follows it. Asked for, it opens whoever has the session (see above), so
+  // it is never the one held back.
   useEffect(() => {
-    if (questionUp) claimOffer(askedFromMenu ? 'asked' : 'rating')
-  }, [questionUp, askedFromMenu, claimOffer])
+    if (questionUp) claimOffer('rating')
+  }, [questionUp, claimOffer])
   if (questionIsOpen !== questionUp) {
     setQuestionUp(questionIsOpen)
     // Gone, whether answered, closed or hidden by something opened over it: in all three

@@ -2,7 +2,6 @@ import { differenceInCalendarDays, isValid, parseISO } from 'date-fns'
 import { invoke, isTauri } from '@tauri-apps/api/core'
 import { formatDate } from './dates'
 import type { ActivityLog } from '../types'
-import type { Notice } from './notices'
 
 /**
  * The letter the menu opens, already addressed and already started.
@@ -36,8 +35,6 @@ export interface FeedbackInviteInput {
   logs: ActivityLog[]
   feedbackInviteSeen: boolean
   loggedThisSession: boolean
-  /** Another notice that has had this session (lib/notices.ts), or null. */
-  offerThisSession: Notice | null
   reminderOfferPending: boolean
 }
 
@@ -84,10 +81,9 @@ export function shouldInviteFeedback(input: FeedbackInviteInput): boolean {
   if (!input.loggedThisSession) return false
   if (input.firstOpenedAt === null || input.firstOpenedAt === input.today) return false
 
-  // Two things want this session and neither may talk over the other: the reminder offer
-  // goes first, then this. Owed counts as taken, so a person who has not yet met the
-  // offer does not meet this first.
-  if (input.offerThisSession !== null) return false
+  // The reminder offer goes first: owed counts as taken, so a person who has not yet met
+  // the offer does not meet this first. Once any notice has had the session, App holds
+  // this back through lib/notices.ts, the one place that rule lives (#326).
   if (input.reminderOfferPending) return false
 
   if (input.logs.length === 0) return false
