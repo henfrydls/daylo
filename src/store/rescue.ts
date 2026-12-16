@@ -31,12 +31,21 @@ export interface CouldNotOpen {
 
 interface RescueState {
   failure: CouldNotOpen | null
+  /**
+   * The bytes somebody has a saved copy of, or null until they do. Starting again with an
+   * empty Daylo deletes what is on the disk, and it is offered, and allowed, only when
+   * this is exactly what is there: the copy has to exist before the original can go.
+   */
+  copied: string | null
   couldNotOpen: (failure: CouldNotOpen) => void
+  copyWasSaved: (raw: string) => void
 }
 
 export const useRescueStore = create<RescueState>((set) => ({
   failure: null,
+  copied: null,
   couldNotOpen: (failure) => set({ failure }),
+  copyWasSaved: (raw) => set({ copied: raw }),
 }))
 
 /**

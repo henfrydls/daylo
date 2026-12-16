@@ -1,6 +1,10 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { useCalendarStore, STORAGE_KEY, PERSIST_VERSION } from './index'
 import { useRescueStore } from './rescue'
+import { startAgain } from '../lib/rescueCopy'
+
+const reopen = vi.hoisted(() => vi.fn())
+vi.mock('../lib/reopen', () => ({ reopen }))
 
 /**
  * What happens when the stored value cannot be read.
@@ -578,5 +582,53 @@ describe('the persisted format', () => {
   it('is still at version 0', () => {
     expect(useCalendarStore.persist.getOptions().version ?? 0).toBe(0)
     expect(PERSIST_VERSION).toBe(0)
+  })
+})
+
+/**
+ * The way out of the rescue screen (#220), followed to the launch after it.
+ *
+ * Starting again removes the stored key and opens Daylo again. What opens has to be an
+ * empty Daylo and not the rescue screen a second time, or the button is a loop.
+ */
+describe('after starting again', () => {
+  const settle = () => new Promise((done) => setTimeout(done, 20))
+
+  beforeEach(async () => {
+    reopen.mockReset()
+    useRescueStore.setState({ failure: null, copied: null })
+    useCalendarStore.setState({ _hasHydrated: false, _checkinStart: 'update' })
+    await settle()
+    localStorage.clear()
+  })
+
+  afterEach(() => {
+    localStorage.clear()
+  })
+
+  it('opens an empty Daylo, not the rescue screen again', async () => {
+    const stored = '{"state":{"activities":[{"id":"a"}],"logs":[trunc'
+    localStorage.setItem(STORAGE_KEY, stored)
+    await useCalendarStore.persist.rehydrate()
+    expect(useRescueStore.getState().failure).not.toBeNull()
+
+    // The copy was saved, which is what the screen records once it has been.
+    useRescueStore.setState({ copied: stored })
+    expect(startAgain()).toBe(true)
+    expect(reopen).toHaveBeenCalledOnce()
+
+    // The next launch: nothing carried over from this one but the disk. The calendar is
+    // put back first, while the rescue screen is still up, so that putting it back writes
+    // nothing: a fresh page starts from its initial state without writing it.
+    useCalendarStore.setState(useCalendarStore.getInitialState(), true)
+    useRescueStore.setState({ failure: null, copied: null })
+    expect(localStorage.getItem(STORAGE_KEY)).toBeNull()
+    await useCalendarStore.persist.rehydrate()
+
+    expect(useRescueStore.getState().failure).toBeNull()
+    expect(useCalendarStore.getState()._hasHydrated).toBe(true)
+    expect(useCalendarStore.getState().activities).toEqual([])
+    expect(useCalendarStore.getState().logs).toEqual([])
+    expect(useCalendarStore.getState()._checkinStart).toBe('new')
   })
 })
