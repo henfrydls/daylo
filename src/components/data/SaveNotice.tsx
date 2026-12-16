@@ -199,8 +199,9 @@ export function SaveNotice({ onExport }: SaveNoticeProps) {
             className="relative -m-2 flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-lg p-2 text-gray-500 hover:bg-amber-100 hover:text-gray-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
             data-testid="save-notice-dismiss"
           >
-            {/* How long the card has left: a ring in the card's border colour that empties
-                over the ten seconds and stops when the time stops. Drawn inside the cross
+            {/* How long the card has left: a ring in amber, darker than the card's border so
+                it can be told apart from it, that empties over the ten seconds and stops
+                when the time stops. Drawn inside the cross
                 and over nothing, so the whole 44px button still takes the press. Decoration
                 only: a screen reader hears the alert, not a countdown. With less movement
                 asked for, it is not drawn at all (index.css): a ring that never empties
@@ -209,7 +210,7 @@ export function SaveNotice({ onExport }: SaveNoticeProps) {
               key={round}
               viewBox="0 0 32 32"
               aria-hidden="true"
-              className="save-notice-ring pointer-events-none absolute top-1/2 left-1/2 h-8 w-8 -translate-x-1/2 -translate-y-1/2 -rotate-90 text-amber-200"
+              className="save-notice-ring pointer-events-none absolute top-1/2 left-1/2 h-8 w-8 -translate-x-1/2 -translate-y-1/2 -rotate-90 text-amber-400"
               data-testid="save-notice-ring"
               style={{
                 animationDuration: `${SAVE_NOTICE_MS}ms`,
