@@ -528,13 +528,19 @@ describe('on a desktop, nothing changes', () => {
     expect(sheet()).not.toBeInTheDocument()
   })
 
-  // The sheet's rule is the APK's alone. A desktop with its card up must not be holding a
-  // sheet that is never drawn, which would keep the question with stars waiting for ever.
-  it('leaves the question with stars free with the card up', async () => {
+  // The sheet's rule is the APK's alone. A desktop with a newer version found must not be
+  // holding a sheet that is never drawn, which would keep the question with stars waiting
+  // for ever. The card itself is a notice, and has the session when it comes up (#326):
+  // here it was shown on an earlier launch, so only the dot says the version.
+  it('leaves the question with stars free with a version found and no card', async () => {
     checkinFields.mockResolvedValue({ version: '1.6.1', os: 'linux', source: 'appimage' })
+    useCalendarStore.setState({ updateNoticeSeenFor: '1.6.2' })
     render(<App />)
-    await screen.findByTestId('update-notice')
     await settle()
+    expect(screen.queryByTestId('update-notice')).not.toBeInTheDocument()
+    expect(screen.getAllByTestId('settings-button')[0]).toHaveAccessibleName(
+      'Settings, update available'
+    )
 
     await act(async () => {
       useCalendarStore.setState({ _feedbackAsked: true })
