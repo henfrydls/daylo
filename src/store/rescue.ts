@@ -39,6 +39,8 @@ interface RescueState {
   copied: string | null
   couldNotOpen: (failure: CouldNotOpen) => void
   copyWasSaved: (raw: string) => void
+  /** The person took back saying they have the file. */
+  forgetCopy: () => void
 }
 
 export const useRescueStore = create<RescueState>((set) => ({
@@ -46,6 +48,7 @@ export const useRescueStore = create<RescueState>((set) => ({
   copied: null,
   couldNotOpen: (failure) => set({ failure }),
   copyWasSaved: (raw) => set({ copied: raw }),
+  forgetCopy: () => set({ copied: null }),
 }))
 
 /**

@@ -44,6 +44,12 @@ test('saves the copy, starts again, and opens an empty Daylo', async ({ page }) 
   expect(readFileSync(await download.path(), 'utf-8')).toBe(STORED)
 
   await expect(page.getByTestId('could-not-open-saved')).toBeVisible()
+
+  // A browser download says nothing about whether the file arrived, so nothing can be
+  // deleted on the strength of it until the person says they have the file.
+  const startAgain = page.getByRole('button', { name: 'Start again with an empty Daylo' })
+  await expect(startAgain).toHaveCount(0)
+  await page.getByLabel('I have the saved file').check()
   await expect(
     page.getByText(
       'The copy you saved stays where you put it. You can import it later if it can be repaired.'
@@ -54,7 +60,7 @@ test('saves the copy, starts again, and opens an empty Daylo', async ({ page }) 
   expect(await page.evaluate((key) => localStorage.getItem(key), KEY)).toBe(STORED)
 
   const reopened = page.waitForEvent('load')
-  await page.getByRole('button', { name: 'Start again with an empty Daylo' }).click()
+  await startAgain.click()
   await reopened
 
   await expect(page.getByTestId('app-header')).toBeVisible()
@@ -62,13 +68,18 @@ test('saves the copy, starts again, and opens an empty Daylo', async ({ page }) 
 
   const after = await page.evaluate((key) => {
     const stored = localStorage.getItem(key)
+    const state = stored === null ? null : JSON.parse(stored).state
     return {
-      activities: stored === null ? [] : JSON.parse(stored).state.activities,
+      activities: state?.activities ?? [],
+      checkin: state?.checkinEnabled,
       other: localStorage.getItem('something-else'),
     }
   }, KEY)
   expect(after.activities).toEqual([])
-  // Only the one key went.
+  // What was stored could not be read, so whether the check-in was on is not known, and
+  // not knowing is off: starting again turns on nothing the person may have turned off.
+  expect(after.checkin).toBe(false)
+  // Only the one key changed.
   expect(after.other).toBe('kept')
 
   // And it stays open: the next launch is an ordinary one, not the rescue screen again.

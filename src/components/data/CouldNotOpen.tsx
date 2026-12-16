@@ -24,6 +24,8 @@ export function CouldNotOpen() {
   const failure = useRescueStore((state) => state.failure)
   const copied = useRescueStore((state) => state.copied)
   const [said, setSaid] = useState<{ good: boolean; text: string } | null>(null)
+  // A download started, which is not the same as a file on the disk: see below.
+  const [toConfirm, setToConfirm] = useState(false)
 
   if (failure === null) return null
 
@@ -32,8 +34,12 @@ export function CouldNotOpen() {
     setSaid(null)
     const outcome = await saveCopy(failure.raw, 'daylo-unopened')
     // Only a copy that was really written opens the way to starting again: a closed save
-    // window and a failed save leave everything as it was.
-    if (outcome?.good) useRescueStore.getState().copyWasSaved(failure.raw)
+    // window and a failed save leave everything as it was. And only the save window knows
+    // it was written. A browser download, and Android without a save window, say "saved"
+    // as the download starts, whether or not the file ever arrives, so there the person
+    // says they have it before anything can be deleted.
+    if (outcome?.good && outcome.certain) useRescueStore.getState().copyWasSaved(failure.raw)
+    else if (outcome?.good) setToConfirm(true)
     setSaid(outcome)
   }
 
@@ -108,6 +114,24 @@ export function CouldNotOpen() {
             {said.text}
           </p>
         )}
+
+        {/* One line and no dialog: the person says they have the file. */}
+        {toConfirm && failure.raw !== null ? (
+          <label className="flex min-h-[44px] items-center gap-3 text-sm text-gray-900">
+            <input
+              type="checkbox"
+              checked={canStartAgain}
+              onChange={(event) => {
+                if (failure.raw === null) return
+                if (event.target.checked) useRescueStore.getState().copyWasSaved(failure.raw)
+                else useRescueStore.getState().forgetCopy()
+              }}
+              data-testid="could-not-open-have-it"
+              className="h-5 w-5 rounded border-gray-300 text-emerald-700 focus-visible:ring-2 focus-visible:ring-emerald-500"
+            />
+            I have the saved file
+          </label>
+        ) : null}
 
         {/* The way forward, and the only button in Daylo that deletes on purpose: it does not
             exist until the copy does. Below the line that says the copy was saved, so it is

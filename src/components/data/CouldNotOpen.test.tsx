@@ -150,11 +150,20 @@ describe('starting again with an empty Daylo', () => {
   const START_AGAIN = 'Start again with an empty Daylo'
   const STAYS =
     'The copy you saved stays where you put it. You can import it later if it can be repaired.'
+  const HAVE_IT = 'I have the saved file'
 
   const stranded = () => {
     localStorage.setItem(STORAGE_KEY, STORED)
     useRescueStore.setState({ failure: { reason: 'unreadable', raw: STORED } })
   }
+
+  /** The save window of the installed app answered with where the file went. */
+  const throughTheDialog = () =>
+    saveTextFile.mockResolvedValue({
+      saved: true,
+      viaDialog: true,
+      path: '/home/someone/daylo-unopened.json',
+    })
 
   it('is not offered before the copy is saved', () => {
     stranded()
@@ -163,9 +172,11 @@ describe('starting again with an empty Daylo', () => {
     expect(screen.queryByTestId('could-not-open-start-again')).not.toBeInTheDocument()
     expect(screen.queryByText(START_AGAIN)).not.toBeInTheDocument()
     expect(screen.queryByText(STAYS)).not.toBeInTheDocument()
+    expect(screen.queryByLabelText(HAVE_IT)).not.toBeInTheDocument()
   })
 
-  it('is offered once the copy is saved, with where the copy is', async () => {
+  it('is offered once the save window says where the copy went', async () => {
+    throughTheDialog()
     stranded()
     render(<CouldNotOpen />)
 
@@ -173,6 +184,47 @@ describe('starting again with an empty Daylo', () => {
 
     expect(await screen.findByTestId('could-not-open-start-again')).toHaveTextContent(START_AGAIN)
     expect(screen.getByText(STAYS)).toBeInTheDocument()
+    // Nothing to confirm: the app wrote the file itself and knows where.
+    expect(screen.queryByLabelText(HAVE_IT)).not.toBeInTheDocument()
+  })
+
+  /**
+   * A browser download, and Android without a save window, answer "saved" the moment the
+   * download starts, whether or not a file ever arrives: the save prompt can be cancelled
+   * and the download can fail, and nothing comes back to say so. Deleting on the strength
+   * of that could delete the only copy, so the person says they have the file first.
+   */
+  it('is not offered after a download until the person says they have the file', async () => {
+    stranded()
+    render(<CouldNotOpen />)
+
+    await userEvent.click(screen.getByTestId('could-not-open-save'))
+
+    const haveIt = await screen.findByLabelText(HAVE_IT)
+    expect(haveIt).not.toBeChecked()
+    expect(screen.queryByTestId('could-not-open-start-again')).not.toBeInTheDocument()
+    expect(screen.queryByText(STAYS)).not.toBeInTheDocument()
+
+    await userEvent.click(haveIt)
+
+    expect(await screen.findByTestId('could-not-open-start-again')).toHaveTextContent(START_AGAIN)
+    expect(screen.getByText(STAYS)).toBeInTheDocument()
+
+    // And taken back, it goes again.
+    await userEvent.click(haveIt)
+    expect(screen.queryByTestId('could-not-open-start-again')).not.toBeInTheDocument()
+  })
+
+  // A dialog that says it saved and does not say where is a download for this purpose.
+  it('asks the same when the save window does not say where the copy went', async () => {
+    saveTextFile.mockResolvedValue({ saved: true, viaDialog: true })
+    stranded()
+    render(<CouldNotOpen />)
+
+    await userEvent.click(screen.getByTestId('could-not-open-save'))
+
+    expect(await screen.findByLabelText(HAVE_IT)).toBeInTheDocument()
+    expect(screen.queryByTestId('could-not-open-start-again')).not.toBeInTheDocument()
   })
 
   // Closing the save window is not a copy.
@@ -185,6 +237,7 @@ describe('starting again with an empty Daylo', () => {
 
     await waitFor(() => expect(saveTextFile).toHaveBeenCalledOnce())
     expect(screen.queryByTestId('could-not-open-start-again')).not.toBeInTheDocument()
+    expect(screen.queryByLabelText(HAVE_IT)).not.toBeInTheDocument()
   })
 
   it('is not offered when the copy could not be made', async () => {
@@ -196,13 +249,15 @@ describe('starting again with an empty Daylo', () => {
 
     expect(await screen.findByTestId('could-not-open-failed')).toBeInTheDocument()
     expect(screen.queryByTestId('could-not-open-start-again')).not.toBeInTheDocument()
+    expect(screen.queryByLabelText(HAVE_IT)).not.toBeInTheDocument()
   })
 
   /**
    * Only the one key. Everything else Daylo or anybody keeps on this origin is not what
    * failed and is not this button's to take.
    */
-  it('removes only the stored data, then opens Daylo again', async () => {
+  it('replaces only the stored data, then opens Daylo again', async () => {
+    throughTheDialog()
     stranded()
     localStorage.setItem('something-else', 'kept')
     render(<CouldNotOpen />)
@@ -210,15 +265,31 @@ describe('starting again with an empty Daylo', () => {
     await userEvent.click(screen.getByTestId('could-not-open-save'))
     await userEvent.click(await screen.findByTestId('could-not-open-start-again'))
 
-    expect(localStorage.getItem(STORAGE_KEY)).toBeNull()
+    const left = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? 'null')
+    expect(left.state.activities).toBeUndefined()
+    expect(left.state.checkinEnabled).toBe(false)
     expect(localStorage.getItem('something-else')).toBe('kept')
     expect(reopen).toHaveBeenCalledOnce()
   })
+
+  it('works the same after a download the person confirmed', async () => {
+    stranded()
+    render(<CouldNotOpen />)
+
+    await userEvent.click(screen.getByTestId('could-not-open-save'))
+    await userEvent.click(await screen.findByLabelText(HAVE_IT))
+    await userEvent.click(await screen.findByTestId('could-not-open-start-again'))
+
+    expect(localStorage.getItem(STORAGE_KEY)).not.toBe(STORED)
+    expect(reopen).toHaveBeenCalledOnce()
+  })
+
   /**
    * When starting again refuses, nothing was removed, and the screen says so rather than
    * leave a pressed button that did nothing.
    */
   it('says so when it could not start again, and leaves the data where it was', async () => {
+    throughTheDialog()
     stranded()
     render(<CouldNotOpen />)
 

@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { useCalendarStore, STORAGE_KEY, PERSIST_VERSION } from './index'
 import { useRescueStore } from './rescue'
 import { startAgain } from '../lib/rescueCopy'
+import { justUpdated, THIS_VERSION } from '../lib/whatsNew'
 
 const reopen = vi.hoisted(() => vi.fn())
 vi.mock('../lib/reopen', () => ({ reopen }))
@@ -606,8 +607,11 @@ describe('after starting again', () => {
     localStorage.clear()
   })
 
-  it('opens an empty Daylo, not the rescue screen again', async () => {
-    const stored = '{"state":{"activities":[{"id":"a"}],"logs":[trunc'
+  /**
+   * The rescue screen, the copy, starting again, and the next launch, from what was stored.
+   * Hands back the store as that next launch opened it.
+   */
+  const startAgainFrom = async (stored: string) => {
     localStorage.setItem(STORAGE_KEY, stored)
     await useCalendarStore.persist.rehydrate()
     expect(useRescueStore.getState().failure).not.toBeNull()
@@ -622,13 +626,50 @@ describe('after starting again', () => {
     // nothing: a fresh page starts from its initial state without writing it.
     useCalendarStore.setState(useCalendarStore.getInitialState(), true)
     useRescueStore.setState({ failure: null, copied: null })
-    expect(localStorage.getItem(STORAGE_KEY)).toBeNull()
     await useCalendarStore.persist.rehydrate()
 
     expect(useRescueStore.getState().failure).toBeNull()
     expect(useCalendarStore.getState()._hasHydrated).toBe(true)
     expect(useCalendarStore.getState().activities).toEqual([])
     expect(useCalendarStore.getState().logs).toEqual([])
-    expect(useCalendarStore.getState()._checkinStart).toBe('new')
+    return useCalendarStore.getState()
+  }
+  // A value that parses and still did not open: a version this build cannot read.
+  const storedWith = (state: Record<string, unknown>) =>
+    JSON.stringify({ state: { activities: [{ id: 'a' }], ...state }, version: 7 })
+
+  /**
+   * 'new' is what App answers by turning the check-in on (startCheckinOnNewInstall). After
+   * starting again it is 'decided', and off, unless it was plainly on before.
+   */
+  it('opens an empty Daylo with the check-in still off when it was off', async () => {
+    const opened = await startAgainFrom(storedWith({ checkinEnabled: false }))
+
+    expect(opened._checkinStart).toBe('decided')
+    expect(opened.checkinEnabled).toBe(false)
+  })
+
+  it('opens an empty Daylo with the check-in off when what was stored could not be read', async () => {
+    const opened = await startAgainFrom('{"state":{"activities":[{"id":"a"}],"logs":[trunc')
+
+    expect(opened._checkinStart).toBe('decided')
+    expect(opened.checkinEnabled).toBe(false)
+  })
+
+  it('opens an empty Daylo with the check-in on, as the same copy, when it was on', async () => {
+    const opened = await startAgainFrom(
+      storedWith({ checkinEnabled: true, checkinId: 'id-of-this-copy' })
+    )
+
+    expect(opened._checkinStart).toBe('decided')
+    expect(opened.checkinEnabled).toBe(true)
+    expect(opened.checkinId).toBe('id-of-this-copy')
+  })
+
+  // And it is not taken for an update: the card that says what changed stays away.
+  it('opens as this version, not as one updated from an older one', async () => {
+    const opened = await startAgainFrom(storedWith({ checkinEnabled: false }))
+
+    expect(justUpdated(opened._checkinStart, opened.lastVersionRan, THIS_VERSION)).toBe(false)
   })
 })
