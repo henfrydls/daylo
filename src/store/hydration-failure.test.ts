@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
-import { useCalendarStore, STORAGE_KEY, PERSIST_VERSION } from './index'
+import { useCalendarStore, STORAGE_KEY, PERSIST_VERSION, LOOKS } from './index'
 import { useRescueStore } from './rescue'
 
 /**
@@ -431,7 +431,8 @@ describe('a stored value that will not open', () => {
     /**
      * Every field this build writes is checked, so a field added later cannot be left out
      * of the rule by accident: each one, given a value no field of the store can hold,
-     * has to send the state to the rescue screen.
+     * has to send the state to the rescue screen, or, for the looks chosen in Settings
+     * (#322), open as the default.
      */
     it('checks every field it writes', async () => {
       vi.spyOn(console, 'warn').mockImplementation(() => {})
@@ -447,7 +448,16 @@ describe('a stored value that will not open', () => {
           JSON.stringify({ state: { [field]: { not: 'this' } }, version: 0 })
         )
         await useCalendarStore.persist.rehydrate()
-        if (useRescueStore.getState().failure === null) unchecked.push(field)
+        const refused = useRescueStore.getState().failure !== null
+        const asDefault =
+          (LOOKS as readonly string[]).includes(field) &&
+          !refused &&
+          (useCalendarStore.getState() as unknown as Record<string, unknown>)[field] ===
+            (useCalendarStore.getInitialState() as unknown as Record<string, unknown>)[field]
+        if (!refused && !asDefault) unchecked.push(field)
+        // A look that opened writes the state back, and while that write waits the adapter
+        // answers with it rather than with the disk: let it land before the next field.
+        if (!refused) await new Promise((done) => setTimeout(done, 20))
       }
 
       expect(unchecked).toEqual([])

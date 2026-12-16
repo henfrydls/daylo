@@ -60,6 +60,14 @@ export function worthRescuing(raw: string | null): boolean {
 }
 
 /**
+ * The looks somebody chooses in Settings: the color of a done day (#207) and the place of
+ * the activities button (#209). A wrong value in one of these opens as the default instead
+ * of the rescue screen (#322), because a preference is not worth keeping somebody from
+ * their data. Every other field this build writes is checked by wrongField.
+ */
+export const LOOKS = ['doneColor', 'activitiesButton'] as const
+
+/**
  * The first field of a stored state that this build cannot draw, as a path such as
  * `logs[3].date`, or null when every field it reads is fine (#276).
  *
@@ -141,13 +149,6 @@ function wrongField(stored: Record<string, unknown>): string | null {
     stored.yearMode !== 'byActivity'
   ) {
     return 'yearMode'
-  }
-
-  // Any string: an id from a later build is drawn as the default, not refused.
-  if (stored.doneColor !== undefined && typeof stored.doneColor !== 'string') return 'doneColor'
-  // The same for the place of the activities button (#209): a later place opens at the top.
-  if (stored.activitiesButton !== undefined && typeof stored.activitiesButton !== 'string') {
-    return 'activitiesButton'
   }
 
   const attempt = stored.checkinLastAttempt
@@ -1103,6 +1104,14 @@ export const useCalendarStore = create<CalendarState>()(
         // (1.3.0 to 1.5.x). Nothing reads it, and it never decided whether the check-in is on:
         // that is the presence of checkinEnabled, read just below.
         delete (stored as Record<string, unknown>).checkinNoticeSeen
+        // The two looks somebody chooses in Settings (#207, #209). Any string is kept: an id
+        // from a later build is drawn as the default and left as it was. Anything else is
+        // dropped, so the default comes in from current (#322): a color or the place of a
+        // button is not a reason to keep somebody from their data.
+        // Dropped on purpose, not refused: see LOOKS.
+        for (const look of LOOKS) {
+          if (look in stored && typeof stored[look] !== 'string') delete stored[look]
+        }
         // The right keys holding values this build cannot draw (#276). Thrown for the same reason as
         // above: the rescue screen comes up, and nothing is set, so nothing is written.
         const wrong = wrongField(stored as Record<string, unknown>)
