@@ -245,7 +245,7 @@ export const ActivityList = memo(function ActivityList() {
             ) : (
               <li
                 key={activity.id}
-                className="flex items-center justify-between p-2 sm:p-3 rounded-lg hover:bg-gray-50 has-focus-visible:bg-gray-50 transition-colors group"
+                className="relative flex items-center justify-between p-2 sm:p-3 rounded-lg hover:bg-gray-50 has-focus-visible:bg-gray-50 transition-colors group"
                 style={{
                   animation: 'view-fade 200ms var(--ease-emphasized-decel) both',
                   animationDelay: `${index * 30}ms`,
@@ -259,12 +259,19 @@ export const ActivityList = memo(function ActivityList() {
                     style={{ backgroundColor: activity.color }}
                     aria-hidden="true"
                   />
-                  <span className="text-gray-900 font-medium text-sm sm:text-base truncate">
+                  {/* The whole name on hover, for one long enough to be cut anyway. */}
+                  <span
+                    className="text-gray-900 font-medium text-sm sm:text-base truncate"
+                    title={activity.name}
+                  >
                     {activity.name}
                   </span>
                 </div>
-                {/* Always visible on mobile (touch devices), hover-only on desktop */}
-                <div className="flex items-center gap-1 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100 transition-opacity flex-shrink-0">
+                {/* Always visible on mobile (touch devices), hover-only on desktop. Where
+                    they hide, they sit over the end of the row on a fade of the row's hover
+                    color instead of keeping their width, so a name has the whole row while
+                    nothing is hovered (#216). */}
+                <div className="flex items-center gap-1 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100 transition-opacity flex-shrink-0 sm:absolute sm:inset-y-0 sm:right-0 sm:rounded-r-lg sm:pr-3 sm:pl-8 sm:bg-linear-to-l sm:from-gray-50 sm:from-70% sm:to-transparent">
                   <button
                     onClick={() => handleEdit(activity)}
                     className="p-2.5 sm:p-1.5 rounded-lg text-gray-400 hover:text-gray-600 hover:bg-gray-100 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus:opacity-100 min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0 flex items-center justify-center"
