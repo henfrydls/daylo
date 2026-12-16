@@ -443,6 +443,42 @@ describe('where a session ends (#326)', BUDGET, () => {
     expect(useCalendarStore.getState()._feedbackAsked).toBe(false)
   })
 
+  // The same for the APK's update sheet, and for the question somebody asked for.
+  it('keeps the next session for the update sheet still open', async () => {
+    platform.published = '1.6.2'
+    render(<App />)
+    expect(await screen.findByTestId('update-sheet')).toBeInTheDocument()
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, UPDATE_SHEET_ARMS_AFTER + 50))
+    })
+    await act(async () => owedTheQuestion())
+    await tickToday()
+
+    await awayFor(31)
+    await userEvent.click(screen.getByTestId('update-sheet-later'))
+    await pastTheLeaving()
+
+    expect(question()).not.toBeInTheDocument()
+  })
+
+  it('keeps the next session for the question somebody asked for, still open', async () => {
+    owedTheReminderOffer()
+    render(<App />)
+    await settle()
+    await openSettings()
+    await userEvent.click(await screen.findByTestId('settings-feedback'))
+    expect(await screen.findByTestId('feedback-rating')).toBeInTheDocument()
+
+    await awayFor(31)
+    await tickToday()
+    await userEvent.click(screen.getByLabelText('Close modal'))
+    await pastTheLeaving()
+    fireEvent.click(screen.getByTestId('settings-close'))
+    await pastTheLeaving()
+
+    expect(reminderOffer()).not.toBeInTheDocument()
+  })
+
   // Nor does the reminder offer come up beside the update card still on screen.
   it('keeps the reminder offer away from the update card still on screen', async () => {
     platform.source = null
@@ -459,6 +495,30 @@ describe('where a session ends (#326)', BUDGET, () => {
 
     expect(screen.getByTestId('update-notice')).toBeInTheDocument()
     expect(reminderOffer()).not.toBeInTheDocument()
+  })
+
+  it('keeps the next day for the reminder offer still open when the day changes', async () => {
+    owedTheReminderOffer()
+    owedTheQuestion()
+    vi.useFakeTimers({ toFake: ['Date'] })
+    render(<App />)
+    await settle()
+    await tickToday()
+    expect(await screen.findByText('Remind me each evening?')).toBeInTheDocument()
+
+    const tomorrow = new Date()
+    tomorrow.setDate(tomorrow.getDate() + 1)
+    tomorrow.setHours(9, 0, 0, 0)
+    vi.setSystemTime(tomorrow)
+    await act(async () => {
+      window.dispatchEvent(new Event('focus'))
+    })
+    await settle()
+    await userEvent.click(screen.getByText('Not now'))
+    await pastTheLeaving()
+
+    expect(question()).not.toBeInTheDocument()
+    expect(useCalendarStore.getState()._feedbackAsked).toBe(false)
   })
 
   it('ends when the day changes with the app open', async () => {
