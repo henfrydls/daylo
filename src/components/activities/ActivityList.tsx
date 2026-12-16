@@ -282,13 +282,14 @@ export const ActivityList = memo(function ActivityList() {
                     {activity.name}
                   </span>
                 </div>
-                {/* Shown on a phone and wherever there is a touch screen, as on a tablet or a
-                    touch laptop, where they keep their own place and a finger's size.
-                    Hover-only from sm on a computer without one: there they sit over the end
-                    of the row on a fade of the row's hover color instead of keeping their
-                    width, so a name has the whole row while nothing is hovered (#216).
-                    Hidden for a finger, they were invisible and still took a tap, over the
-                    end of the name. */}
+                {/* On a phone and wherever there is a touch screen, as on a tablet or a touch
+                    laptop, one button is shown, the pencil, which keeps its own place and a
+                    finger's size; deleting is in the form it opens (#333). On a computer
+                    without one, edit and delete are both there, hover-only from sm: they sit
+                    over the end of the row on a fade of the row's hover color instead of
+                    keeping their width, so a name has the whole row while nothing is hovered
+                    (#216). Hidden for a finger, they were invisible and still took a tap, over
+                    the end of the name. */}
                 <div className="flex items-center gap-1 opacity-100 sm:no-touch:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100 transition-opacity flex-shrink-0 sm:no-touch:absolute sm:no-touch:inset-y-0 sm:no-touch:right-0 sm:no-touch:rounded-r-lg sm:no-touch:pr-3 sm:no-touch:pl-8 sm:no-touch:bg-linear-to-l sm:no-touch:from-gray-50 sm:no-touch:from-70% sm:no-touch:to-transparent">
                   <button
                     onClick={() => handleEdit(activity)}
