@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import { persist, createJSONStorage, type StateStorage } from 'zustand/middleware'
 import type { Activity, ActivityLog } from '../types'
+import type { Notice } from '../lib/notices'
 import { formatDate, generateId, parseDateString } from '../lib/dates'
 import { DEFAULT_DONE_COLOR, firstFreeColor } from '../lib/colors'
 import { activityFault, isPlainObject, logFault } from '../lib/recordShape'
@@ -512,10 +513,11 @@ interface CalendarState {
    */
   _openTodayAsked: boolean
   /**
-   * Whether the one-time reminder offer has been made in this session. Not persisted. The
-   * invitation to write wants the same moment and stands down once this is taken.
+   * The notice that has had this session, of the ones that take it here (lib/notices.ts),
+   * or null. Not persisted. Once one has it, nothing else puts itself until the next
+   * launch (#326).
    */
-  _offerThisSession: 'reminder' | null
+  _offerThisSession: Notice | null
   /**
    * What the stored state says about the check-in, decided once while hydrating and not
    * persisted:
@@ -630,8 +632,8 @@ interface CalendarState {
   /** This version has run here (#194). */
   markVersionRan: (version: string) => void
   setUpdatesEnabled: (enabled: boolean) => void
-  /** Takes this session's offer slot, if nobody has taken it. */
-  claimOffer: (kind: 'reminder') => void
+  /** Takes this session's notice, if nobody has taken it. */
+  claimOffer: (kind: Notice) => void
 
   // Check-in
   /** The switch and the number together, because they are one fact. */

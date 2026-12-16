@@ -2,6 +2,7 @@ import { differenceInCalendarDays, isValid, parseISO } from 'date-fns'
 import { invoke, isTauri } from '@tauri-apps/api/core'
 import { formatDate } from './dates'
 import type { ActivityLog } from '../types'
+import type { Notice } from './notices'
 
 /**
  * The letter the menu opens, already addressed and already started.
@@ -35,7 +36,8 @@ export interface FeedbackInviteInput {
   logs: ActivityLog[]
   feedbackInviteSeen: boolean
   loggedThisSession: boolean
-  offerThisSession: 'reminder' | null
+  /** Another notice that has had this session (lib/notices.ts), or null. */
+  offerThisSession: Notice | null
   reminderOfferPending: boolean
 }
 
