@@ -277,13 +277,24 @@ describe('the card that goes by itself', { timeout: 30_000 }, () => {
     localStorage.clear()
     vi.spyOn(console, 'error').mockImplementation(() => {})
     setItem = vi.spyOn(Storage.prototype, 'setItem')
+    // jsdom says the window never has the focus; a browser in use says it has.
+    vi.spyOn(document, 'hasFocus').mockReturnValue(true)
   })
 
   afterEach(() => {
     cleanup()
     vi.useRealTimers()
     vi.restoreAllMocks()
+    // Back to the document's own answer, after a test that hid the page.
+    Reflect.deleteProperty(document, 'visibilityState')
   })
+
+  /** The page hidden or shown, as when the app goes to the background and comes back. */
+  const pageIs = (state: 'hidden' | 'visible') =>
+    act(() => {
+      Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => state })
+      document.dispatchEvent(new Event('visibilitychange'))
+    })
 
   const refuseWrites = () => {
     setItem.mockImplementation(() => {
@@ -424,5 +435,108 @@ describe('the card that goes by itself', { timeout: 30_000 }, () => {
 
     act(() => screen.getByRole('button', { name: 'Export a backup' }).focus())
     expect(screen.getByTestId('save-notice-ring').style.animationPlayState).toBe('paused')
+  })
+
+  // The ring starts again with the time: a new drawing, full, not the old one carrying on.
+  it('draws the ring afresh when the pointer or the focus lets go', async () => {
+    const { card } = await cardUp()
+    const ring = () => screen.getByTestId('save-notice-ring')
+
+    const first = ring()
+    fireEvent.pointerEnter(card()!)
+    expect(ring()).toBe(first)
+    fireEvent.pointerLeave(card()!)
+    const second = ring()
+    expect(second).not.toBe(first)
+
+    act(() => screen.getByRole('button', { name: 'Export a backup' }).focus())
+    expect(ring()).toBe(second)
+    act(() => screen.getByRole('button', { name: 'Outside' }).focus())
+    expect(ring()).not.toBe(second)
+  })
+
+  // A write that fails as the app goes to the background (the store writes at once on
+  // pagehide and on visibilitychange) puts the card up where nobody sees it. Counted from
+  // there, it would be gone, and quiet for five minutes, before anybody came back.
+  it('counts only while the page can be seen, and has ten whole seconds when it comes back', async () => {
+    pageIs('hidden')
+    const { wait, card } = await cardUp()
+    const first = screen.getByTestId('save-notice-ring')
+    expect(first.style.animationPlayState).toBe('paused')
+
+    wait(60_000)
+    expect(card()).toBeInTheDocument()
+
+    pageIs('visible')
+    expect(screen.getByTestId('save-notice-ring')).not.toBe(first)
+    expect(screen.getByTestId('save-notice-ring').style.animationPlayState).toBe('running')
+    wait(9_999)
+    expect(card()).toBeInTheDocument()
+    wait(1)
+    expect(card()).not.toBeInTheDocument()
+  })
+
+  it('stops again when the page is hidden while it counts', async () => {
+    const { wait, card } = await cardUp()
+
+    wait(5_000)
+    pageIs('hidden')
+    wait(60_000)
+    expect(card()).toBeInTheDocument()
+    pageIs('visible')
+    wait(9_999)
+    expect(card()).toBeInTheDocument()
+    wait(1)
+    expect(card()).not.toBeInTheDocument()
+  })
+
+  // Tab to Export, then switch to another window: the window loses the focus, but inside
+  // the page it is still on Export, and it is there when the person comes back.
+  it('keeps counting stopped when the window loses the focus with the focus in the card', async () => {
+    const { wait, card } = await cardUp()
+    const exportButton = screen.getByRole('button', { name: 'Export a backup' })
+    act(() => exportButton.focus())
+
+    vi.spyOn(document, 'hasFocus').mockReturnValue(false)
+    fireEvent.focusOut(exportButton, { relatedTarget: null })
+    wait(20_000)
+    expect(card()).toBeInTheDocument()
+    expect(document.activeElement).toBe(exportButton)
+  })
+
+  // Should it ever go with the focus inside, the focus goes where the cross would send it,
+  // not to the page's body. Not reached by a person any more (the focus inside stops the
+  // time), so forced: the card is told the focus left, and the focus stays on Export.
+  it('gives the focus back, as the cross does, if it goes with the focus inside', async () => {
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue({
+      top: 200,
+      bottom: 240,
+      left: 0,
+      right: 100,
+      x: 0,
+      y: 200,
+      width: 100,
+      height: 40,
+    } as DOMRect)
+    const { useCalendarStore } = await import('./index')
+    const { useSaveNotice } = await import('./saveNotice')
+    const { SaveNotice } = await import('../components/data/SaveNotice')
+    const Shown = () => (useSaveNotice((s) => s.up) ? <SaveNotice onExport={() => {}} /> : null)
+    render(<button>Outside</button>)
+    const outside = screen.getByRole('button', { name: 'Outside' })
+    act(() => outside.focus())
+    refuseWrites()
+    useCalendarStore.getState().addActivity('Run')
+    vi.advanceTimersByTime(10)
+    render(<Shown />)
+
+    const exportButton = screen.getByRole('button', { name: 'Export a backup' })
+    act(() => exportButton.focus())
+    fireEvent.focusOut(exportButton, { relatedTarget: outside })
+    expect(document.activeElement).toBe(exportButton)
+
+    act(() => void vi.advanceTimersByTime(10_000))
+    expect(screen.queryByTestId('save-notice')).not.toBeInTheDocument()
+    expect(document.activeElement).toBe(outside)
   })
 })

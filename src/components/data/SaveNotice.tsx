@@ -26,7 +26,8 @@ import { frontTrap } from '../../hooks/useFocusTrap'
  * cross: when it comes back, after five minutes if the writes still fail, and when it goes
  * at once because the disk works again, is the storage adapter's business
  * (createDeferredStorage). The time stops while somebody has the pointer, a finger or the
- * focus on the card, so that nobody loses Export while reaching for it.
+ * focus on the card, so that nobody loses Export while reaching for it, and it only runs
+ * while the app can be seen: back from the background, the card has ten whole seconds.
  *
  * Always pinned to the top of the screen, over everything, at any scroll: the likeliest
  * moment for a write to fail is a tick in the day sheet, and on a phone the Year view is
@@ -65,6 +66,35 @@ function inView(node: Element | null): node is HTMLElement {
   return box.bottom > under && box.top < window.innerHeight
 }
 
+/**
+ * Where the focus goes when the card goes, or null to leave it where it is. Only when the
+ * focus was in the card, or a key pressed one of its buttons: a press that never gave the
+ * card the focus leaves it alone. Then back to where it was, if that is on screen; else
+ * the view's title, if that is. With a sheet, Settings or a dialog open, the page behind
+ * is out of reach, so the same two questions are asked of the trap in front only: where
+ * it was, if that is inside it, else the first thing in it; else it stays where it is.
+ */
+function whereTheFocusGoes(
+  card: HTMLElement | null,
+  back: Element | null,
+  byKey: boolean
+): HTMLElement | null {
+  const hadFocus = card?.contains(document.activeElement) ?? false
+  if (!hadFocus && !byKey) return null
+  const front = frontTrap()
+  if (front !== null) {
+    if (inView(back) && front.contains(back)) return back
+    const first = nextTabbable(front, null, false)
+    return first !== null && reachable(first) ? first : null
+  }
+  if (inView(back)) return back
+  const title = onScreen(TITLE)
+  return inView(title) ? title : null
+}
+
+/** Whether the page can be seen: not in the background, not behind another app. */
+const pageSeen = () => document.visibilityState === 'visible'
+
 export function SaveNotice({ onExport }: SaveNoticeProps) {
   const close = useSaveNotice((s) => s.close)
   const ref = useRef<HTMLElement>(null)
@@ -76,17 +106,25 @@ export function SaveNotice({ onExport }: SaveNoticeProps) {
   // the card must not go.
   const [pointerOn, setPointerOn] = useState(false)
   const [focusIn, setFocusIn] = useState(false)
-  const held = pointerOn || focusIn
+  // The time only runs while the page can be seen. A write that fails as the app goes to
+  // the background (the store writes at once on pagehide and visibilitychange) puts the
+  // card up where nobody sees it; counted from there, it would be gone, and quiet for five
+  // minutes, before anybody came back to read it.
+  const [seen, setSeen] = useState(pageSeen)
+  const held = pointerOn || focusIn || !seen
   // Counts the times the time started again, so that the ring is drawn afresh and full.
   const [round, setRound] = useState(0)
 
-  // Through the same close as the cross, so the five minutes before it comes back count
-  // from here. The focus is left alone: it cannot be in the card, which stops the time.
+  // Back in view: ten whole seconds again, and the ring full again.
   useEffect(() => {
-    if (held) return
-    const timer = setTimeout(close, SAVE_NOTICE_MS)
-    return () => clearTimeout(timer)
-  }, [held, close])
+    const onVisibility = () => {
+      const now = pageSeen()
+      setSeen(now)
+      if (now) setRound((n) => n + 1)
+    }
+    document.addEventListener('visibilitychange', onVisibility)
+    return () => document.removeEventListener('visibilitychange', onVisibility)
+  }, [])
 
   // The last of the two to let go starts the time again, and the ring with it.
   const letGo = (which: 'pointer' | 'focus') => {
@@ -98,6 +136,9 @@ export function SaveNotice({ onExport }: SaveNoticeProps) {
   }
   const onBlur = (event: ReactFocusEvent<HTMLElement>) => {
     // From Export to the cross is still inside: only a focus that leaves the card lets go.
+    // So is a switch to another window: the window lost the focus, but inside the page it
+    // is still on the card, and it is there when the person comes back.
+    if (!document.hasFocus()) return
     if (!ref.current?.contains(event.relatedTarget as Node | null)) letGo('focus')
   }
 
@@ -114,31 +155,23 @@ export function SaveNotice({ onExport }: SaveNoticeProps) {
     return () => document.removeEventListener('focusin', onFocusIn)
   }, [])
 
-  // Where the focus goes when the card goes, or null to leave it where it is. Only when the
-  // focus was in the card, or a key pressed one of its buttons: a press that never gave the
-  // card the focus leaves it alone. Then back to where it was, if that is on screen; else
-  // the view's title, if that is. With a sheet, Settings or a dialog open, the page behind
-  // is out of reach, so the same two questions are asked of the trap in front only: where
-  // it was, if that is inside it, else the first thing in it; else it stays where it is.
-  const whereTheFocusGoes = (event: MouseEvent<HTMLButtonElement>): HTMLElement | null => {
-    const hadFocus = ref.current?.contains(document.activeElement) ?? false
-    // A click with no pointer behind it is Enter or Space on the button.
-    const byKey = event.detail === 0
-    if (!hadFocus && !byKey) return null
-    const back = before.current
-    const front = frontTrap()
-    if (front !== null) {
-      if (inView(back) && front.contains(back)) return back
-      const first = nextTabbable(front, null, false)
-      return first !== null && reachable(first) ? first : null
-    }
-    if (inView(back)) return back
-    const title = onScreen(TITLE)
-    return inView(title) ? title : null
-  }
+  // Through the same close as the cross, so the five minutes before it comes back count
+  // from here. The focus in the card stops the time, so it is normally elsewhere and left
+  // alone; should the card go with the focus in it all the same, the focus goes where the
+  // cross would send it, and not to the page's body.
+  useEffect(() => {
+    if (held) return
+    const timer = setTimeout(() => {
+      const next = whereTheFocusGoes(ref.current, before.current, false)
+      if (next !== null) giveFocusBack(next)
+      close()
+    }, SAVE_NOTICE_MS)
+    return () => clearTimeout(timer)
+  }, [held, close])
 
   const leave = (event: MouseEvent<HTMLButtonElement>) => {
-    const next = whereTheFocusGoes(event)
+    // A click with no pointer behind it is Enter or Space on the button.
+    const next = whereTheFocusGoes(ref.current, before.current, event.detail === 0)
     // First, so that whatever opens next (Export's dialog) takes it from there and gives it
     // back there when it closes, and not to a button that is no longer on the page.
     if (next !== null) giveFocusBack(next)
