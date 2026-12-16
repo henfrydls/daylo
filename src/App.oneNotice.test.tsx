@@ -1,5 +1,5 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { act, fireEvent, render, screen } from '@testing-library/react'
+import { describe, it, expect, vi, beforeAll, afterAll, beforeEach, afterEach } from 'vitest'
+import { act, configure, fireEvent, getConfig, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import App from './App'
 import { useCalendarStore } from './store'
@@ -12,7 +12,10 @@ import { formatDate } from './lib/dates'
  * is open (#326). The notices: the question with stars, the reminder offer, the loose APK's
  * update sheet, the update card above the calendar on a desktop, and the card that says
  * what changed. A notice somebody opens themselves, the question from "Send feedback", is
- * not that one notice, and closing it does not bring up another.
+ * never held back, and closing it does not bring up another.
+ *
+ * A session ends when the day changes, or when somebody comes back after more than half an
+ * hour away: a window left open all week is many sessions, not one.
  *
  * Mocked at the platform's door as in App.updateSheet.test.tsx, so everything above it
  * decides for real.
@@ -107,7 +110,49 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.restoreAllMocks()
+  vi.useRealTimers()
+  setVisibility('visible')
 })
+
+/**
+ * The time each test here may take. These render the whole App and wait for real dialogs to
+ * leave, half a second each, several times a test: about two seconds on a quiet machine,
+ * and up to twenty under load, as on CI's two cores. Past the default five, Vitest fails
+ * the test but does not stop it, and its act() calls run on into the next test, which then
+ * finds an empty page: one slow test took the whole file with it.
+ */
+const BUDGET = { timeout: 30_000 }
+
+// For the same reason, what is awaited (the question and Import arrive in chunks loaded on
+// demand, a backup is read from a file) may take longer than Testing Library's one second.
+// A wait ends as soon as the thing is there, so this costs nothing when the machine is
+// quiet, and changes nothing that is checked to be absent.
+let waitedBefore: number
+beforeAll(() => {
+  waitedBefore = getConfig().asyncUtilTimeout
+  configure({ asyncUtilTimeout: 10_000 })
+})
+afterAll(() => configure({ asyncUtilTimeout: waitedBefore }))
+
+/** What the page says about whether it is on screen, as the browser would. */
+function setVisibility(state: 'visible' | 'hidden') {
+  Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => state })
+}
+
+/** The window hidden, and back `minutes` later by the clock. */
+async function awayFor(minutes: number) {
+  setVisibility('hidden')
+  await act(async () => {
+    document.dispatchEvent(new Event('visibilitychange'))
+  })
+  const now = Date.now()
+  vi.spyOn(Date, 'now').mockReturnValue(now + minutes * 60 * 1000)
+  setVisibility('visible')
+  await act(async () => {
+    document.dispatchEvent(new Event('visibilitychange'))
+  })
+  await settle()
+}
 
 /** Long enough for the platform to answer twice: how it was installed, then the manifest. */
 async function settle() {
@@ -162,7 +207,7 @@ async function openSettings() {
   return screen.findByTestId('settings')
 }
 
-describe('one notice a session that nobody asked for (#326)', () => {
+describe('one notice a session that nobody asked for (#326)', BUDGET, () => {
   // Seen on Android: the question opened from "Send feedback", closed, and the reminder
   // offer came up behind it.
   it('does not bring up the reminder offer after the question somebody asked for', async () => {
@@ -278,5 +323,70 @@ describe('one notice a session that nobody asked for (#326)', () => {
       'Settings, update available'
     )
     expect(useCalendarStore.getState().updateNoticeSeenFor).toBeNull()
+  })
+})
+
+/** The loose APK's sheet up and closed with Later, the reminder offer owed. */
+async function theSheetCameAndWent() {
+  platform.published = '1.6.2'
+  owedTheReminderOffer()
+  render(<App />)
+  expect(await screen.findByTestId('update-sheet')).toBeInTheDocument()
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, UPDATE_SHEET_ARMS_AFTER + 50))
+  })
+  await userEvent.click(screen.getByTestId('update-sheet-later'))
+  await pastTheLeaving()
+}
+
+// Daylo is left open for days on a desktop and waits in the background on Android. A
+// session that lasted as long as the process would let the update card on Monday keep
+// everything else down all week.
+describe('where a session ends (#326)', BUDGET, () => {
+  it('ends when somebody comes back after more than half an hour away', async () => {
+    await theSheetCameAndWent()
+
+    await awayFor(31)
+    await tickToday()
+
+    expect(await screen.findByText('Remind me each evening?')).toBeInTheDocument()
+  })
+
+  it('goes on when somebody comes back within half an hour', async () => {
+    await theSheetCameAndWent()
+
+    await awayFor(29)
+    await tickToday()
+    await pastTheLeaving()
+
+    expect(reminderOffer()).not.toBeInTheDocument()
+  })
+
+  it('ends when the day changes with the app open', async () => {
+    platform.source = null
+    platform.format = 'appimage'
+    remindersAvailable.mockResolvedValue(false)
+    checkinFields.mockResolvedValue({ version: '1.6.1', os: 'linux', source: 'appimage' })
+    check.mockResolvedValue({ version: '1.6.2', download: vi.fn(), install: vi.fn() })
+    owedTheQuestion()
+    vi.useFakeTimers({ toFake: ['Date'] })
+    render(<App />)
+    expect(await screen.findByTestId('update-notice')).toBeInTheDocument()
+    await userEvent.click(screen.getByTestId('update-notice-later'))
+    await pastTheLeaving()
+
+    // The next morning, noticed the way the app notices it: the window taking the focus.
+    const tomorrow = new Date()
+    tomorrow.setDate(tomorrow.getDate() + 1)
+    tomorrow.setHours(9, 0, 0, 0)
+    vi.setSystemTime(tomorrow)
+    await act(async () => {
+      window.dispatchEvent(new Event('focus'))
+    })
+    await settle()
+    expect(useCalendarStore.getState().selectedDate).toBeNull()
+    await tickToday()
+
+    expect(await screen.findByTestId('feedback-rating')).toBeInTheDocument()
   })
 })
