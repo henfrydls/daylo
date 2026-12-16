@@ -73,7 +73,7 @@ export async function saveCopy(raw: string, prefix: string): Promise<CopyOutcome
  */
 export function startAgain(): boolean {
   const { failure, copied } = useRescueStore.getState()
-  if (failure === null || failure.raw === null) return false
+  if (failure === null) return false
   if (copied === null || copied !== failure.raw) return false
   if (readStoredAsIs() !== copied) return false
 

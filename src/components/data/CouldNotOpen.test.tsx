@@ -214,6 +214,26 @@ describe('starting again with an empty Daylo', () => {
     expect(localStorage.getItem('something-else')).toBe('kept')
     expect(reopen).toHaveBeenCalledOnce()
   })
+  /**
+   * When starting again refuses, nothing was removed, and the screen says so rather than
+   * leave a pressed button that did nothing.
+   */
+  it('says so when it could not start again, and leaves the data where it was', async () => {
+    stranded()
+    render(<CouldNotOpen />)
+
+    await userEvent.click(screen.getByTestId('could-not-open-save'))
+    const button = await screen.findByTestId('could-not-open-start-again')
+    // Something wrote to the disk after the copy was made: the copy is no longer of it.
+    localStorage.setItem(STORAGE_KEY, `${STORED}, and more since`)
+    await userEvent.click(button)
+
+    expect(screen.getByTestId('could-not-open-failed')).toHaveTextContent(
+      'Daylo could not start again. Your data is still on this device.'
+    )
+    expect(localStorage.getItem(STORAGE_KEY)).toBe(`${STORED}, and more since`)
+    expect(reopen).not.toHaveBeenCalled()
+  })
 })
 
 /**
