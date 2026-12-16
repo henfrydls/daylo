@@ -606,6 +606,39 @@ describe('after the first answer', () => {
     expect(sheet()).not.toBeInTheDocument()
   })
 
+  // The sheet had the session: a newer version found later in it brings it back, even with
+  // the question or the reminder offer owed, since neither may put itself in that session.
+  it('comes back for a newer version with the question owed and held back', async () => {
+    render(<App />)
+    await sheetUp()
+    await act(async () => owedTheQuestion())
+    await userEvent.click(screen.getByRole('button', { name: 'Later' }))
+    await pastTheLeaving()
+    expect(screen.queryByTestId('feedback-rating')).not.toBeInTheDocument()
+
+    platform.published = '1.6.3'
+    await anHourLater(2)
+
+    expect(await screen.findByRole('dialog', { name: 'Daylo 1.6.3 is out' })).toBeInTheDocument()
+    expect(screen.queryByTestId('feedback-rating')).not.toBeInTheDocument()
+  })
+
+  it('comes back for a newer version with the reminder offer owed and held back', async () => {
+    remindersAvailable.mockResolvedValue(true)
+    render(<App />)
+    await sheetUp()
+    await act(async () => owedTheReminderOffer())
+    await userEvent.click(screen.getByRole('button', { name: 'Later' }))
+    await pastTheLeaving()
+    expect(screen.queryByText('Remind me each evening?')).not.toBeInTheDocument()
+
+    platform.published = '1.6.3'
+    await anHourLater(2)
+
+    expect(await screen.findByRole('dialog', { name: 'Daylo 1.6.3 is out' })).toBeInTheDocument()
+    expect(screen.queryByText('Remind me each evening?')).not.toBeInTheDocument()
+  })
+
   it('does not offer what was just downloaded from the menu', async () => {
     const answer = holdTheManifest()
     render(<App />)
@@ -643,7 +676,7 @@ describe('after the first answer', () => {
   })
 
   // Owed while the sheet was up: it does not open the moment Later is pressed, nor later
-  // in that session. The next launch asks it.
+  // in that session. The next session asks it.
   it('does not let the question with stars follow it in the same session', async () => {
     render(<App />)
     await sheetUp()

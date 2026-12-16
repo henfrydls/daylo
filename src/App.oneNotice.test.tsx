@@ -303,7 +303,7 @@ describe('one notice a session that nobody asked for (#326)', BUDGET, () => {
   })
 
   // The other way round: the question put first, the update card found after it waits for
-  // the next launch, and the gear's dot has it meanwhile.
+  // the next session, and the gear's dot has it meanwhile.
   it('holds the update card back on a desktop once the question was put', async () => {
     platform.source = null
     platform.format = 'appimage'
@@ -417,6 +417,48 @@ describe('where a session ends (#326)', BUDGET, () => {
 
     expect(screen.getByTestId('update-notice')).toBeInTheDocument()
     expect(question()).not.toBeInTheDocument()
+  })
+
+  // The offer still open when the session ends has the next one: answered after coming
+  // back, it does not let the question with stars come up behind it.
+  it('keeps the next session for the reminder offer still open', async () => {
+    owedTheReminderOffer()
+    owedTheQuestion()
+    render(<App />)
+    await settle()
+    await tickToday()
+    expect(await screen.findByText('Remind me each evening?')).toBeInTheDocument()
+
+    await awayFor(31)
+    await userEvent.click(screen.getByText('Not now'))
+    await pastTheLeaving()
+    expect(question()).not.toBeInTheDocument()
+    // A sheet opened and closed while the question is owed: its usual moment.
+    await act(async () => useCalendarStore.getState().setSelectedDate(day(0)))
+    await pastTheLeaving()
+    await act(async () => useCalendarStore.getState().setSelectedDate(null))
+    await pastTheLeaving()
+
+    expect(question()).not.toBeInTheDocument()
+    expect(useCalendarStore.getState()._feedbackAsked).toBe(false)
+  })
+
+  // Nor does the reminder offer come up beside the update card still on screen.
+  it('keeps the reminder offer away from the update card still on screen', async () => {
+    platform.source = null
+    platform.format = 'appimage'
+    checkinFields.mockResolvedValue({ version: '1.6.1', os: 'linux', source: 'appimage' })
+    check.mockResolvedValue({ version: '1.6.2', download: vi.fn(), install: vi.fn() })
+    owedTheReminderOffer()
+    render(<App />)
+    expect(await screen.findByTestId('update-notice')).toBeInTheDocument()
+
+    await awayFor(31)
+    await tickToday()
+    await pastTheLeaving()
+
+    expect(screen.getByTestId('update-notice')).toBeInTheDocument()
+    expect(reminderOffer()).not.toBeInTheDocument()
   })
 
   it('ends when the day changes with the app open', async () => {

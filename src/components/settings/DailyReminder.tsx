@@ -54,9 +54,11 @@ function armAgain(hour: number, minute: number): void {
 interface DailyReminderProps {
   /** Nothing else is open: no day sheet, no Settings, no sheet, no Export or Import. */
   canAsk: boolean
+  /** Told when the offer is on screen and when it is gone, so App knows what is up (#326). */
+  onOfferUp?: (up: boolean) => void
 }
 
-export function DailyReminder({ canAsk }: DailyReminderProps) {
+export function DailyReminder({ canAsk, onOfferUp }: DailyReminderProps) {
   const activityCount = useCalendarStore((state) => state.activities.length)
   const hour = useCalendarStore((state) => state.reminderHour)
   const minute = useCalendarStore((state) => state.reminderMinute)
@@ -168,8 +170,9 @@ export function DailyReminder({ canAsk }: DailyReminderProps) {
   const answered = useRef(false)
 
   // Two things want a person's attention once, and neither may talk over the other: this
-  // offer and the invitation to write. This one waits while any other dialog is open, and
-  // once it has been made the invitation stands down for the session (lib/feedbackInvite.ts).
+  // offer and the question with stars. This one waits while any other dialog is open, and
+  // once it has been made it has the session, and the question waits for the next one
+  // (lib/notices.ts).
   const otherDialogs = useOpenDialogs((state) => state.open)
   const mayOpen = owed && tickedThisSession && canAsk && otherDialogs === 0
   // Latched: whether it may open is checked to open it, not to keep it open. Its own
@@ -180,7 +183,8 @@ export function DailyReminder({ canAsk }: DailyReminderProps) {
   const claimOffer = useCalendarStore((state) => state.claimOffer)
   useEffect(() => {
     if (offerIsOpen) claimOffer('reminder')
-  }, [offerIsOpen, claimOffer])
+    onOfferUp?.(offerIsOpen)
+  }, [offerIsOpen, claimOffer, onOfferUp])
 
   const chosen = useCalendarStore((state) => state.reminderTimeChosen)
   // Theirs if they picked one, ours if nobody has. Somebody who went into Settings and set

@@ -491,6 +491,19 @@ describe('starting a new day', () => {
     expect(useSaveNotice.getState().shown).toBe(false)
   })
 
+  // A notice still on screen keeps the new session, in the same set: it took the session
+  // when it opened, and would not take it again.
+  it('gives the new session to the notice still on screen', () => {
+    useCalendarStore.setState({ _offerThisSession: 'reminder', _tickedThisSession: true })
+
+    useCalendarStore.getState().startNewDay('2026-12-01', 'whats-new')
+    expect(useCalendarStore.getState()._offerThisSession).toBe('whats-new')
+    expect(useCalendarStore.getState()._tickedThisSession).toBe(false)
+
+    useCalendarStore.getState().startNoticeSession('rating')
+    expect(useCalendarStore.getState()._offerThisSession).toBe('rating')
+  })
+
   it('leaves the session to the card that says a write failed while it is up', () => {
     useSaveNotice.setState({ up: true, shown: true })
 

@@ -270,6 +270,32 @@ describe('in front of the rest, and behind the card that says a write failed', (
     expect(screen.queryByTestId('feedback-rating')).not.toBeInTheDocument()
   })
 
+  // And closed after that, it does not let the question come up behind it.
+  it('keeps the question with stars away once it is closed in that new session', async () => {
+    render(<App />)
+    await settle()
+    expect(card()).toBeInTheDocument()
+
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' })
+    await act(async () => {
+      document.dispatchEvent(new Event('visibilitychange'))
+    })
+    const now = Date.now()
+    vi.spyOn(Date, 'now').mockReturnValue(now + 31 * 60 * 1000)
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'visible' })
+    await act(async () => {
+      document.dispatchEvent(new Event('visibilitychange'))
+    })
+    await act(async () => useCalendarStore.setState({ _feedbackAsked: true }))
+    await settle()
+
+    await userEvent.click(within(card()!).getByRole('button', { name: 'Close' }))
+    await pastTheLeaving()
+
+    expect(card()).not.toBeInTheDocument()
+    expect(screen.queryByTestId('feedback-rating')).not.toBeInTheDocument()
+  })
+
   it('keeps the question with stars from putting itself in that session', async () => {
     useCalendarStore.setState({ _feedbackAsked: true })
     render(<App />)
@@ -282,7 +308,7 @@ describe('in front of the rest, and behind the card that says a write failed', (
     expect(screen.queryByTestId('feedback-rating')).not.toBeInTheDocument()
   })
 
-  it('keeps the reminder offer for the next launch', async () => {
+  it('keeps the reminder offer for the next session', async () => {
     remindersAvailable.mockResolvedValue(true)
     useCalendarStore.setState({
       reminderOffered: false,
@@ -299,7 +325,7 @@ describe('in front of the rest, and behind the card that says a write failed', (
     expect(screen.queryByText('Remind me each evening?')).not.toBeInTheDocument()
   })
 
-  it("keeps the APK's update sheet for the next launch, without spending it", async () => {
+  it("keeps the APK's update sheet for the next session, without spending it", async () => {
     platform.published = '9.9.9'
     render(<App />)
     await settle()
@@ -317,7 +343,7 @@ describe('on a desktop with a newer version out', () => {
     check.mockResolvedValue({ version: '9.9.9', download: vi.fn(), install: vi.fn() })
   })
 
-  // One card in that place, never two. The offer waits for the next launch, unspent, and
+  // One card in that place, never two. The offer waits for the next session, unspent, and
   // the gear's dot has it meanwhile.
   it('holds the offer back, unspent, with the dot on the gear', async () => {
     render(<App />)

@@ -517,7 +517,7 @@ interface CalendarState {
   /**
    * The notice that has had this session, of the ones that take it here (lib/notices.ts),
    * or null. Not persisted. Once one has it, nothing else puts itself until the next
-   * launch (#326).
+   * session: a new day, or coming back after half an hour away (#326).
    */
   _offerThisSession: Notice | null
   /**
@@ -611,9 +611,10 @@ interface CalendarState {
   navigateToMonth: (year: number, month: number) => void
   /**
    * The day changed with the app open: Month, on the month that holds it, with no sheet.
-   * Given the day that was applied, `YYYY-MM-DD`, so there is one answer to what it is.
+   * Given the day that was applied, `YYYY-MM-DD`, so there is one answer to what it is,
+   * and the notice still on screen, which keeps the new session of notices (#326).
    */
-  startNewDay: (day: string) => void
+  startNewDay: (day: string, stillUp?: Notice | null) => void
 
   // Reminder
   setReminder: (enabled: boolean, hour?: number, minute?: number) => void
@@ -638,10 +639,10 @@ interface CalendarState {
   claimOffer: (kind: Notice) => void
   /**
    * A new session of notices: the day changed, or somebody came back after half an hour
-   * away (lib/notices.ts). Whatever had the last one gives it up, and the reminder offer
-   * waits for a tick in this one.
+   * away (lib/notices.ts). It belongs to the notice still on screen, if one is; whatever
+   * else had the last one gives it up. The reminder offer waits for a tick in this one.
    */
-  startNoticeSession: () => void
+  startNoticeSession: (stillUp?: Notice | null) => void
 
   // Check-in
   /** The switch and the number together, because they are one fact. */
@@ -702,18 +703,19 @@ export const WHERE_SOMEBODY_IS = [
 ] as const satisfies readonly (keyof CalendarState)[]
 
 /**
+ * What a new session of notices starts from (lib/notices.ts, #326): it belongs to the
+ * notice still on screen, if one is, in the same set, and nothing has been ticked in it,
+ * so the reminder offer waits for the next tick.
+ */
+const aNewSessionOfNotices = (stillUp: Notice | null): Partial<CalendarState> => ({
+  _offerThisSession: stillUp,
+  _tickedThisSession: false,
+})
+
+/**
  * The card that says a write failed holds the session for as long as it has been up in it
  * (#225, #326). A new session lets go of it, unless it is still on screen.
  */
-/**
- * What a new session of notices starts from (lib/notices.ts, #326): nobody has had it,
- * and nothing has been ticked in it, so the reminder offer waits for the next tick.
- */
-const aNewSessionOfNotices: Partial<CalendarState> = {
-  _offerThisSession: null,
-  _tickedThisSession: false,
-}
-
 function freeTheSaveNotice() {
   if (!useSaveNotice.getState().up) useSaveNotice.setState({ shown: false })
 }
@@ -820,8 +822,8 @@ export const useCalendarStore = create<CalendarState>()(
       claimOffer: (kind) =>
         set((state) => (state._offerThisSession === null ? { _offerThisSession: kind } : {})),
 
-      startNoticeSession: () => {
-        set(aNewSessionOfNotices)
+      startNoticeSession: (stillUp = null) => {
+        set(aNewSessionOfNotices(stillUp))
         freeTheSaveNotice()
       },
 
@@ -1009,7 +1011,7 @@ export const useCalendarStore = create<CalendarState>()(
       // animation: nobody drilled anywhere. The session flags are not touched, they pair
       // with state in App that does not start again with the day, except the ones below,
       // which pair with nothing.
-      startNewDay: (day) => {
+      startNewDay: (day, stillUp = null) => {
         const date = parseDateString(day)
         set({
           selectedYear: date.getFullYear(),
@@ -1022,7 +1024,7 @@ export const useCalendarStore = create<CalendarState>()(
           // reminderOfferDismissedOn still keeps it off for the rest of that day.
           _reminderOfferClosed: false,
           // A new day is a new session of notices (lib/notices.ts, #326).
-          ...aNewSessionOfNotices,
+          ...aNewSessionOfNotices(stillUp),
         })
         freeTheSaveNotice()
       },
