@@ -6,6 +6,7 @@ import { DEFAULT_DONE_COLOR, firstFreeColor } from '../lib/colors'
 import { activityFault, isPlainObject, logFault } from '../lib/recordShape'
 import { earliest, oldestDone } from '../lib/firstDay'
 import { mergeData } from '../lib/dataExport'
+import { todayShown } from '../lib/today'
 // Import estatico a proposito: SaveNotice.tsx ya importa este modulo de forma estatica
 // (por COULD_NOT_SAVE), asi que un import() dinamico aqui no partiria el bundle -- solo
 // retrasaria el aviso.
@@ -880,11 +881,12 @@ export const useCalendarStore = create<CalendarState>()(
         // A day after today is left exactly as it is, whoever asks (#211): it cannot be
         // ticked, since it has not happened, and a tick an earlier version let somebody put
         // there is not taken off either, as on its sheet, where it is shown and not
-        // editable. Nothing else happens: no day touched, no tick. Today is the clock's:
-        // the screen's day can only be behind it, so this never refuses what a screen
-        // allows; the screens draw their own line on their own day. Compared as text:
-        // both are YYYY-MM-DD. Imports do not come through here and keep such ticks.
-        if (date > formatDate(new Date())) return
+        // editable. Nothing else happens: no day touched, no tick. Today is the screen's
+        // (todayShown), the same day the sheet and the form decide on: the clock alone can
+        // go back while the screen keeps its day, and a tick there would be dropped after
+        // its box had moved. Compared as text: both are YYYY-MM-DD. Imports do not come
+        // through here and keep such ticks.
+        if (date > todayShown()) return
 
         // Whatever else this does, the session has now touched a day, and the invitation
         // needs that. Unticking counts too: the app was used either way.

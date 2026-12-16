@@ -1,6 +1,8 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { useCalendarStore, STORAGE_KEY } from './index'
 import { personFirstDay } from '../lib/firstDay'
+import { renderHook } from '@testing-library/react'
+import { useToday } from '../lib/today'
 
 describe('useCalendarStore', () => {
   beforeEach(() => {
@@ -1118,6 +1120,30 @@ describe('a day that has not happened yet', () => {
     useCalendarStore.getState().toggleLog('a1', '2026-03-11')
 
     expect(useCalendarStore.getState().logs).toEqual([])
+  })
+
+  // The screen's day and the store's are the same one (today.ts). The clock can go back,
+  // by hand or by moving west, while the screen keeps the day it shows: a tick on that day
+  // is then kept, not dropped in silence after the box has moved.
+  it("keeps a tick on the screen's day when the clock has gone back", () => {
+    vi.setSystemTime(new Date(2026, 2, 11, 0, 30))
+    const shown = renderHook(() => useToday())
+    expect(shown.result.current).toBe('2026-03-11')
+    vi.setSystemTime(new Date(2026, 2, 10, 23, 30))
+
+    useCalendarStore.getState().toggleLog('a1', '2026-03-11')
+
+    expect(useCalendarStore.getState().logs).toMatchObject([
+      { date: '2026-03-11', completed: true },
+    ])
+    shown.unmount()
+  })
+
+  it("still refuses the day after the screen's day while the screen is up", () => {
+    const shown = renderHook(() => useToday())
+    useCalendarStore.getState().toggleLog('a1', '2026-03-11')
+    expect(useCalendarStore.getState().logs).toEqual([])
+    shown.unmount()
   })
 
   // Imports do not go through toggleLog, and must not start judging days either: a copy
