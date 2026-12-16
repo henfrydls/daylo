@@ -623,6 +623,13 @@ describe('answering the offer', () => {
     await waitFor(noOffer)
 
     vi.setSystemTime(new Date(2026, 9, 10, 9, 0))
+    // The new day arrives as in the app: today.ts hears of it (here, the window comes back
+    // into focus) and App then starts it in the store. The store ticks no day after the
+    // one the screen shows (#211), so a tick on the 10th before today.ts knows of it would
+    // be refused, as it should be.
+    act(() => {
+      window.dispatchEvent(new Event('focus'))
+    })
     act(() => useCalendarStore.getState().startNewDay('2026-10-10'))
     act(() => useCalendarStore.getState().toggleLog('a', '2026-10-10'))
 
