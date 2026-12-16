@@ -1263,6 +1263,147 @@ describe("yesterday's sheet, while yesterday is still open", () => {
 })
 
 /**
+ * A day that has not happened yet (#211). Its boxes cannot be ticked, and one line says
+ * why. What an older version let somebody tick there stays as it is: shown, not editable.
+ */
+describe('a day that has not happened yet', () => {
+  const habits = [
+    {
+      id: 'a1',
+      name: 'Exercise',
+      color: '#10B981',
+      createdAt: '2026-01-01',
+      updatedAt: '2026-01-01',
+    },
+    {
+      id: 'a2',
+      name: 'Reading',
+      color: '#3B82F6',
+      createdAt: '2026-01-01',
+      updatedAt: '2026-01-01',
+    },
+  ]
+  const NOT_YET = "This day hasn't happened yet."
+  const boxes = () => screen.getAllByTestId('quicklog-activity-checkbox')
+
+  const openOn = (
+    date: string,
+    logs: ReturnType<typeof useCalendarStore.getState>['logs'] = []
+  ) => {
+    act(() => {
+      useCalendarStore.setState({ activities: habits, logs, selectedDate: date })
+    })
+  }
+
+  beforeEach(() => {
+    // Friday 13 November 2026, in the morning.
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date(2026, 10, 13, 9, 0))
+    resetStore()
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('cannot be ticked tomorrow, and one line says why', async () => {
+    render(<QuickLog />)
+    openOn('2026-11-14')
+    await arriveForReal()
+
+    expect(screen.getByText(NOT_YET)).toBeInTheDocument()
+    boxes().forEach((box) => expect(box).toBeDisabled())
+
+    fireEvent.click(boxes()[0])
+    fireEvent.click(screen.getByText('Reading'))
+
+    expect(useCalendarStore.getState().logs).toEqual([])
+  })
+
+  it('is told to a screen reader as the sheet opens', () => {
+    render(<QuickLog />)
+    openOn('2026-11-14')
+
+    expect(screen.getByRole('dialog')).toHaveAccessibleDescription(NOT_YET)
+  })
+
+  it.each([
+    ['today', '2026-11-13'],
+    ['yesterday', '2026-11-12'],
+  ])('is not said %s, and the boxes tick as they always did', async (_, date) => {
+    render(<QuickLog />)
+    openOn(date)
+    await arriveForReal()
+
+    expect(screen.queryByText(NOT_YET)).not.toBeInTheDocument()
+    expect(screen.getByRole('dialog')).not.toHaveAccessibleDescription()
+    boxes().forEach((box) => expect(box).toBeEnabled())
+
+    fireEvent.click(boxes()[0])
+
+    expect(useCalendarStore.getState().logs).toMatchObject([
+      { activityId: 'a1', date, completed: true },
+    ])
+  })
+
+  it('keeps what an older version logged on a future day, shown and not editable', async () => {
+    const old = [
+      {
+        id: 'l-old',
+        activityId: 'a1',
+        date: '2026-11-20',
+        completed: true,
+        createdAt: '2026-11-01',
+      },
+    ]
+    render(<QuickLog />)
+    openOn('2026-11-20', old)
+    await arriveForReal()
+
+    expect(screen.getByText(NOT_YET)).toBeInTheDocument()
+    expect(boxes()[0]).toBeChecked()
+    expect(boxes()[0]).toBeDisabled()
+    expect(boxes()[1]).not.toBeChecked()
+
+    fireEvent.click(boxes()[0])
+    fireEvent.click(screen.getByText('Exercise'))
+
+    expect(useCalendarStore.getState().logs).toEqual(old)
+  })
+
+  it('makes an activity from a future day without logging it there', async () => {
+    render(<QuickLog />)
+    openOn('2026-11-14')
+    await arriveForReal()
+
+    fireEvent.click(screen.getByTestId('quicklog-new-activity-button'))
+    fireEvent.change(screen.getByTestId('quicklog-new-activity-input'), {
+      target: { value: 'Stretch' },
+    })
+    fireEvent.click(screen.getByTestId('quicklog-add-activity'))
+
+    expect(useCalendarStore.getState().activities.map((a) => a.name)).toContain('Stretch')
+    expect(useCalendarStore.getState().logs).toEqual([])
+  })
+
+  it('opens up once that day arrives, without reloading', async () => {
+    render(<QuickLog />)
+    openOn('2026-11-14')
+    await arriveForReal()
+    expect(boxes()[0]).toBeDisabled()
+
+    // The app learns a new day started when it comes back to the front.
+    vi.setSystemTime(new Date(2026, 10, 14, 7, 0))
+    act(() => {
+      window.dispatchEvent(new Event('focus'))
+    })
+
+    expect(screen.queryByText(NOT_YET)).not.toBeInTheDocument()
+    boxes().forEach((box) => expect(box).toBeEnabled())
+  })
+})
+
+/**
  * Where the focus goes when the sheet closes and what opened it is gone. The Today bar
  * first, the first day's door after it: in that order whatever their order on the page.
  */
