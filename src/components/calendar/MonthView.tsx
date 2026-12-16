@@ -556,8 +556,15 @@ export const MonthView = memo(function MonthView({ onImport }: MonthViewProps) {
                             // engine paints every background in the system's, and the
                             // dots were gone along with the fill, on main as well. A dot
                             // that keeps its color is what is left to say the day is done.
+                            //
+                            // And from twelve activities the second dot goes too (#324):
+                            // "+10" does not fit beside two dots in a cell 44px wide, and
+                            // one dot and "+11" does.
                             className={`w-2 h-2 shrink-0 rounded-full forced-color-adjust-none ${
-                              at === 2 && day.logs.length > 3 ? 'hidden sm:inline-block' : ''
+                              (at === 2 && day.logs.length > 3) ||
+                              (at === 1 && day.logs.length > 11)
+                                ? 'hidden sm:inline-block'
+                                : ''
                             }`}
                             style={{
                               backgroundColor: activity?.color || '#10B981',
@@ -569,7 +576,9 @@ export const MonthView = memo(function MonthView({ onImport }: MonthViewProps) {
                         // gray-600: gray-500 is 4.84:1 on white and 4.40 on the palest
                         // pink, under the 4.5 a 10px figure needs.
                         <span className="text-[10px] leading-none sm:text-xs text-gray-600 font-medium">
-                          <span className="sm:hidden">+{day.logs.length - 2}</span>
+                          <span className="sm:hidden">
+                            +{day.logs.length - (day.logs.length > 11 ? 1 : 2)}
+                          </span>
                           <span className="hidden sm:inline">+{day.logs.length - 3}</span>
                         </span>
                       )}
