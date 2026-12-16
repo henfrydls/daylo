@@ -14,7 +14,8 @@
  * A session is not the life of the process: Daylo stays open for days on a desktop and
  * waits in the background on Android. It ends when the day changes (startNewDay) or when
  * somebody comes back after more than half an hour away (lib/today.ts, AWAY_ENDS_SESSION).
- * A notice still on screen when one ends keeps the next one too.
+ * A notice still on screen when one ends keeps the next one too. A new session also
+ * forgets the ticks of the last one, so the reminder offer waits for the next tick.
  *
  * The card that says a write failed is read from its own store; the rest take the session
  * in the calendar store (`claimOffer`), which is not persisted, and the card that says what

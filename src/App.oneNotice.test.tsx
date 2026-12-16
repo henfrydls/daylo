@@ -354,6 +354,23 @@ describe('where a session ends (#326)', BUDGET, () => {
     expect(await screen.findByText('Remind me each evening?')).toBeInTheDocument()
   })
 
+  // The offer is about the moment somebody has just logged: a tick from before the half
+  // hour away does not make it in the new session, the next tick does.
+  it('waits for a tick in the new session before the reminder offer', async () => {
+    await theSheetCameAndWent()
+    await tickToday()
+    await pastTheLeaving()
+    expect(reminderOffer()).not.toBeInTheDocument()
+
+    await awayFor(31)
+    await pastTheLeaving()
+    expect(reminderOffer()).not.toBeInTheDocument()
+
+    await tickToday()
+    await tickToday()
+    expect(await screen.findByText('Remind me each evening?')).toBeInTheDocument()
+  })
+
   it('goes on when somebody comes back within half an hour', async () => {
     await theSheetCameAndWent()
 
@@ -377,6 +394,8 @@ describe('where a session ends (#326)', BUDGET, () => {
     expect(reminderOffer()).not.toBeInTheDocument()
 
     await awayFor(31)
+    await tickToday()
+    await tickToday()
 
     expect(await screen.findByText('Remind me each evening?')).toBeInTheDocument()
   })

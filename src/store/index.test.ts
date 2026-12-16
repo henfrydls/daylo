@@ -470,12 +470,24 @@ describe('starting a new day', () => {
   // Except the notice that had the session (#326): a new day is a new session of them, and
   // the card that says a write failed lets go of it too, unless it is still on screen.
   it('starts a new session of notices', () => {
-    useCalendarStore.setState({ _offerThisSession: 'reminder' })
+    useCalendarStore.setState({ _offerThisSession: 'reminder', _tickedThisSession: true })
     useSaveNotice.setState({ up: false, shown: true })
 
     useCalendarStore.getState().startNewDay('2026-12-01')
 
     expect(useCalendarStore.getState()._offerThisSession).toBeNull()
+    expect(useCalendarStore.getState()._tickedThisSession).toBe(false)
+    expect(useSaveNotice.getState().shown).toBe(false)
+  })
+
+  it('starts the same new session when somebody comes back after half an hour away', () => {
+    useCalendarStore.setState({ _offerThisSession: 'reminder', _tickedThisSession: true })
+    useSaveNotice.setState({ up: false, shown: true })
+
+    useCalendarStore.getState().startNoticeSession()
+
+    expect(useCalendarStore.getState()._offerThisSession).toBeNull()
+    expect(useCalendarStore.getState()._tickedThisSession).toBe(false)
     expect(useSaveNotice.getState().shown).toBe(false)
   })
 

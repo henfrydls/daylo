@@ -501,8 +501,9 @@ interface CalendarState {
    */
   _loggedThisSession: boolean
   /**
-   * Whether something was ticked, not unticked, in this session. The reminder offer
-   * waits for it: the question is about the moment somebody has just logged.
+   * Whether something was ticked, not unticked, in this session of notices: a new day or
+   * coming back after half an hour away starts it again (lib/notices.ts). The reminder
+   * offer waits for it: the question is about the moment somebody has just logged.
    */
   _tickedThisSession: boolean
   /** The reminder offer was closed in this session, answered or not. Not persisted. */
@@ -636,7 +637,8 @@ interface CalendarState {
   claimOffer: (kind: Notice) => void
   /**
    * A new session of notices: the day changed, or somebody came back after half an hour
-   * away (lib/notices.ts). Whatever had the last one gives it up.
+   * away (lib/notices.ts). Whatever had the last one gives it up, and the reminder offer
+   * waits for a tick in this one.
    */
   startNoticeSession: () => void
 
@@ -702,6 +704,15 @@ export const WHERE_SOMEBODY_IS = [
  * The card that says a write failed holds the session for as long as it has been up in it
  * (#225, #326). A new session lets go of it, unless it is still on screen.
  */
+/**
+ * What a new session of notices starts from (lib/notices.ts, #326): nobody has had it,
+ * and nothing has been ticked in it, so the reminder offer waits for the next tick.
+ */
+const aNewSessionOfNotices: Partial<CalendarState> = {
+  _offerThisSession: null,
+  _tickedThisSession: false,
+}
+
 function freeTheSaveNotice() {
   if (!useSaveNotice.getState().up) useSaveNotice.setState({ shown: false })
 }
@@ -809,7 +820,7 @@ export const useCalendarStore = create<CalendarState>()(
         set((state) => (state._offerThisSession === null ? { _offerThisSession: kind } : {})),
 
       startNoticeSession: () => {
-        set({ _offerThisSession: null })
+        set(aNewSessionOfNotices)
         freeTheSaveNotice()
       },
 
@@ -995,7 +1006,7 @@ export const useCalendarStore = create<CalendarState>()(
       // sheet. An app that stays alive overnight, in the background on Android or open on a
       // desktop, is not treated differently from one opened this morning. With no drill
       // animation: nobody drilled anywhere. The session flags are not touched, they pair
-      // with state in App that does not start again with the day, except the two below,
+      // with state in App that does not start again with the day, except the ones below,
       // which pair with nothing.
       startNewDay: (day) => {
         const date = parseDateString(day)
@@ -1010,7 +1021,7 @@ export const useCalendarStore = create<CalendarState>()(
           // reminderOfferDismissedOn still keeps it off for the rest of that day.
           _reminderOfferClosed: false,
           // A new day is a new session of notices (lib/notices.ts, #326).
-          _offerThisSession: null,
+          ...aNewSessionOfNotices,
         })
         freeTheSaveNotice()
       },
