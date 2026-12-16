@@ -1,4 +1,4 @@
-import { STORAGE_KEY, PERSIST_VERSION } from '../store'
+import { STORAGE_KEY, PERSIST_VERSION, flushPendingWrite } from '../store'
 import { useRescueStore } from '../store/rescue'
 import { reopen } from './reopen'
 import { disableReminder } from './reminders'
@@ -12,6 +12,9 @@ import { THIS_VERSION } from './whatsNew'
  * (ErrorBoundary). Both hand back the stored text exactly as it is on the disk, never
  * anything parsed, because in both cases the reading may be the thing that failed.
  */
+
+/** How long starting again waits for the old reminder to be cancelled before it opens anyway. */
+const CANCEL_WAIT_MS = 3000
 
 /**
  * What to say after a save, or null when the person closed the save window.
@@ -32,6 +35,23 @@ export function readStoredAsIs(): string | null {
   } catch {
     return null
   }
+}
+
+/**
+ * What is stored, with what the store is still holding back written first.
+ *
+ * For the copy taken when something broke while Daylo was drawing: the store waits up to a
+ * second before it writes, so a day ticked just before is in memory and not yet on the
+ * disk. When writing it fails, or throws, the disk is read as it is: a copy without the
+ * last tick is still a copy.
+ */
+export function readStoredNow(): string | null {
+  try {
+    flushPendingWrite()
+  } catch {
+    // Read what is there.
+  }
+  return readStoredAsIs()
 }
 
 /**
@@ -179,11 +199,28 @@ export async function startAgain(): Promise<boolean> {
   // replaced, and leaving somebody on this screen helps nobody: Daylo opens, and turning the
   // reminder on and off in Settings takes the alarm down by hand.
   const reminderKept = JSON.parse(leave).state.reminderEnabled === true
+  //
+  // Nor does a cancel that never answers: on Android it waits its turn behind whatever the
+  // reminder plugin is doing, and the plugin may not reply at all. Past three seconds Daylo
+  // opens anyway, said the same way as a cancel that failed.
   if (!reminderKept) {
+    let wait: ReturnType<typeof setTimeout> | undefined
     try {
-      await disableReminder()
+      const answered = await Promise.race([
+        disableReminder().then(() => true),
+        new Promise<false>((done) => {
+          wait = setTimeout(() => done(false), CANCEL_WAIT_MS)
+        }),
+      ])
+      if (!answered) {
+        console.error(
+          `[Daylo] the old reminder could not be cancelled: no answer in ${CANCEL_WAIT_MS} ms`
+        )
+      }
     } catch (error) {
       console.error('[Daylo] the old reminder could not be cancelled', error)
+    } finally {
+      clearTimeout(wait)
     }
   }
 

@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { ErrorBoundary } from './ErrorBoundary'
-import { STORAGE_KEY } from '../../store'
+import { STORAGE_KEY, useCalendarStore } from '../../store'
 
 const saveTextFile = vi.hoisted(() => vi.fn())
 vi.mock('../../lib/fileSave', () => ({
@@ -136,6 +136,25 @@ describe('when Daylo runs into a problem', () => {
     expect(await screen.findByTestId('ran-into-a-problem-saved')).toHaveTextContent(
       /^Your browser was asked to save a copy as daylo-copy-\d{4}-\d{2}-\d{2}\.json\.$/
     )
+  })
+
+  /**
+   * A day ticked, and Daylo breaking before the store had written it (it waits up to a
+   * second). The copy is of what the person did, not of what had reached the disk.
+   */
+  it('copies a tick that had not reached the disk yet', async () => {
+    const { addActivity } = useCalendarStore.getState()
+    addActivity('Stretch', '#10B981')
+    await new Promise((done) => setTimeout(done, 20))
+    const id = useCalendarStore.getState().activities.at(-1)!.id
+    useCalendarStore.getState().toggleLog(id, '2026-03-04')
+    expect(localStorage.getItem(STORAGE_KEY) ?? '').not.toContain('2026-03-04')
+
+    fall()
+    await userEvent.click(screen.getByRole('button', { name: 'Save a copy' }))
+
+    await waitFor(() => expect(saveTextFile).toHaveBeenCalledOnce())
+    expect(saveTextFile.mock.calls[0][0]).toContain('"date":"2026-03-04"')
   })
 
   it('says so when the copy could not be made, instead of breaking', async () => {

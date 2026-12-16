@@ -1,7 +1,7 @@
 import { Component, useState } from 'react'
 import type { ReactNode, ErrorInfo } from 'react'
 import { Button } from './Button'
-import { readStoredAsIs, saveCopy, type CopyOutcome } from '../../lib/rescueCopy'
+import { readStoredNow, saveCopy, type CopyOutcome } from '../../lib/rescueCopy'
 import { reopen } from '../../lib/reopen'
 import { WriteToUs } from './WriteToUs'
 
@@ -76,7 +76,7 @@ export function RanIntoAProblem({
 }) {
   // Read once, when the screen comes up: whether there is anything to copy decides whether
   // the button is there at all, and pressing it saves what was there then.
-  const [stored] = useState(readStoredAsIs)
+  const [stored] = useState(readStoredNow)
   const [said, setSaid] = useState<CopyOutcome>(null)
   const isDev = import.meta.env.DEV
 

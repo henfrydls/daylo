@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { startAgain, readStoredAsIs } from './rescueCopy'
+import { startAgain, readStoredAsIs, readStoredNow } from './rescueCopy'
 import { useRescueStore } from '../store/rescue'
 import { STORAGE_KEY, PERSIST_VERSION } from '../store'
 import { THIS_VERSION } from './whatsNew'
@@ -10,16 +10,24 @@ vi.mock('./reopen', () => ({ reopen }))
 const disableReminder = vi.hoisted(() => vi.fn())
 vi.mock('./reminders', () => ({ disableReminder }))
 
+const flushPendingWrite = vi.hoisted(() => vi.fn())
+vi.mock('../store', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../store')>()),
+  flushPendingWrite,
+}))
+
 const STORED = '{"state":{"activities":[{"id":"a","name":"Run"}],"logs":[truncated'
 
 beforeEach(() => {
   reopen.mockReset()
   disableReminder.mockReset().mockResolvedValue(undefined)
+  flushPendingWrite.mockReset()
   localStorage.clear()
   useRescueStore.setState({ failure: null, copied: null, startingAgain: false })
 })
 
 afterEach(() => {
+  vi.useRealTimers()
   vi.restoreAllMocks()
   localStorage.clear()
 })
@@ -392,5 +400,74 @@ describe('starting again twice', () => {
     write.mockRestore()
     expect(await startAgain()).toBe(true)
     expect(reopen).toHaveBeenCalledOnce()
+  })
+})
+
+/**
+ * Cancelling the old reminder may never answer: on Android it waits its turn behind
+ * anything else the reminder plugin is doing, and the plugin itself may not reply. By then
+ * the data is already replaced, so waiting for ever would leave a disabled button over a
+ * screen that still says the old data is there. Three seconds, then Daylo opens anyway.
+ */
+describe('when cancelling the old reminder does not answer', () => {
+  const stranded = () => {
+    localStorage.setItem(STORAGE_KEY, STORED)
+    useRescueStore.setState({ failure: { reason: 'unreadable', raw: STORED }, copied: STORED })
+  }
+
+  it('opens again after three seconds, and not before', async () => {
+    vi.useFakeTimers()
+    stranded()
+    disableReminder.mockImplementation(() => new Promise<void>(() => {}))
+    const said = vi.spyOn(console, 'error').mockImplementation(() => {})
+
+    const started = startAgain()
+    await vi.advanceTimersByTimeAsync(2999)
+    expect(reopen).not.toHaveBeenCalled()
+
+    await vi.advanceTimersByTimeAsync(1)
+    expect(reopen).toHaveBeenCalledOnce()
+    expect(await started).toBe(true)
+    expect(said).toHaveBeenCalled()
+  })
+
+  // Answered in time: the three seconds are called off, not left to run out behind it.
+  it('calls the wait off when the cancel answers', async () => {
+    vi.useFakeTimers()
+    stranded()
+    const set = vi.spyOn(globalThis, 'setTimeout')
+    const cleared = vi.spyOn(globalThis, 'clearTimeout')
+
+    expect(await startAgain()).toBe(true)
+    expect(reopen).toHaveBeenCalledOnce()
+    const wait = set.mock.calls.findIndex(([, ms]) => ms === 3000)
+    expect(wait).not.toBe(-1)
+    expect(cleared).toHaveBeenCalledWith(set.mock.results[wait].value)
+  })
+})
+
+/**
+ * What is stored, with what is still waiting to be written put there first.
+ *
+ * The store holds a write back for up to a second, so a day ticked just before something
+ * broke is in memory and not yet on the disk. A copy taken from the disk alone would miss
+ * it. When putting it there fails, the disk is read as it is: a copy without the last tick
+ * is still a copy.
+ */
+describe('reading what is stored, after what is waiting', () => {
+  it('writes what is waiting before it reads', () => {
+    localStorage.setItem(STORAGE_KEY, 'before')
+    flushPendingWrite.mockImplementation(() => localStorage.setItem(STORAGE_KEY, 'after'))
+
+    expect(readStoredNow()).toBe('after')
+  })
+
+  it('reads anyway when writing what is waiting throws', () => {
+    localStorage.setItem(STORAGE_KEY, 'as it is')
+    flushPendingWrite.mockImplementation(() => {
+      throw new Error('the disk is full')
+    })
+
+    expect(readStoredNow()).toBe('as it is')
   })
 })

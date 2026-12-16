@@ -183,6 +183,18 @@ const SAY_IT_AGAIN_AFTER_MS = 5 * 60_000
 type ViewType = 'year' | 'month'
 type ViewTransitionDirection = 'drill-down' | 'drill-up' | null
 
+/** Set by the storage adapter below to its own flush, once it exists. */
+let flushPending: () => void = () => {}
+
+/**
+ * Write now what the store is still holding back, the same flush that runs when the page
+ * is hidden or goes. For a copy taken while something is wrong: a day ticked a moment
+ * before is in memory for up to a second, and a copy read off the disk alone would miss it.
+ */
+export function flushPendingWrite(): void {
+  flushPending()
+}
+
 // Deferred localStorage adapter for optimistic UI
 // UI updates immediately, persistence happens during idle time
 const createDeferredStorage = (): StateStorage => {
@@ -295,6 +307,7 @@ const createDeferredStorage = (): StateStorage => {
         flushWrite(pendingKey)
       }
     }
+    flushPending = flushNow
     window.addEventListener('pagehide', flushNow)
     window.addEventListener('visibilitychange', () => {
       if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
