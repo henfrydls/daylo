@@ -3,6 +3,7 @@ import { act, configure, fireEvent, getConfig, render, screen } from '@testing-l
 import userEvent from '@testing-library/user-event'
 import App from './App'
 import { useCalendarStore } from './store'
+import { useSaveNotice } from './store/saveNotice'
 import { useOpenDialogs } from './hooks'
 import { UPDATE_SHEET_ARMS_AFTER } from './components/updates/UpdateSheet'
 import { formatDate } from './lib/dates'
@@ -83,6 +84,7 @@ beforeEach(() => {
   remindersAvailable.mockReset().mockResolvedValue(true)
   checkinFields.mockReset().mockResolvedValue({ version: '1.6.1', os: 'android', source: 'apk' })
   useOpenDialogs.setState({ open: 0 })
+  useSaveNotice.setState({ up: false, shown: false })
   useCalendarStore.setState({
     // This version has run here before: the card that says what changed is not up.
     lastVersionRan: __APP_VERSION__,
@@ -360,6 +362,42 @@ describe('where a session ends (#326)', BUDGET, () => {
     await pastTheLeaving()
 
     expect(reminderOffer()).not.toBeInTheDocument()
+  })
+
+  // The card that says a write failed held the session as the others do.
+  it('lets go of the card that said a write failed once a new session starts', async () => {
+    owedTheReminderOffer()
+    render(<App />)
+    await settle()
+    act(() => useSaveNotice.getState().show())
+    expect(await screen.findByTestId('save-notice')).toBeInTheDocument()
+    act(() => useSaveNotice.getState().close())
+    await tickToday()
+    await pastTheLeaving()
+    expect(reminderOffer()).not.toBeInTheDocument()
+
+    await awayFor(31)
+
+    expect(await screen.findByText('Remind me each evening?')).toBeInTheDocument()
+  })
+
+  // Still on screen when the session ends, it has the next one too: two at once otherwise.
+  it('keeps the next session for a card still on screen', async () => {
+    platform.source = null
+    platform.format = 'appimage'
+    remindersAvailable.mockResolvedValue(false)
+    checkinFields.mockResolvedValue({ version: '1.6.1', os: 'linux', source: 'appimage' })
+    check.mockResolvedValue({ version: '1.6.2', download: vi.fn(), install: vi.fn() })
+    owedTheQuestion()
+    render(<App />)
+    expect(await screen.findByTestId('update-notice')).toBeInTheDocument()
+
+    await awayFor(31)
+    await tickToday()
+    await pastTheLeaving()
+
+    expect(screen.getByTestId('update-notice')).toBeInTheDocument()
+    expect(question()).not.toBeInTheDocument()
   })
 
   it('ends when the day changes with the app open', async () => {
