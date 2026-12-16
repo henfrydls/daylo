@@ -1,0 +1,129 @@
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { ErrorBoundary } from './ErrorBoundary'
+import { STORAGE_KEY } from '../../store'
+
+const saveTextFile = vi.hoisted(() => vi.fn())
+vi.mock('../../lib/fileSave', () => ({
+  saveTextFile,
+  formatSavedMessage: (path: string) => `Saved to ${path}`,
+}))
+
+const reopen = vi.hoisted(() => vi.fn())
+vi.mock('../../lib/reopen', () => ({ reopen }))
+
+// Not valid JSON on purpose: what goes out is the text, never anything parsed from it.
+const STORED = '{"state":{"activities":[{"id":"a","name":"Run"}],"logs":[]},"version":3} '
+
+function Broken(): never {
+  throw new Error('Something in the data this build did not expect')
+}
+
+const fall = () =>
+  render(
+    <ErrorBoundary>
+      <Broken />
+    </ErrorBoundary>
+  )
+
+beforeEach(() => {
+  saveTextFile.mockReset().mockResolvedValue({ saved: true, viaDialog: false })
+  reopen.mockReset()
+  localStorage.clear()
+  // React reports every error a boundary catches; that report is not what is under test.
+  vi.spyOn(console, 'error').mockImplementation(() => {})
+})
+
+afterEach(() => {
+  vi.restoreAllMocks()
+  localStorage.clear()
+})
+
+/**
+ * The screen for whatever broke while Daylo was drawing.
+ *
+ * It used to say "An unexpected error occurred. Please try reloading the page." with
+ * "Reload Page" and "Try Again": there is no page in an app, it did not say the data was
+ * still there, and since Settings is inside this boundary, a failure that depends on the
+ * data put Export out of reach on every launch. So it says the data is safe, and it hands
+ * the stored data over itself.
+ */
+describe('when Daylo runs into a problem', () => {
+  it('says the data is still there and what to do', () => {
+    fall()
+
+    expect(screen.getByRole('heading', { name: 'Daylo ran into a problem' })).toBeInTheDocument()
+    expect(
+      screen.getByText(
+        'Your data is still on this device. Open Daylo again. If this keeps happening, save a copy and send it to us.'
+      )
+    ).toBeInTheDocument()
+    expect(screen.queryByText(/something went wrong/i)).not.toBeInTheDocument()
+    expect(screen.queryByText(/page/i)).not.toBeInTheDocument()
+  })
+
+  it('offers to open again and to save a copy, and nothing else', () => {
+    localStorage.setItem(STORAGE_KEY, STORED)
+    fall()
+
+    const buttons = screen.getAllByRole('button').map((button) => button.textContent?.trim())
+    expect(buttons).toEqual(['Open again', 'Save a copy'])
+  })
+
+  it('opens Daylo again', async () => {
+    fall()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Open again' }))
+
+    expect(reopen).toHaveBeenCalledOnce()
+  })
+
+  /**
+   * The same copy the could-not-open screen makes: the stored text as it is on the disk.
+   * Whatever broke may be in the data, so nothing that reads the data is trusted to make it.
+   */
+  it('saves exactly what is stored', async () => {
+    localStorage.setItem(STORAGE_KEY, STORED)
+    fall()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Save a copy' }))
+
+    await waitFor(() => expect(saveTextFile).toHaveBeenCalledOnce())
+    expect(saveTextFile.mock.calls[0][0]).toBe(STORED)
+    expect(saveTextFile.mock.calls[0][1]).toMatch(/^daylo-copy-\d{4}-\d{2}-\d{2}\.json$/)
+    expect(await screen.findByTestId('ran-into-a-problem-saved')).toHaveTextContent(
+      /a copy was saved/i
+    )
+  })
+
+  it('says so when the copy could not be made, instead of breaking', async () => {
+    saveTextFile.mockRejectedValue(new Error('Could not open the save window.'))
+    localStorage.setItem(STORAGE_KEY, STORED)
+    fall()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Save a copy' }))
+
+    expect(await screen.findByTestId('ran-into-a-problem-failed')).toHaveTextContent(
+      'Could not open the save window.'
+    )
+  })
+
+  it('offers no copy when nothing is stored', () => {
+    fall()
+
+    expect(screen.getByRole('button', { name: 'Open again' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Save a copy' })).not.toBeInTheDocument()
+  })
+
+  it('draws what it wraps when nothing broke', () => {
+    render(
+      <ErrorBoundary>
+        <p>The calendar</p>
+      </ErrorBoundary>
+    )
+
+    expect(screen.getByText('The calendar')).toBeInTheDocument()
+    expect(screen.queryByText('Daylo ran into a problem')).not.toBeInTheDocument()
+  })
+})
