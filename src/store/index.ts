@@ -497,7 +497,8 @@ interface CalendarState {
   /**
    * Whether anything was ticked or unticked in this session. Not persisted: it exists so
    * the invitation can appear while the day sheet still covers the screen, and a session
-   * that has not touched a day has not opened that sheet.
+   * that has not touched a day has not opened that sheet. It lasts the whole process on
+   * purpose and does not follow the session of notices: the gate was lowered in #79.
    */
   _loggedThisSession: boolean
   /**
