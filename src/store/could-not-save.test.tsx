@@ -43,7 +43,9 @@ describe('a write the disk refuses', { timeout: 30_000 }, () => {
     vi.restoreAllMocks()
   })
 
-  it('says so in English, and stays until it is closed', async () => {
+  // It used to go with the toasts after 3 seconds. Now it has ten, and longer while
+  // somebody is on it (below), and the cross takes it at any time.
+  it('says so in English, outlasts a toast, and the cross closes it', async () => {
     const { useCalendarStore, useSaveNotice, COULD_NOT_SAVE } = await freshStore()
     const { SaveNotice } = await import('../components/data/SaveNotice')
     refuseWrites()
@@ -60,8 +62,6 @@ describe('a write the disk refuses', { timeout: 30_000 }, () => {
     expect(screen.getByText(COULD_NOT_SAVE)).toBeInTheDocument()
 
     act(() => void vi.advanceTimersByTime(3_000))
-    expect(screen.getByText(COULD_NOT_SAVE)).toBeInTheDocument()
-    act(() => void vi.advanceTimersByTime(27_000))
     expect(screen.getByText(COULD_NOT_SAVE)).toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }))
@@ -259,5 +259,170 @@ describe('a write the disk refuses', { timeout: 30_000 }, () => {
     vi.advanceTimersByTime(3_000)
 
     expect(useToastStore.getState().toasts).toEqual([])
+  })
+})
+
+/**
+ * The card goes by itself after ten seconds, the way the cross takes it (#330): a ring
+ * around the cross empties over those seconds, the time stops while somebody has the
+ * pointer, a finger or the focus on the card, and if the writes still fail it comes back
+ * five minutes after it went, by the same rule as after the cross.
+ */
+describe('the card that goes by itself', { timeout: 30_000 }, () => {
+  let setItem: ReturnType<typeof vi.spyOn>
+
+  beforeEach(() => {
+    vi.useFakeTimers()
+    vi.resetModules()
+    localStorage.clear()
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    setItem = vi.spyOn(Storage.prototype, 'setItem')
+  })
+
+  afterEach(() => {
+    cleanup()
+    vi.useRealTimers()
+    vi.restoreAllMocks()
+  })
+
+  const refuseWrites = () => {
+    setItem.mockImplementation(() => {
+      throw new DOMException('quota exceeded', 'QuotaExceededError')
+    })
+  }
+
+  /** A write is refused, with the card drawn the way App draws it. */
+  async function cardUp() {
+    const { useCalendarStore } = await import('./index')
+    const { useSaveNotice } = await import('./saveNotice')
+    const { SaveNotice } = await import('../components/data/SaveNotice')
+    const Shown = () => {
+      const up = useSaveNotice((s) => s.up)
+      return up ? <SaveNotice onExport={() => {}} /> : null
+    }
+    refuseWrites()
+    useCalendarStore.getState().addActivity('Run')
+    vi.advanceTimersByTime(10)
+    expect(useSaveNotice.getState().up).toBe(true)
+    // Drawn from here, so that its ten seconds start now to the millisecond.
+    render(
+      <>
+        <button>Outside</button>
+        <Shown />
+      </>
+    )
+    expect(screen.getByTestId('save-notice')).toBeInTheDocument()
+    const wait = (ms: number) => act(() => void vi.advanceTimersByTime(ms))
+    const card = () => screen.queryByTestId('save-notice')
+    return { useCalendarStore, useSaveNotice, wait, card }
+  }
+
+  it('is still there a moment before ten seconds, and gone at ten', async () => {
+    const { useSaveNotice, wait, card } = await cardUp()
+
+    wait(9_999)
+    expect(card()).toBeInTheDocument()
+    wait(1)
+    expect(card()).not.toBeInTheDocument()
+    expect(useSaveNotice.getState().up).toBe(false)
+  })
+
+  it('does not go while the pointer is on it, and has ten seconds again after it leaves', async () => {
+    const { wait, card } = await cardUp()
+
+    wait(5_000)
+    fireEvent.pointerEnter(card()!)
+    wait(60_000)
+    expect(card()).toBeInTheDocument()
+
+    fireEvent.pointerLeave(card()!)
+    wait(9_999)
+    expect(card()).toBeInTheDocument()
+    wait(1)
+    expect(card()).not.toBeInTheDocument()
+  })
+
+  it('does not go while the focus is in it, and has ten seconds again after it leaves', async () => {
+    const { wait, card } = await cardUp()
+
+    wait(5_000)
+    act(() => screen.getByRole('button', { name: 'Export a backup' }).focus())
+    wait(60_000)
+    expect(card()).toBeInTheDocument()
+
+    // From Export to the cross is still inside: the time stays stopped.
+    act(() => screen.getByRole('button', { name: 'Dismiss' }).focus())
+    wait(60_000)
+    expect(card()).toBeInTheDocument()
+
+    act(() => screen.getByRole('button', { name: 'Outside' }).focus())
+    wait(9_999)
+    expect(card()).toBeInTheDocument()
+    wait(1)
+    expect(card()).not.toBeInTheDocument()
+  })
+
+  // Going by itself is a close like the cross: the five minutes of rest start when it goes.
+  it('comes back five minutes after it went by itself if the writes still fail, and not before', async () => {
+    const { useCalendarStore, useSaveNotice, wait } = await cardUp()
+    const write = () =>
+      act(() => {
+        useCalendarStore.getState().addActivity('Again')
+        vi.advanceTimersByTime(10)
+      })
+
+    wait(10_000)
+    expect(useSaveNotice.getState().up).toBe(false)
+
+    // A write ten milliseconds short of five minutes after it went is still quiet...
+    wait(5 * 60_000 - 10)
+    write()
+    expect(useSaveNotice.getState().up).toBe(false)
+
+    // ...and one at five minutes brings it back. (Each write moves the clock 10 ms.)
+    write()
+    expect(useSaveNotice.getState().up).toBe(true)
+  })
+
+  it('leaves the focus where it is when it goes by itself', async () => {
+    const { wait, card } = await cardUp()
+    const outside = screen.getByRole('button', { name: 'Outside' })
+    act(() => outside.focus())
+
+    wait(10_000)
+    expect(card()).not.toBeInTheDocument()
+    expect(document.activeElement).toBe(outside)
+  })
+
+  it('still goes at once when a write goes through', async () => {
+    const { useCalendarStore, wait, card } = await cardUp()
+
+    wait(2_000)
+    setItem.mockRestore()
+    act(() => {
+      useCalendarStore.getState().addActivity('Swim')
+      vi.advanceTimersByTime(10)
+    })
+    expect(card()).not.toBeInTheDocument()
+  })
+
+  // The ring is how much is left, for whoever sees it. It says nothing to a screen reader,
+  // runs for the same ten seconds as the clock and stops when the clock stops.
+  it('draws a ring that runs with the clock and is hidden from screen readers', async () => {
+    const { card } = await cardUp()
+    const ring = screen.getByTestId('save-notice-ring')
+
+    expect(ring.closest('[aria-hidden="true"]')).not.toBeNull()
+    expect(screen.getByRole('button', { name: 'Dismiss' }).contains(ring)).toBe(true)
+    expect(ring.style.animationDuration).toBe('10000ms')
+    expect(ring.style.animationPlayState).toBe('running')
+
+    fireEvent.pointerEnter(card()!)
+    expect(screen.getByTestId('save-notice-ring').style.animationPlayState).toBe('paused')
+    fireEvent.pointerLeave(card()!)
+    expect(screen.getByTestId('save-notice-ring').style.animationPlayState).toBe('running')
+
+    act(() => screen.getByRole('button', { name: 'Export a backup' }).focus())
+    expect(screen.getByTestId('save-notice-ring').style.animationPlayState).toBe('paused')
   })
 })

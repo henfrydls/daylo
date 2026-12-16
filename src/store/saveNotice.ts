@@ -18,7 +18,10 @@ interface SaveNoticeState {
    */
   shown: boolean
   show: () => void
-  /** Closed by the person, or taken down by a write that went through. */
+  /**
+   * Closed by the person, gone by itself after its ten seconds, or taken down by a write
+   * that went through.
+   */
   close: () => void
 }
 

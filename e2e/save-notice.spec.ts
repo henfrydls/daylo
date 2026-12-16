@@ -209,3 +209,123 @@ for (const run of [false, true]) {
     })
   }
 }
+
+/**
+ * The card goes by itself after ten seconds, and a ring around its cross empties over them
+ * (#330). Here the questions are the ones jsdom cannot answer: with the letters at 130 %,
+ * as Android's font size makes them (only the text grows, not the boxes: text-size-adjust
+ * with the phone emulated, see the design round of #330), can the cross and Export still be
+ * pressed where they are drawn, and does the ring take nothing from the cross's 44px.
+ */
+const bigText = (page: Page) =>
+  page.addStyleTag({
+    content: 'html{text-size-adjust:130%;-webkit-text-size-adjust:130%}',
+  })
+
+/** The card up after a refused write, with the letters at 130 % and the page at `width`. */
+async function cardAt130(page: Page, width: number) {
+  await page.setViewportSize({ width, height: 800 })
+  await bigText(page)
+  await page.waitForTimeout(300)
+  await breakTheDisk(page)
+  await page.getByRole('button', { name: 'Year', exact: true }).first().click()
+  await expect(page.locator(CARD)).toBeVisible()
+}
+
+/**
+ * Whether a press lands on the cross at its middle, on the ring's line, and 2px in from the
+ * middle of each edge of its 44px box (its corners are rounded, so a press right in a
+ * corner was never the cross's), and on Export at its middle.
+ */
+const crossAndExport = (page: Page) =>
+  page.evaluate(() => {
+    const cross = document.querySelector('[data-testid="save-notice-dismiss"]')!
+    const link = document.querySelector('[data-testid="save-notice-export"]')!
+    const lands = (el: Element, x: number, y: number) => {
+      const top = document.elementFromPoint(x, y)
+      return top !== null && el.contains(top)
+    }
+    const b = cross.getBoundingClientRect()
+    const e = link.getBoundingClientRect()
+    return {
+      crossSize: b.width >= 44 && b.height >= 44,
+      cross: [
+        [b.x + b.width / 2, b.y + b.height / 2],
+        [b.x + b.width / 2 + 15, b.y + b.height / 2],
+        [b.x + 2, b.y + b.height / 2],
+        [b.right - 2, b.y + b.height / 2],
+        [b.x + b.width / 2, b.y + 2],
+        [b.x + b.width / 2, b.bottom - 2],
+      ].map(([x, y]) => lands(cross, x, y)),
+      exportButton: lands(link, e.x + e.width / 2, e.y + e.height / 2),
+    }
+  })
+
+for (const width of [320, 360]) {
+  test(`at ${width}px with the letters at 130 %, the cross can be pressed, ring and all`, async ({
+    page,
+  }) => {
+    await cardAt130(page, width)
+    expect(await crossAndExport(page)).toEqual({
+      crossSize: true,
+      cross: [true, true, true, true, true, true],
+      exportButton: true,
+    })
+    await page.locator(CARD).getByRole('button', { name: 'Dismiss' }).click()
+    await expect(page.locator(CARD)).toHaveCount(0)
+  })
+
+  test(`at ${width}px with the letters at 130 %, Export a backup can be pressed`, async ({
+    page,
+  }) => {
+    await cardAt130(page, width)
+    expect((await crossAndExport(page)).exportButton).toBe(true)
+    await page.locator(CARD).getByRole('button', { name: 'Export a backup' }).click()
+    await expect(page.getByRole('dialog', { name: /export/i })).toBeVisible()
+  })
+}
+
+/** The ring's animation as the engine runs it: its state, and how long it lasts. */
+const ring = (page: Page) =>
+  page.evaluate(() => {
+    const el = document.querySelector('[data-testid="save-notice-ring"]')!
+    const [animation] = el.getAnimations()
+    return {
+      drawn: el.getClientRects().length > 0,
+      playState: animation?.playState ?? null,
+      duration: animation ? Number(animation.effect!.getTiming().duration) : null,
+    }
+  })
+
+test('the ring empties over ten seconds, and stops while the pointer is on the card', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 800 })
+  await breakTheDisk(page)
+  await page.getByRole('button', { name: 'Year', exact: true }).first().click()
+  await expect(page.locator(CARD)).toBeVisible()
+
+  expect(await ring(page)).toEqual({ drawn: true, playState: 'running', duration: 10_000 })
+  await page
+    .locator(CARD)
+    .getByText(/could not save/)
+    .hover()
+  await expect.poll(async () => (await ring(page)).playState).toBe('paused')
+  await page.waitForTimeout(11_000)
+  await expect(page.locator(CARD)).toBeVisible()
+})
+
+test('with less movement asked for, there is no ring, and the card still goes after ten seconds', async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.setViewportSize({ width: 360, height: 800 })
+  await breakTheDisk(page)
+  await page.getByRole('button', { name: 'Year', exact: true }).first().click()
+  await expect(page.locator(CARD)).toBeVisible()
+
+  expect((await ring(page)).drawn).toBe(false)
+  await page.waitForTimeout(8_500)
+  await expect(page.locator(CARD)).toBeVisible()
+  await expect(page.locator(CARD)).toHaveCount(0, { timeout: 3_000 })
+})

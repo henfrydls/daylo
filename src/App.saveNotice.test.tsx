@@ -173,7 +173,7 @@ describe('the card that says a write failed', () => {
     platform.published = null
   })
 
-  it('says it above the calendar, with Export, and stays until it is closed', async () => {
+  it('says it above the calendar, with Export, and the cross closes it', async () => {
     render(<App />)
     await settle()
     writeFailed()

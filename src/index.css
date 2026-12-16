@@ -349,6 +349,32 @@
   }
 }
 
+/* The ring around the cross of the card that says a write failed (#330): it empties as the
+   card's ten seconds run out. The duration and whether it runs come from SaveNotice, the
+   same values as its timer. stroke-dashoffset is inherited, so the circle inside follows. */
+@keyframes save-notice-ring {
+  from {
+    stroke-dashoffset: 0;
+  }
+  to {
+    stroke-dashoffset: 100;
+  }
+}
+
+.save-notice-ring {
+  animation-name: save-notice-ring;
+  animation-timing-function: linear;
+  animation-fill-mode: forwards;
+}
+
+/* With less movement asked for, no ring: one that stood still would never say how long is
+   left. The card still goes after ten seconds, and its cross is where it always is. */
+@media (prefers-reduced-motion: reduce) {
+  .save-notice-ring {
+    display: none;
+  }
+}
+
 /* Two changes, and the second one is why a wheel works at all.
  *
  * `overscroll-behavior-y: none` was the thing that stopped the page from scrolling. It is

@@ -175,8 +175,9 @@ export const COULD_NOT_SAVE = 'Daylo could not save your last changes.'
 
 /**
  * How long a closed notice about failed writes stays closed while the writes go on failing,
- * counted from when the person closed it. Once per tap would bury the screen; never again
- * would leave somebody losing changes all day because they closed one notice in the morning.
+ * counted from when it closed: by the person, or by itself after its ten seconds (#330),
+ * which is the same close. Once per tap would bury the screen; never again would leave
+ * somebody losing changes all day because one notice closed in the morning.
  */
 const SAY_IT_AGAIN_AFTER_MS = 5 * 60_000
 
