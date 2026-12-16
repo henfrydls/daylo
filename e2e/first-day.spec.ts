@@ -108,12 +108,15 @@ test('the last activity deleted stays in its row with Undo, then the panel says 
   await expect(page.locator('[data-testid="bottom-sheet-backdrop"]')).toHaveCSS('opacity', '1')
   await page.waitForTimeout(350)
 
+  // On a phone the row has only its pencil: deleting is in the form it opens (#333).
   const deleteRead = async () => {
-    await sheet.getByRole('button', { name: 'Delete Read' }).click()
+    await sheet.getByRole('button', { name: 'Edit Read' }).click()
+    await page.getByRole('button', { name: 'Delete activity' }).click()
     const confirm = page.getByTestId('delete-activity-confirm')
     await expect(confirm.getByText('Delete "Read"?')).toBeVisible()
     await confirm.getByRole('button', { name: 'Delete' }).click()
     await expect(confirm).toHaveCount(0)
+    await expect(page.getByRole('dialog', { name: 'Edit Activity' })).toHaveCount(0)
   }
 
   await deleteRead()
@@ -260,12 +263,15 @@ test.describe('the focus after the first day changes the page', () => {
     await expect(sheet).toBeVisible()
     await expect(page.locator('[data-testid="bottom-sheet-backdrop"]')).toHaveCSS('opacity', '1')
     await page.waitForTimeout(350)
-    await sheet.getByRole('button', { name: 'Delete Read' }).click()
+    // Through the form the pencil opens, as a phone has it (#333).
+    await sheet.getByRole('button', { name: 'Edit Read' }).click()
+    await page.getByRole('button', { name: 'Delete activity' }).click()
     await page
       .getByTestId('delete-activity-confirm')
       .getByRole('button', { name: 'Delete' })
       .click()
     await expect(page.getByTestId('delete-activity-confirm')).toHaveCount(0)
+    await expect(page.getByRole('dialog', { name: 'Edit Activity' })).toHaveCount(0)
     // The button that opened the panel stays with no activities left (#209).
     await expect(page.getByTestId('fab-button')).toHaveAccessibleName('Activities')
 
