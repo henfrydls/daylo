@@ -3,7 +3,13 @@ import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { CouldNotOpen } from './CouldNotOpen'
 import source from './CouldNotOpen.tsx?raw'
+import boundarySource from '../ui/ErrorBoundary.tsx?raw'
+import sharedSource from '../../lib/rescueCopy.ts?raw'
 import { useRescueStore } from '../../store/rescue'
+import { STORAGE_KEY } from '../../store'
+
+const reopen = vi.hoisted(() => vi.fn())
+vi.mock('../../lib/reopen', () => ({ reopen }))
 
 const saveTextFile = vi.hoisted(() => vi.fn())
 vi.mock('../../lib/fileSave', () => ({
@@ -15,11 +21,15 @@ const STORED = '{"state":{"activities":[{"id":"a","name":"Run"}],"logs":[truncat
 
 beforeEach(() => {
   saveTextFile.mockReset().mockResolvedValue({ saved: true, viaDialog: false })
-  useRescueStore.setState({ failure: null })
+  reopen.mockReset()
+  useRescueStore.setState({ failure: null, copied: null })
+  localStorage.clear()
 })
 
 afterEach(() => {
   vi.restoreAllMocks()
+  vi.unstubAllGlobals()
+  localStorage.clear()
 })
 
 /**
@@ -129,6 +139,114 @@ describe('when the data will not open', () => {
 })
 
 /**
+ * The way forward, and the only place in Daylo that deletes on purpose.
+ *
+ * Before, the screen had a copy and an address and nothing else: on every launch until
+ * somebody answered, the same screen, and no way to keep using Daylo meanwhile. Starting
+ * again empty is that way, and it is only safe once the bytes are somewhere else, so it does
+ * not exist until the copy has been saved.
+ */
+describe('starting again with an empty Daylo', () => {
+  const START_AGAIN = 'Start again with an empty Daylo'
+  const STAYS =
+    'The copy you saved stays where you put it. You can import it later if it can be repaired.'
+
+  const stranded = () => {
+    localStorage.setItem(STORAGE_KEY, STORED)
+    useRescueStore.setState({ failure: { reason: 'unreadable', raw: STORED } })
+  }
+
+  it('is not offered before the copy is saved', () => {
+    stranded()
+    render(<CouldNotOpen />)
+
+    expect(screen.queryByTestId('could-not-open-start-again')).not.toBeInTheDocument()
+    expect(screen.queryByText(START_AGAIN)).not.toBeInTheDocument()
+    expect(screen.queryByText(STAYS)).not.toBeInTheDocument()
+  })
+
+  it('is offered once the copy is saved, with where the copy is', async () => {
+    stranded()
+    render(<CouldNotOpen />)
+
+    await userEvent.click(screen.getByTestId('could-not-open-save'))
+
+    expect(await screen.findByTestId('could-not-open-start-again')).toHaveTextContent(START_AGAIN)
+    expect(screen.getByText(STAYS)).toBeInTheDocument()
+  })
+
+  // Closing the save window is not a copy.
+  it('is not offered when the save window was closed', async () => {
+    saveTextFile.mockResolvedValue({ saved: false, viaDialog: true })
+    stranded()
+    render(<CouldNotOpen />)
+
+    await userEvent.click(screen.getByTestId('could-not-open-save'))
+
+    await waitFor(() => expect(saveTextFile).toHaveBeenCalledOnce())
+    expect(screen.queryByTestId('could-not-open-start-again')).not.toBeInTheDocument()
+  })
+
+  it('is not offered when the copy could not be made', async () => {
+    saveTextFile.mockRejectedValue(new Error('Could not open the save window.'))
+    stranded()
+    render(<CouldNotOpen />)
+
+    await userEvent.click(screen.getByTestId('could-not-open-save'))
+
+    expect(await screen.findByTestId('could-not-open-failed')).toBeInTheDocument()
+    expect(screen.queryByTestId('could-not-open-start-again')).not.toBeInTheDocument()
+  })
+
+  /**
+   * Only the one key. Everything else Daylo or anybody keeps on this origin is not what
+   * failed and is not this button's to take.
+   */
+  it('removes only the stored data, then opens Daylo again', async () => {
+    stranded()
+    localStorage.setItem('something-else', 'kept')
+    render(<CouldNotOpen />)
+
+    await userEvent.click(screen.getByTestId('could-not-open-save'))
+    await userEvent.click(await screen.findByTestId('could-not-open-start-again'))
+
+    expect(localStorage.getItem(STORAGE_KEY)).toBeNull()
+    expect(localStorage.getItem('something-else')).toBe('kept')
+    expect(reopen).toHaveBeenCalledOnce()
+  })
+})
+
+/**
+ * The other failure, worded for where Daylo is running.
+ *
+ * "Private windows" and "site data" are things a browser has. In the installed app they
+ * describe nothing the person can find, so there it says what to do instead.
+ */
+describe('when the storage cannot be reached', () => {
+  const INSTALLED =
+    'Daylo cannot reach the place it keeps your data. Close Daylo and open it again. If it stays like this, write to us.'
+  const BROWSER =
+    'Daylo cannot reach its storage. This happens in some private windows or with site data turned off. Nothing is lost: allow storage again and everything will be there.'
+
+  it('speaks of closing and opening Daylo in the installed app', () => {
+    vi.stubGlobal('isTauri', true)
+    useRescueStore.setState({ failure: { reason: 'unreachable', raw: null } })
+    render(<CouldNotOpen />)
+
+    expect(screen.getByText(INSTALLED)).toBeInTheDocument()
+    expect(screen.queryByText(/private windows/i)).not.toBeInTheDocument()
+  })
+
+  it('keeps speaking of private windows and site data in the browser', () => {
+    useRescueStore.setState({ failure: { reason: 'unreachable', raw: null } })
+    render(<CouldNotOpen />)
+
+    expect(screen.getByText(BROWSER)).toBeInTheDocument()
+    expect(screen.queryByText(INSTALLED)).not.toBeInTheDocument()
+  })
+})
+
+/**
  * What this screen costs when it never appears, which is almost always.
  *
  * App imports it directly, because it has to draw when the store it would otherwise read
@@ -158,13 +276,18 @@ describe('what it costs when nothing has gone wrong', () => {
    * defect.
    */
   it('does not import the saving half at the top of the file', () => {
-    const topLevelImports = source
-      .split('\n')
-      .filter((line: string) => line.startsWith('import '))
-      .join('\n')
+    const topLevelImports = (text: string) =>
+      text
+        .split('\n')
+        .filter((line: string) => line.startsWith('import '))
+        .join('\n')
 
-    expect(topLevelImports).not.toContain('fileSave')
+    // The screen, the error boundary that shares its copy (both drawn by every launch),
+    // and the code they share.
+    expect(topLevelImports(source)).not.toContain('fileSave')
+    expect(topLevelImports(boundarySource)).not.toContain('fileSave')
+    expect(topLevelImports(sharedSource)).not.toContain('fileSave')
     // And it is reached, just later: pressing the button is what loads it.
-    expect(source).toContain("await import('../../lib/fileSave')")
+    expect(sharedSource).toContain("await import('./fileSave')")
   })
 })

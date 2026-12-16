@@ -1,5 +1,7 @@
 import { useState } from 'react'
+import { isTauri } from '@tauri-apps/api/core'
 import { useRescueStore } from '../../store/rescue'
+import { saveCopy, startAgain } from '../../lib/rescueCopy'
 
 /**
  * The screen for the one failure that used to have no screen at all.
@@ -20,6 +22,7 @@ import { useRescueStore } from '../../store/rescue'
  */
 export function CouldNotOpen() {
   const failure = useRescueStore((state) => state.failure)
+  const copied = useRescueStore((state) => state.copied)
   const [said, setSaid] = useState<{ good: boolean; text: string } | null>(null)
 
   if (failure === null) return null
@@ -27,33 +30,27 @@ export function CouldNotOpen() {
   const save = async () => {
     if (failure.raw === null) return
     setSaid(null)
-
-    try {
-      const today = new Date()
-      const name = `daylo-unopened-${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}.json`
-      // Loaded when the button is pressed, not when the app starts. fileSave pulls in
-      // dataExport, which is six hundred lines, and a static import here put all of it in
-      // the chunk every launch pays for: this screen exists for a failure almost nobody
-      // will ever meet. The screen itself stays static, because it has to draw even when
-      // nothing else works. Only the saving waits, and by then somebody has pressed a
-      // button and the chunk is on the same disk the app was loaded from.
-      const { saveTextFile, formatSavedMessage } = await import('../../lib/fileSave')
-      const result = await saveTextFile(failure.raw, name, 'application/json')
-
-      if (!result.saved) return
-      setSaid({
-        good: true,
-        text: result.path ? formatSavedMessage(result.path, name) : `A copy was saved as ${name}.`,
-      })
-    } catch (error) {
-      // Nothing here may throw: this is the last screen left, and an error boundary over
-      // it would leave somebody with even less than the skeleton did.
-      setSaid({
-        good: false,
-        text: error instanceof Error ? error.message : 'The copy could not be made.',
-      })
-    }
+    const outcome = await saveCopy(failure.raw, 'daylo-unopened')
+    // Only a copy that was really written opens the way to starting again: a closed save
+    // window and a failed save leave everything as it was.
+    if (outcome?.good) useRescueStore.getState().copyWasSaved(failure.raw)
+    setSaid(outcome)
   }
+
+  // startAgain checks for itself that the copy exists and is of what is on the disk, and
+  // refuses otherwise. When it does, nothing was removed, and that is what this says.
+  const again = () => {
+    if (startAgain()) return
+    setSaid({
+      good: false,
+      text: 'Daylo could not start again. Your data is still on this device.',
+    })
+  }
+
+  // A browser has private windows and site data; the installed app has neither, so there
+  // the sentence says what to do instead.
+  const installed = isTauri()
+  const canStartAgain = copied !== null && copied === failure.raw
 
   return (
     <div
@@ -77,9 +74,14 @@ export function CouldNotOpen() {
               Save a copy first, and send it to daylo@henfrydls.com so we can help you get it back.
             </p>
           </>
-        ) : (
+        ) : installed ? (
           /* Not a damaged file, and it must not read like one: there is nothing wrong with
              the data, and saying there is sends somebody looking for damage to repair. */
+          <p className="text-sm text-gray-600">
+            Daylo cannot reach the place it keeps your data. Close Daylo and open it again. If it
+            stays like this, write to us.
+          </p>
+        ) : (
           <p className="text-sm text-gray-600">
             Daylo cannot reach its storage. This happens in some private windows or with site data
             turned off. Nothing is lost: allow storage again and everything will be there.
@@ -106,6 +108,26 @@ export function CouldNotOpen() {
             {said.text}
           </p>
         )}
+
+        {/* The way forward, and the only button in Daylo that deletes on purpose: it does not
+            exist until the copy does. Below the line that says the copy was saved, so it is
+            read after it. */}
+        {canStartAgain ? (
+          <>
+            <p className="text-sm text-gray-600">
+              The copy you saved stays where you put it. You can import it later if it can be
+              repaired.
+            </p>
+            <button
+              type="button"
+              onClick={again}
+              data-testid="could-not-open-start-again"
+              className="min-h-[44px] w-full rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-900 hover:bg-gray-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2"
+            >
+              Start again with an empty Daylo
+            </button>
+          </>
+        ) : null}
       </div>
     </div>
   )
