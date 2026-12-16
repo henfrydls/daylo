@@ -72,11 +72,12 @@ function GoneRow({
         onClick={onUndo}
         // What it undoes, after the word it shows, so a voice control saying "Undo" still
         // finds it. The focus lands here after Delete, and "Undo" alone said nothing.
-        // Where there is a touch screen, the room of the pencil it replaces: 44 by 44 and
-        // nothing between it and the name, so the name breaks where it did and the two rows
-        // are the same height. Smaller only with a mouse, where the row's buttons are too.
+        // Where there is a touch screen, the room of the pencil it replaces: 44 by 44, not at
+        // least 44 (with some fonts the word and its padding are a little wider), and nothing
+        // between it and the name, so the name breaks where it did and the two rows are the
+        // same height. Smaller only with a mouse, where the row's buttons are too.
         aria-label={`Undo deleting ${activity.name}`}
-        className="shrink-0 rounded-lg px-2 touch:px-1 touch:min-w-[44px] text-sm font-medium text-emerald-700 underline underline-offset-2 hover:text-emerald-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 min-h-[44px] sm:no-touch:min-h-[32px]"
+        className="shrink-0 rounded-lg px-2 touch:px-0 touch:w-11 text-sm font-medium text-emerald-700 underline underline-offset-2 hover:text-emerald-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 min-h-[44px] sm:no-touch:min-h-[32px]"
         data-testid="activity-undo"
       >
         Undo
