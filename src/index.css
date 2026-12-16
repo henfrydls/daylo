@@ -13,6 +13,10 @@
   }
 }
 
+/* Where something can hover: a mouse or a trackpad, not a finger. What only shows on hover
+   is hidden only here, so on a tablet it is not hidden from somebody who cannot hover. */
+@custom-variant can-hover (@media (hover: hover));
+
 /* Tailwind 4 stopped giving buttons a pointer, so on a computer the arrow stayed an arrow
    over every day and every button, and nothing looked pressable. In the base layer so a
    cursor utility on an element still wins over it; a disabled button is left out, so it

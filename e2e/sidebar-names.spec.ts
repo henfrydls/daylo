@@ -69,3 +69,52 @@ test('on hover, edit and delete are there and can be pressed', async ({ page }) 
   await edit.click()
   await expect(page.getByRole('dialog', { name: /edit/i })).toBeVisible()
 })
+
+/**
+ * On a tablet there is no hover, so `group-hover` never applies: from 640 to 1023 the list
+ * is in the Activities sheet, and from 1024 (an iPad Pro held sideways) in the sidebar.
+ * Hidden there, edit and delete were invisible and still took a tap; over the end of the
+ * row, a tap on a name would have opened them. Where nothing can hover, they are shown and
+ * keep their own place, as on a phone.
+ */
+test.describe('on a touch screen without hover', () => {
+  test.use({ hasTouch: true, isMobile: true })
+
+  for (const width of [800, 1280]) {
+    test(`at ${width}, a tap on the end of a name opens nothing, and edit is there to tap`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 1000 })
+      expect(await page.evaluate(() => matchMedia('(hover: hover)').matches)).toBe(false)
+      if (width < 1024) await page.getByTestId('fab-button').tap()
+      const item = page.locator('[data-testid="activity-item"]:visible').filter({ hasText: NAME })
+      const name = item.getByText(NAME)
+      await expect(name).toBeVisible()
+
+      const box = (await name.boundingBox())!
+      const y = box.y + box.height / 2
+      // Up to its last pixels, the name itself is what is under the finger, not a button
+      // hidden over it.
+      expect(
+        await name.evaluate((el, p) => el.contains(document.elementFromPoint(p.x, p.y)), {
+          x: box.x + box.width - 4,
+          y,
+        })
+      ).toBe(true)
+      // A tap a little inside it: right at its end, Chromium moves a finger onto the edit
+      // button that now starts there, in sight, as it does on a phone.
+      await page.touchscreen.tap(box.x + box.width - 24, y)
+      await page.waitForTimeout(400)
+      await expect(page.getByRole('dialog', { name: /edit/i })).toHaveCount(0)
+      // The question before deleting is an alertdialog, not a dialog.
+      await expect(page.getByRole('alertdialog')).toHaveCount(0)
+
+      const edit = item.getByRole('button', { name: `Edit ${NAME}` })
+      await expect(edit).toHaveCSS('opacity', '1')
+      const size = (await edit.boundingBox())!
+      expect(Math.min(size.width, size.height)).toBeGreaterThanOrEqual(44)
+      await edit.tap()
+      await expect(page.getByRole('dialog', { name: /edit/i })).toBeVisible()
+    })
+  }
+})
