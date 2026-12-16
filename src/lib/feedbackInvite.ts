@@ -19,7 +19,8 @@ import type { ActivityLog } from '../types'
  * pinned by a test to the exact string, because a mail client that meets a stray
  * character shows the reader a body full of percent signs.
  */
-const MAILTO_TO = 'daylo@henfrydls.com'
+/** Where people write to us, from Send feedback and from the screens for a failure. */
+export const MAILTO_TO = 'daylo@henfrydls.com'
 const MAILTO_SUBJECT = 'How Daylo is going'
 const MAILTO_BODY = 'What I am tracking:\r\n\r\nWhat works:\r\n\r\nWhat I wish it did:\r\n'
 

@@ -31,12 +31,31 @@ export interface CouldNotOpen {
 
 interface RescueState {
   failure: CouldNotOpen | null
+  /**
+   * The bytes somebody has a saved copy of, or null until they do. Starting again with an
+   * empty Daylo deletes what is on the disk, and it is offered, and allowed, only when
+   * this is exactly what is there: the copy has to exist before the original can go.
+   */
+  copied: string | null
+  /**
+   * Starting again has begun writing. Set before the write and never cleared after it,
+   * because from then on Daylo is opening again: a second press must neither write again
+   * nor look at a disk the first press already changed. Cleared only by a refusal.
+   */
+  startingAgain: boolean
   couldNotOpen: (failure: CouldNotOpen) => void
+  copyWasSaved: (raw: string) => void
+  /** The person took back saying they have the file. */
+  forgetCopy: () => void
 }
 
 export const useRescueStore = create<RescueState>((set) => ({
   failure: null,
+  copied: null,
+  startingAgain: false,
   couldNotOpen: (failure) => set({ failure }),
+  copyWasSaved: (raw) => set({ copied: raw }),
+  forgetCopy: () => set({ copied: null }),
 }))
 
 /**
