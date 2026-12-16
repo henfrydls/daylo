@@ -52,6 +52,7 @@ import { BesideContext } from './lib/beside'
 import { UpdateDot } from './components/updates/UpdateDot'
 import { UpdateNotice } from './components/updates/UpdateNotice'
 import { isOffer } from './components/updates/offers'
+import { mayPutItself, type Notice } from './lib/notices'
 import { UpdateSheet } from './components/updates/UpdateSheet'
 import { WhatsNew } from './components/updates/WhatsNew'
 import { useWhatsNew } from './hooks/useWhatsNew'
@@ -78,7 +79,7 @@ const STORE_REVIEW = 'ms-windows-store://review/?ProductId=9NJM37WMMC5Z'
 import { parseDateString } from './lib/dates'
 import { completedDates } from './lib/activityYear'
 import { currentStreak, longestStreak } from './lib/streaks'
-import { useToday } from './lib/today'
+import { onBackAfterAway, useToday } from './lib/today'
 import { sendCheckinIfDue, startCheckinOnNewInstall } from './lib/checkin'
 
 // Lazy load modals - they are rarely used
@@ -221,9 +222,8 @@ function App() {
   // The loose APK's update sheet. When it may open is worked out further down, with the
   // question with stars, which it has to stay clear of.
   const [updateSheetOpen, setUpdateSheetOpen] = useState(false)
-  // Whether it has come up in this session. The question with stars does not follow it
-  // in the same session, the way it does not follow the question.
-  const [updateSheetShown, setUpdateSheetShown] = useState(false)
+  // Whether DailyReminder has its offer on screen: it decides that itself, and says so.
+  const [reminderOfferUp, setReminderOfferUp] = useState(false)
   const streakSheetOpen = streakOpenOn !== null
   const streakOpenChange = useMemo(
     () => ({
@@ -275,6 +275,7 @@ function App() {
   const feedbackInviteSeen = useCalendarStore((state) => state.feedbackInviteSeen)
   const loggedThisSession = useCalendarStore((state) => state._loggedThisSession)
   const offerThisSession = useCalendarStore((state) => state._offerThisSession)
+  const claimOffer = useCalendarStore((state) => state.claimOffer)
   const checkinEnabled = useCalendarStore((state) => state.checkinEnabled)
   const checkinStart = useCalendarStore((state) => state._checkinStart)
   const markOpened = useCalendarStore((state) => state.markOpened)
@@ -285,13 +286,39 @@ function App() {
   const updates = useUpdates()
   // The card that says what changed, on the first launch after an update (#194). In a
   // session in which it came up, nothing else puts itself: the question with stars, the
-  // APK's update sheet and the reminder offer wait for the next launch. See each one.
+  // APK's update sheet and the reminder offer wait for the next session. See each one.
   const whatsNew = useWhatsNew()
-  const whatsNewShown = whatsNew.shown
-  // An offer to update found in that session waits too, unspent: one card in that place,
-  // never two. Until the next launch the gear's dot has it, as it has it behind the cross.
-  const offerHeldBack =
-    whatsNewShown && updates.notice !== null && isOffer(updates.notice) && !updates.apk
+  // The one notice nobody asked for that this session has had, if any (#326, and see
+  // lib/notices.ts for what a session is). The card that says a write failed outranks
+  // everything. The rest take the session in the store as they come up. The card that says
+  // what changed is also read directly while it is up: it is decided in the render that
+  // hydrates, before its claim can land, and it may still be on screen when a new session
+  // starts. The update card is held to the same by the question's own check, below.
+  const noticeThisSession: Notice | null = saveNoticeShown
+    ? 'save'
+    : (offerThisSession ?? (whatsNew.up ? 'whats-new' : null))
+  useEffect(() => {
+    if (whatsNew.up) claimOffer('whats-new')
+  }, [whatsNew.up, claimOffer])
+  // A new session when somebody comes back after half an hour away. The new day starts
+  // one too, in startNewDay. Either way the notice still on screen keeps it, in the same
+  // set: each takes the session when it opens, and one already open would not take it
+  // again, so closing it would let the next one straight in. What is on screen is worked
+  // out further down, once everything it reads is known, and kept here.
+  const noticeUpNow = useRef<Notice | null>(null)
+  const startNoticeSession = useCalendarStore((state) => state.startNoticeSession)
+  useEffect(
+    () => onBackAfterAway(() => startNoticeSession(noticeUpNow.current)),
+    [startNoticeSession]
+  )
+  // An offer to update on a desktop waits too, unspent, in a session another notice has
+  // had: until the next session the gear's dot has it, as it has it behind the cross.
+  const cardOffers = updates.notice !== null && isOffer(updates.notice) && !updates.apk
+  const offerHeldBack = cardOffers && !mayPutItself(noticeThisSession, 'update')
+  const cardOfferUp = cardOffers && !offerHeldBack
+  useEffect(() => {
+    if (cardOfferUp) claimOffer('update')
+  }, [cardOfferUp, claimOffer])
   // The version still waiting once the card is no longer the one saying it, or null. The
   // cross means later, and this is where later lives.
   const updateWaiting =
@@ -345,7 +372,7 @@ function App() {
   useLayoutEffect(() => {
     if (today === shownDay) return
     // Before the paint, so no frame shows the old month under the new day.
-    useCalendarStore.getState().startNewDay(today)
+    useCalendarStore.getState().startNewDay(today, noticeUpNow.current)
     /* eslint-disable react-hooks/set-state-in-effect */
     setShownDay(today)
     /* eslint-enable react-hooks/set-state-in-effect */
@@ -410,22 +437,13 @@ function App() {
         logs,
         feedbackInviteSeen,
         loggedThisSession,
-        offerThisSession,
         reminderOfferPending: reminderOfferOwed,
       })
     } catch (error) {
       console.error('[Daylo] could not tell whether to ask for feedback', error)
       return false
     }
-  }, [
-    shownDay,
-    firstOpenedAt,
-    logs,
-    feedbackInviteSeen,
-    loggedThisSession,
-    offerThisSession,
-    reminderOfferOwed,
-  ])
+  }, [shownDay, firstOpenedAt, logs, feedbackInviteSeen, loggedThisSession, reminderOfferOwed])
 
   // Where there is a platform, the question opens itself. Derived and not set from an
   // effect, and the session flag is why it can be: putting the question spends it, so
@@ -475,19 +493,23 @@ function App() {
   const otherDialogs = useOpenDialogs((state) => state.open)
   const [questionUp, setQuestionUp] = useState(false)
   // Export, Import and the dialogs count themselves; the panel and Settings do not.
-  const nothingElseOpen =
-    !isBottomSheetOpen &&
-    settings === 'closed' &&
-    otherDialogs === 0 &&
-    !saveNoticeShown &&
-    // Nor in a session that opened by saying what changed (#194).
-    !whatsNewShown
+  const nothingElseOpen = !isBottomSheetOpen && settings === 'closed' && otherDialogs === 0
   const questionIsOpen =
     questionDue &&
     selectedDate === null &&
     !streakSheetOpen &&
     !updateSheetOpen &&
-    (askedFromMenu || questionUp || (!updateSheetShown && nothingElseOpen))
+    (askedFromMenu ||
+      questionUp ||
+      // Nor in a session another notice has had (#326), nor beside the update card, which
+      // may still be up from the session before.
+      (mayPutItself(noticeThisSession, 'rating') && !cardOfferUp && nothingElseOpen))
+  // Up, it has the session, whether it put itself or somebody asked for it: nothing that
+  // puts itself follows it. Asked for, it opens whoever has the session (see above), so
+  // it is never the one held back.
+  useEffect(() => {
+    if (questionUp) claimOffer('rating')
+  }, [questionUp, claimOffer])
   if (questionIsOpen !== questionUp) {
     setQuestionUp(questionIsOpen)
     // Gone, whether answered, closed or hidden by something opened over it: in all three
@@ -497,6 +519,14 @@ function App() {
       setAskedFromMenu(false)
     }
   }
+
+  // Whether the question would be on screen now if nothing were in its way: owed, and
+  // either asked for, already up, or free to put itself in this session. What the update
+  // sheet stays clear of, so a question held back for the session does not hold the
+  // sheet back with it.
+  const questionMayOpen =
+    questionDue &&
+    (askedFromMenu || questionUp || (mayPutItself(noticeThisSession, 'rating') && !cardOfferUp))
 
   // Whether it is in the page, which is not the same as whether it is being asked: it goes
   // on standing there with nothing drawn for as long as the leaving takes. See where it is
@@ -514,11 +544,13 @@ function App() {
   //   which App holds, and every dialog that counts itself where it is drawn (Export,
   //   Import, the streak sheet and panel, the activity form, a delete confirmation).
   // - Never beside the question with stars, which is the other thing that interrupts: not
-  //   while it is owed, wherever it is waiting, and not at all in a session in which it was
-  //   put, so the two never come one straight after the other. The version waits for the
-  //   next launch; the dot and the menu entry have it meanwhile.
-  // - The same for the reminder offer: not while it is owed after a tick, which is that
+  //   while it could open, wherever it is waiting, and not at all in a session in which it
+  //   was put, so the two never come one straight after the other. The version waits for
+  //   the next session; the dot and the menu entry have it meanwhile.
+  // - The same for the reminder offer: not while it could open after a tick, which is that
   //   offer's moment, and not in a session in which it was made.
+  // - Either of them owed but held back for this session does not hold the sheet back: in
+  //   a session the sheet has had, a newer version found later brings it up again.
   // - Not before the first habit exists: the first day has its own door in the calendar,
   //   and this would be the first thing Daylo ever said.
   //
@@ -535,26 +567,43 @@ function App() {
     settings === 'closed' &&
     !menuOpen &&
     otherDialogs === 0 &&
-    !questionDue &&
-    !feedbackAsked &&
-    !(reminderOfferOwed && tickedThisSession) &&
-    offerThisSession === null &&
-    !saveNoticeShown &&
-    // Nor in a session that opened by saying what changed: the version waits for the next
-    // launch, and the dot and the menu entry have it meanwhile (#194).
-    !whatsNewShown
+    !questionMayOpen &&
+    !(reminderOfferOwed && tickedThisSession && mayPutItself(noticeThisSession, 'reminder')) &&
+    // Nor in a session another notice has had: the version waits for the next session, and
+    // the dot and the menu entry have it meanwhile (#326).
+    mayPutItself(noticeThisSession, 'update')
   // Latched, as the reminder offer is: whether it may come up is read to open it, not to
   // keep it open. Its own dialog counts in useOpenDialogs, which would otherwise close it
   // the moment it opened. It closes on an answer, and `later` takes the notice away so it
   // does not come back in this session.
-  if (updateSheetMayOpen && !updateSheetOpen) {
-    setUpdateSheetOpen(true)
-    setUpdateSheetShown(true)
-  }
+  if (updateSheetMayOpen && !updateSheetOpen) setUpdateSheetOpen(true)
+  useEffect(() => {
+    if (updateSheetOpen) claimOffer('update')
+  }, [updateSheetOpen, claimOffer])
   // And let go if the version it was saying is no longer there: a later check that found
   // nothing newer takes the sheet out of the page, and a flag left on would hold the next
   // version's sheet open from the moment it was found, past every rule above.
   if (updateSheetOpen && (!updates.apk || updates.offered === null)) setUpdateSheetOpen(false)
+
+  // The notice on screen, for the next session to start with (see noticeUpNow above).
+  // The card that says a write failed keeps its own (freeTheSaveNotice in the store).
+  // The desktop update card that nobody closes keeps every session it is still up in, on
+  // purpose (#326): one notice at a time, and the card is one, seen and closed with a tap.
+  // While it stays, neither the question with stars nor the reminder offer comes up. Taking
+  // the update restarts Daylo, so this ends as soon as the person does what the card asks;
+  // better than two notices together, or the card going away by itself.
+  const noticeUp: Notice | null = whatsNew.up
+    ? 'whats-new'
+    : updateSheetOpen || cardOfferUp
+      ? 'update'
+      : questionUp
+        ? 'rating'
+        : reminderOfferUp
+          ? 'reminder'
+          : null
+  useLayoutEffect(() => {
+    noticeUpNow.current = noticeUp
+  }, [noticeUp])
   const laterForUpdates = updates.later
   const closeUpdateSheet = useCallback(() => {
     setUpdateSheetOpen(false)
@@ -886,16 +935,13 @@ function App() {
                 Update, the downloads page) wait behind it, and do not come back when it is
                 closed, by the person or by a write that went through: closing a notice
                 never brings up another one behind it in the same session. The offer is back
-                on the next launch, and Update in Settings has it meanwhile. Once an update
+                in the next session, and Update in Settings has it meanwhile. Once an update
                 is being taken (downloading, installing, asking for a restart, or saying how
                 it went) the update card stays here in its place: it is narrating something
                 that is happening, and "Daylo will close and open again" hidden would be the
                 app restarting without a word, losing what Export was there to save. */}
             {saveNoticeUp ? <SaveNotice onExport={openExport} /> : null}
-            {updates.notice === null ||
-            updates.apk ||
-            (saveNoticeShown && isOffer(updates.notice)) ||
-            offerHeldBack ? null : (
+            {updates.notice === null || updates.apk || offerHeldBack ? null : (
               <UpdateNotice state={updates.notice} onAct={updates.act} onLater={updates.later} />
             )}
             {/* What changed, once, in the update card's own place (#194). Not while an
@@ -1083,10 +1129,12 @@ function App() {
               !isExportOpen &&
               !isImportOpen &&
               !questionIsOpen &&
-              !saveNoticeShown &&
-              // Nor in a session that opened by saying what changed (#194).
-              !whatsNewShown
+              // Nor in a session another notice has had (#326), nor beside the update card,
+              // which may still be up from the session before.
+              mayPutItself(noticeThisSession, 'reminder') &&
+              !cardOfferUp
             }
+            onOfferUp={setReminderOfferUp}
           />
 
           {/* The loose APK's update sheet, when nothing else is in the way (see

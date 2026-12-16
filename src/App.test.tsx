@@ -1417,11 +1417,13 @@ describe('the streak in the header', () => {
   it('keeps the feedback question back while the panel is open', async () => {
     fourDaysRunning()
     checkinFields.mockResolvedValue({ version: '1.3.0', os: 'windows', source: 'msi' })
-    // Nothing else that would put the question: only the ask below.
+    // Nothing else that would put the question: only the ask below. And a new session:
+    // the reminder offer made in an earlier test would otherwise have it (#326).
     useCalendarStore.setState({
       selectedDate: null,
       feedbackInviteSeen: true,
       _feedbackAsked: false,
+      _offerThisSession: null,
     })
     render(<App />)
     await act(async () => {})

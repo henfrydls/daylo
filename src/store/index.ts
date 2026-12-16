@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import { persist, createJSONStorage, type StateStorage } from 'zustand/middleware'
 import type { Activity, ActivityLog } from '../types'
+import type { Notice } from '../lib/notices'
 import { formatDate, generateId, parseDateString } from '../lib/dates'
 import { DEFAULT_DONE_COLOR, firstFreeColor } from '../lib/colors'
 import { activityFault, isPlainObject, logFault } from '../lib/recordShape'
@@ -511,12 +512,14 @@ interface CalendarState {
   /**
    * Whether anything was ticked or unticked in this session. Not persisted: it exists so
    * the invitation can appear while the day sheet still covers the screen, and a session
-   * that has not touched a day has not opened that sheet.
+   * that has not touched a day has not opened that sheet. It lasts the whole process on
+   * purpose and does not follow the session of notices: the gate was lowered in #79.
    */
   _loggedThisSession: boolean
   /**
-   * Whether something was ticked, not unticked, in this session. The reminder offer
-   * waits for it: the question is about the moment somebody has just logged.
+   * Whether something was ticked, not unticked, in this session of notices: a new day or
+   * coming back after half an hour away starts it again (lib/notices.ts). The reminder
+   * offer waits for it: the question is about the moment somebody has just logged.
    */
   _tickedThisSession: boolean
   /** The reminder offer was closed in this session, answered or not. Not persisted. */
@@ -527,10 +530,11 @@ interface CalendarState {
    */
   _openTodayAsked: boolean
   /**
-   * Whether the one-time reminder offer has been made in this session. Not persisted. The
-   * invitation to write wants the same moment and stands down once this is taken.
+   * The notice that has had this session, of the ones that take it here (lib/notices.ts),
+   * or null. Not persisted. Once one has it, nothing else puts itself until the next
+   * session: a new day, or coming back after half an hour away (#326).
    */
-  _offerThisSession: 'reminder' | null
+  _offerThisSession: Notice | null
   /**
    * What the stored state says about the check-in, decided once while hydrating and not
    * persisted:
@@ -622,9 +626,10 @@ interface CalendarState {
   navigateToMonth: (year: number, month: number) => void
   /**
    * The day changed with the app open: Month, on the month that holds it, with no sheet.
-   * Given the day that was applied, `YYYY-MM-DD`, so there is one answer to what it is.
+   * Given the day that was applied, `YYYY-MM-DD`, so there is one answer to what it is,
+   * and the notice still on screen, which keeps the new session of notices (#326).
    */
-  startNewDay: (day: string) => void
+  startNewDay: (day: string, stillUp?: Notice | null) => void
 
   // Reminder
   setReminder: (enabled: boolean, hour?: number, minute?: number) => void
@@ -645,8 +650,14 @@ interface CalendarState {
   /** This version has run here (#194). */
   markVersionRan: (version: string) => void
   setUpdatesEnabled: (enabled: boolean) => void
-  /** Takes this session's offer slot, if nobody has taken it. */
-  claimOffer: (kind: 'reminder') => void
+  /** Takes this session's notice, if nobody has taken it. */
+  claimOffer: (kind: Notice) => void
+  /**
+   * A new session of notices: the day changed, or somebody came back after half an hour
+   * away (lib/notices.ts). It belongs to the notice still on screen, if one is; whatever
+   * else had the last one gives it up. The reminder offer waits for a tick in this one.
+   */
+  startNoticeSession: (stillUp?: Notice | null) => void
 
   // Check-in
   /** The switch and the number together, because they are one fact. */
@@ -705,6 +716,24 @@ export const WHERE_SOMEBODY_IS = [
   'selectedYear',
   'currentView',
 ] as const satisfies readonly (keyof CalendarState)[]
+
+/**
+ * What a new session of notices starts from (lib/notices.ts, #326): it belongs to the
+ * notice still on screen, if one is, in the same set, and nothing has been ticked in it,
+ * so the reminder offer waits for the next tick.
+ */
+const aNewSessionOfNotices = (stillUp: Notice | null): Partial<CalendarState> => ({
+  _offerThisSession: stillUp,
+  _tickedThisSession: false,
+})
+
+/**
+ * The card that says a write failed holds the session for as long as it has been up in it
+ * (#225, #326). A new session lets go of it, unless it is still on screen.
+ */
+function freeTheSaveNotice() {
+  if (!useSaveNotice.getState().up) useSaveNotice.setState({ shown: false })
+}
 
 export const useCalendarStore = create<CalendarState>()(
   persist(
@@ -807,6 +836,11 @@ export const useCalendarStore = create<CalendarState>()(
 
       claimOffer: (kind) =>
         set((state) => (state._offerThisSession === null ? { _offerThisSession: kind } : {})),
+
+      startNoticeSession: (stillUp = null) => {
+        set(aNewSessionOfNotices(stillUp))
+        freeTheSaveNotice()
+      },
 
       // Off clears everything the season produced, in the same set as the switch itself:
       // there is no instant in which the check-in is off and the number it was using is
@@ -999,9 +1033,10 @@ export const useCalendarStore = create<CalendarState>()(
       // starts where opening the app starts: Month, on the month that holds today, with no
       // sheet. An app that stays alive overnight, in the background on Android or open on a
       // desktop, is not treated differently from one opened this morning. With no drill
-      // animation: nobody drilled anywhere. The session flags are not touched: they pair
-      // with state in App that does not start again with the day.
-      startNewDay: (day) => {
+      // animation: nobody drilled anywhere. The session flags are not touched, they pair
+      // with state in App that does not start again with the day, except the ones below,
+      // which pair with nothing.
+      startNewDay: (day, stillUp = null) => {
         const date = parseDateString(day)
         set({
           selectedYear: date.getFullYear(),
@@ -1013,7 +1048,10 @@ export const useCalendarStore = create<CalendarState>()(
           // may be asked again after a tick today; when it was closed without an answer,
           // reminderOfferDismissedOn still keeps it off for the rest of that day.
           _reminderOfferClosed: false,
+          // A new day is a new session of notices (lib/notices.ts, #326).
+          ...aNewSessionOfNotices(stillUp),
         })
+        freeTheSaveNotice()
       },
 
       getLogsForDate: (date) => {
