@@ -132,6 +132,48 @@ describe('a write the disk refuses', { timeout: 30_000 }, () => {
     expect(useSaveNotice.getState().shown).toBe(false)
   })
 
+  // The disk may come back while nobody is looking, and the session that started while it
+  // was still failing was only held for the run. Once a write goes through, that session is
+  // free again: a card that will not come back cannot keep it.
+  it('gives back a session it was only holding for the failures once a write goes through', async () => {
+    const { useCalendarStore, useSaveNotice } = await freshStore()
+    refuseWrites()
+
+    useCalendarStore.getState().addActivity('Run')
+    vi.advanceTimersByTime(10)
+    useSaveNotice.getState().close()
+    useCalendarStore.getState().startNoticeSession()
+    expect(useSaveNotice.getState().shown).toBe(true)
+
+    acceptWrites()
+    useCalendarStore.getState().addActivity('Swim')
+    vi.advanceTimersByTime(10)
+
+    expect(useSaveNotice.getState().shown).toBe(false)
+  })
+
+  // But a card that came up in this session keeps it, as before, after the disk recovers.
+  it('keeps a session in which the card came up, after a write goes through', async () => {
+    const { useCalendarStore, useSaveNotice } = await freshStore()
+    refuseWrites()
+
+    useCalendarStore.getState().addActivity('Run')
+    vi.advanceTimersByTime(10)
+    useSaveNotice.getState().close()
+    useCalendarStore.getState().startNoticeSession()
+    vi.advanceTimersByTime(5 * 60_000)
+    useCalendarStore.getState().addActivity('Walk')
+    vi.advanceTimersByTime(10)
+    expect(useSaveNotice.getState().up).toBe(true)
+    useSaveNotice.getState().close()
+
+    acceptWrites()
+    useCalendarStore.getState().addActivity('Swim')
+    vi.advanceTimersByTime(10)
+
+    expect(useSaveNotice.getState().shown).toBe(true)
+  })
+
   // Every tap is a write. A notice per tap would bury the screen under copies of itself.
   it('says it once while the writes keep failing, even after it is closed', async () => {
     const { useCalendarStore, useSaveNotice } = await freshStore()

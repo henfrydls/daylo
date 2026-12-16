@@ -23,6 +23,11 @@ interface SaveNoticeState {
    * this holds, so the session stays the card's until the disk works again (#326).
    */
   failing: boolean
+  /**
+   * `shown` is kept only because a new session started during the run, not because the
+   * card came up in this one. The write that ends the run gives that session back.
+   */
+  heldForFailing: boolean
   show: () => void
   /**
    * Closed by the person, gone by itself after its ten seconds, or taken down by a write
@@ -35,7 +40,8 @@ export const useSaveNotice = create<SaveNoticeState>((set) => ({
   up: false,
   shown: false,
   failing: false,
-  show: () => set({ up: true, shown: true }),
+  heldForFailing: false,
+  show: () => set({ up: true, shown: true, heldForFailing: false }),
   close: () => set({ up: false }),
 }))
 

@@ -282,7 +282,15 @@ const createDeferredStorage = (): StateStorage => {
         if (noticeUp) useSaveNotice.getState().close()
         noticeUp = false
         noticeClosedAt = null
-        if (useSaveNotice.getState().failing) useSaveNotice.setState({ failing: false })
+        // The run is over. A session it was only holding (see freeTheSaveNotice) is free.
+        const { failing, heldForFailing, up } = useSaveNotice.getState()
+        if (failing) {
+          useSaveNotice.setState(
+            heldForFailing && !up
+              ? { failing: false, heldForFailing: false, shown: false }
+              : { failing: false }
+          )
+        }
       } catch (error) {
         // Not swallowed: losing data without a word is the worst thing an app can do when
         // its whole case is that your data is yours.
@@ -734,11 +742,16 @@ const aNewSessionOfNotices = (stillUp: Notice | null): Partial<CalendarState> =>
  * The card that says a write failed holds the session for as long as it has been up in it
  * (#225, #326). A new session lets go of it, unless it is still on screen or the writes
  * still fail: closed, it comes back five minutes later while they do, and the session stays
- * its own until then rather than going to a notice it would then talk over.
+ * its own until then rather than going to a notice it would then talk over. Held for that
+ * alone, it is given back by the first write that goes through.
  */
 function freeTheSaveNotice() {
-  const { up, failing } = useSaveNotice.getState()
-  if (!up && !failing) useSaveNotice.setState({ shown: false })
+  const { up, failing, shown } = useSaveNotice.getState()
+  if (up) return
+  // Held only for the run: the write that ends it lets go, even if that write comes after
+  // the session started, as the one queued by the session's own change does.
+  if (failing) useSaveNotice.setState({ heldForFailing: shown })
+  else useSaveNotice.setState({ shown: false, heldForFailing: false })
 }
 
 export const useCalendarStore = create<CalendarState>()(
