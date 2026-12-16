@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { isTauri } from '@tauri-apps/api/core'
 import { useRescueStore } from '../../store/rescue'
 import { saveCopy, startAgain } from '../../lib/rescueCopy'
+import { WriteToUs } from '../ui/WriteToUs'
 
 /**
  * The screen for the one failure that used to have no screen at all.
@@ -85,7 +86,7 @@ export function CouldNotOpen() {
              the data, and saying there is sends somebody looking for damage to repair. */
           <p className="text-sm text-gray-600">
             Daylo cannot reach the place it keeps your data. Close Daylo and open it again. If it
-            stays like this, write to us.
+            stays like this, write to us at <WriteToUs />.
           </p>
         ) : (
           <p className="text-sm text-gray-600">

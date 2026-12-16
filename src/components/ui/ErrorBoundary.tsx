@@ -3,6 +3,7 @@ import type { ReactNode, ErrorInfo } from 'react'
 import { Button } from './Button'
 import { readStoredAsIs, saveCopy, type CopyOutcome } from '../../lib/rescueCopy'
 import { reopen } from '../../lib/reopen'
+import { WriteToUs } from './WriteToUs'
 
 interface ErrorBoundaryProps {
   children: ReactNode
@@ -112,7 +113,7 @@ export function RanIntoAProblem({
           <h1 className="text-xl font-semibold text-gray-900 mb-2">Daylo ran into a problem</h1>
           <p className="text-gray-600 text-sm">
             Your data is still on this device. Open Daylo again. If this keeps happening, save a
-            copy and send it to us.
+            copy and send it to us at <WriteToUs />.
           </p>
         </div>
 

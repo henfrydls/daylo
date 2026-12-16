@@ -13,6 +13,12 @@ vi.mock('../../lib/fileSave', () => ({
 const reopen = vi.hoisted(() => vi.fn())
 vi.mock('../../lib/reopen', () => ({ reopen }))
 
+const openMailto = vi.hoisted(() => vi.fn())
+vi.mock('../../lib/feedbackInvite', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../lib/feedbackInvite')>()),
+  openMailto,
+}))
+
 // Not valid JSON on purpose: what goes out is the text, never anything parsed from it.
 const STORED = '{"state":{"activities":[{"id":"a","name":"Run"}],"logs":[]},"version":3} '
 
@@ -30,6 +36,7 @@ const fall = () =>
 beforeEach(() => {
   saveTextFile.mockReset().mockResolvedValue({ saved: true, viaDialog: false })
   reopen.mockReset()
+  openMailto.mockReset().mockResolvedValue('opened')
   localStorage.clear()
   // React reports every error a boundary catches; that report is not what is under test.
   vi.spyOn(console, 'error').mockImplementation(() => {})
@@ -37,6 +44,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.restoreAllMocks()
+  vi.unstubAllGlobals()
   localStorage.clear()
 })
 
@@ -56,7 +64,10 @@ describe('when Daylo runs into a problem', () => {
     expect(screen.getByRole('heading', { name: 'Daylo ran into a problem' })).toBeInTheDocument()
     expect(
       screen.getByText(
-        'Your data is still on this device. Open Daylo again. If this keeps happening, save a copy and send it to us.'
+        (_, node) =>
+          node?.tagName === 'P' &&
+          node.textContent ===
+            'Your data is still on this device. Open Daylo again. If this keeps happening, save a copy and send it to us at daylo@henfrydls.com.'
       )
     ).toBeInTheDocument()
     expect(screen.queryByText(/something went wrong/i)).not.toBeInTheDocument()
@@ -69,6 +80,25 @@ describe('when Daylo runs into a problem', () => {
 
     const buttons = screen.getAllByRole('button').map((button) => button.textContent?.trim())
     expect(buttons).toEqual(['Open again', 'Save a copy'])
+  })
+
+  // Where to send it, as a link with nothing filled in: no subject, no body, no data.
+  it('says where to send it', () => {
+    fall()
+
+    expect(screen.getByRole('link', { name: 'daylo@henfrydls.com' })).toHaveAttribute(
+      'href',
+      'mailto:daylo@henfrydls.com'
+    )
+  })
+
+  it('opens the letter through the app rather than in its own window', async () => {
+    vi.stubGlobal('isTauri', true)
+    fall()
+
+    await userEvent.click(screen.getByRole('link', { name: 'daylo@henfrydls.com' }))
+
+    expect(openMailto).toHaveBeenCalledWith('mailto:daylo@henfrydls.com')
   })
 
   it('opens Daylo again', async () => {

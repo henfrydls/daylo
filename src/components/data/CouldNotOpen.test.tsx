@@ -11,6 +11,12 @@ import { STORAGE_KEY } from '../../store'
 const reopen = vi.hoisted(() => vi.fn())
 vi.mock('../../lib/reopen', () => ({ reopen }))
 
+const openMailto = vi.hoisted(() => vi.fn())
+vi.mock('../../lib/feedbackInvite', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../lib/feedbackInvite')>()),
+  openMailto,
+}))
+
 const saveTextFile = vi.hoisted(() => vi.fn())
 vi.mock('../../lib/fileSave', () => ({
   saveTextFile,
@@ -22,6 +28,7 @@ const STORED = '{"state":{"activities":[{"id":"a","name":"Run"}],"logs":[truncat
 beforeEach(() => {
   saveTextFile.mockReset().mockResolvedValue({ saved: true, viaDialog: false })
   reopen.mockReset()
+  openMailto.mockReset().mockResolvedValue('opened')
   useRescueStore.setState({ failure: null, copied: null })
   localStorage.clear()
 })
@@ -120,11 +127,23 @@ describe('when the data will not open', () => {
    * was asking somebody to write to us about a problem they do not have, and to send a
    * thing that does not exist. It belongs with the copy, so it lives on that branch.
    */
-  it('asks for the copy to be sent only where there is a copy', () => {
+  /**
+   * The address goes where there is something to write about: with the copy, and in the
+   * installed app, where storage that cannot be reached is a problem nobody can fix by
+   * changing a setting (#220; until then it was kept out of every "unreachable" case). In
+   * a browser that case is a setting the person can change, and the screen says which.
+   */
+  it('gives the address with the copy and in the installed app, not for a browser setting', () => {
     useRescueStore.setState({ failure: { reason: 'unreachable', raw: null } })
     const { unmount } = render(<CouldNotOpen />)
     expect(screen.queryByText(/daylo@henfrydls\.com/)).not.toBeInTheDocument()
     unmount()
+
+    vi.stubGlobal('isTauri', true)
+    const installed = render(<CouldNotOpen />)
+    expect(screen.getByRole('link', { name: 'daylo@henfrydls.com' })).toBeInTheDocument()
+    installed.unmount()
+    vi.unstubAllGlobals()
 
     useRescueStore.setState({ failure: { reason: 'unreadable', raw: STORED } })
     render(<CouldNotOpen />)
@@ -315,17 +334,48 @@ describe('starting again with an empty Daylo', () => {
  */
 describe('when the storage cannot be reached', () => {
   const INSTALLED =
-    'Daylo cannot reach the place it keeps your data. Close Daylo and open it again. If it stays like this, write to us.'
+    'Daylo cannot reach the place it keeps your data. Close Daylo and open it again. If it stays like this, write to us at daylo@henfrydls.com.'
   const BROWSER =
     'Daylo cannot reach its storage. This happens in some private windows or with site data turned off. Nothing is lost: allow storage again and everything will be there.'
+
+  // The sentence as it reads, link and all.
+  const reading = (text: string) => (_: string, node: Element | null) =>
+    node?.tagName === 'P' && node.textContent === text
 
   it('speaks of closing and opening Daylo in the installed app', () => {
     vi.stubGlobal('isTauri', true)
     useRescueStore.setState({ failure: { reason: 'unreachable', raw: null } })
     render(<CouldNotOpen />)
 
-    expect(screen.getByText(INSTALLED)).toBeInTheDocument()
+    expect(screen.getByText(reading(INSTALLED))).toBeInTheDocument()
     expect(screen.queryByText(/private windows/i)).not.toBeInTheDocument()
+  })
+
+  /**
+   * "Write to us" with an address to write to, as a link: a bare address on a screen with
+   * nothing else on it would have to be copied by hand. Nothing filled in for the person,
+   * no subject and no body, and above all nothing about their data.
+   */
+  it('makes the address a plain mailto link, with nothing filled in', () => {
+    vi.stubGlobal('isTauri', true)
+    useRescueStore.setState({ failure: { reason: 'unreachable', raw: null } })
+    render(<CouldNotOpen />)
+
+    expect(screen.getByRole('link', { name: 'daylo@henfrydls.com' })).toHaveAttribute(
+      'href',
+      'mailto:daylo@henfrydls.com'
+    )
+  })
+
+  // A webview that follows a mailto replaces Daylo with nothing, so the app hands it over.
+  it('opens the letter through the app rather than in its own window', async () => {
+    vi.stubGlobal('isTauri', true)
+    useRescueStore.setState({ failure: { reason: 'unreachable', raw: null } })
+    render(<CouldNotOpen />)
+
+    await userEvent.click(screen.getByRole('link', { name: 'daylo@henfrydls.com' }))
+
+    expect(openMailto).toHaveBeenCalledWith('mailto:daylo@henfrydls.com')
   })
 
   it('keeps speaking of private windows and site data in the browser', () => {
@@ -333,7 +383,7 @@ describe('when the storage cannot be reached', () => {
     render(<CouldNotOpen />)
 
     expect(screen.getByText(BROWSER)).toBeInTheDocument()
-    expect(screen.queryByText(INSTALLED)).not.toBeInTheDocument()
+    expect(screen.queryByText(reading(INSTALLED))).not.toBeInTheDocument()
   })
 })
 
