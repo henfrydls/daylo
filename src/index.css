@@ -18,6 +18,8 @@
    laptop, which can, but whose finger lands without hovering first, and in Chromium (and so
    in WebView2) sets the hover on its way down, so a control hidden there takes the tap. */
 @custom-variant no-touch (@media (hover: hover) and (not (any-pointer: coarse)));
+/* Everything else: a phone, a tablet, a touch laptop. */
+@custom-variant touch (@media not ((hover: hover) and (not (any-pointer: coarse))));
 
 /* Tailwind 4 stopped giving buttons a pointer, so on a computer the arrow stayed an arrow
    over every day and every button, and nothing looked pressable. In the base layer so a

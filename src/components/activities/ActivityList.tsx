@@ -81,6 +81,15 @@ function GoneRow({
   )
 }
 
+/** The row's bin where it is shown; on a touch screen it is not, and the pencil is. */
+function rowButton(list: HTMLElement | null, id: string) {
+  const row = list?.querySelector<HTMLElement>(`[data-activity-id="${id}"]`)
+  const bin = row?.querySelector<HTMLElement>('[data-testid="activity-delete"]')
+  return bin && getComputedStyle(bin).display !== 'none'
+    ? bin
+    : row?.querySelector<HTMLElement>('[data-testid="activity-edit"]')
+}
+
 export const ActivityList = memo(function ActivityList() {
   const isDesktop = useMediaQuery('(min-width: 1024px)')
   const maxVisible = isDesktop ? 8 : 5
@@ -114,9 +123,7 @@ export const ActivityList = memo(function ActivityList() {
           ? listRef.current?.querySelector<HTMLElement>(
               `[data-activity-id="${next.id}"] [data-testid="activity-undo"]`
             )
-          : listRef.current?.querySelector<HTMLElement>(
-              `[data-activity-id="${next.id}"] [data-testid="activity-delete"]`
-            )
+          : rowButton(listRef.current, next.id)
     if (target) giveFocusBack(target)
   })
 
@@ -145,6 +152,8 @@ export const ActivityList = memo(function ActivityList() {
     // Deleted now and saved now, as before. What is new is the way back for a few seconds,
     // offered on the row itself, and the focus goes there: the bin that was pressed is gone.
     if (removeWithUndo(asked.id) !== null) focusNext.current = { to: 'undo', id: asked.id }
+    // Asked from the form that edits it, on a touch screen: the form goes with it.
+    setIsFormOpen(false)
   }, [asked, removeWithUndo])
 
   const handleCloseDeleteConfirm = useCallback(() => {
@@ -259,9 +268,11 @@ export const ActivityList = memo(function ActivityList() {
                     style={{ backgroundColor: activity.color }}
                     aria-hidden="true"
                   />
-                  {/* The whole name on hover, for one long enough to be cut anyway. */}
+                  {/* The whole name on hover, for one long enough to be cut anyway. A finger
+                      cannot hover, and its row is already as tall as its button: there a
+                      long name goes on to a second line instead. */}
                   <span
-                    className="text-gray-900 font-medium text-sm sm:text-base truncate"
+                    className="text-gray-900 font-medium text-sm sm:text-base truncate touch:whitespace-normal touch:text-balance touch:break-words touch:line-clamp-2"
                     title={activity.name}
                   >
                     {activity.name}
@@ -279,12 +290,16 @@ export const ActivityList = memo(function ActivityList() {
                     onClick={() => handleEdit(activity)}
                     className="p-2.5 sm:no-touch:p-1.5 rounded-lg text-gray-400 hover:text-gray-600 hover:bg-gray-100 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus:opacity-100 min-h-[44px] min-w-[44px] sm:no-touch:min-h-0 sm:no-touch:min-w-0 flex items-center justify-center"
                     aria-label={`Edit ${activity.name}`}
+                    data-testid="activity-edit"
                   >
                     <PencilIcon className="w-4 h-4" />
                   </button>
+                  {/* Only with a mouse. Where there is a touch screen the pencil is the one
+                      button on the row, so the name keeps the room of this one, and
+                      deleting is in the form the pencil opens. */}
                   <button
                     onClick={() => handleDeleteClick(activity.id)}
-                    className="p-2.5 sm:no-touch:p-1.5 rounded-lg text-gray-400 hover:text-red-600 hover:bg-red-50 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-red-500 focus:opacity-100 min-h-[44px] min-w-[44px] sm:no-touch:min-h-0 sm:no-touch:min-w-0 flex items-center justify-center"
+                    className="p-2.5 sm:no-touch:p-1.5 rounded-lg text-gray-400 hover:text-red-600 hover:bg-red-50 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-red-500 focus:opacity-100 min-h-[44px] min-w-[44px] sm:no-touch:min-h-0 sm:no-touch:min-w-0 hidden no-touch:flex items-center justify-center"
                     aria-label={`Delete ${activity.name}`}
                     data-testid="activity-delete"
                   >
@@ -311,7 +326,12 @@ export const ActivityList = memo(function ActivityList() {
         </button>
       )}
 
-      <ActivityForm isOpen={isFormOpen} onClose={handleCloseForm} activity={editingActivity} />
+      <ActivityForm
+        isOpen={isFormOpen}
+        onClose={handleCloseForm}
+        activity={editingActivity}
+        onDelete={handleDeleteClick}
+      />
 
       <ConfirmDialog
         isOpen={deleteOpen}
