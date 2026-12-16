@@ -43,7 +43,10 @@ test('saves the copy, starts again, and opens an empty Daylo', async ({ page }) 
   // The copy is the stored text, byte for byte, and not anything parsed from it.
   expect(readFileSync(await download.path(), 'utf-8')).toBe(STORED)
 
-  await expect(page.getByTestId('could-not-open-saved')).toBeVisible()
+  // Only what Daylo knows: the browser was asked, and nothing says the file arrived.
+  await expect(page.getByTestId('could-not-open-saved')).toHaveText(
+    /^Your browser was asked to save a copy as daylo-unopened-\d{4}-\d{2}-\d{2}\.json\.$/
+  )
 
   // A browser download says nothing about whether the file arrived, so nothing can be
   // deleted on the strength of it until the person says they have the file.
