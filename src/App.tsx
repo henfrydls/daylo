@@ -288,16 +288,16 @@ function App() {
   const whatsNew = useWhatsNew()
   // The one notice nobody asked for that this session has had, if any (#326, and see
   // lib/notices.ts for what a session is). The card that says a write failed outranks
-  // everything. The rest take the session in the store as they come up; the card that says
-  // what changed is also read directly, because it is decided in the render that hydrates,
-  // before its claim can land. Whatever has the session keeps it, and while it is still on
-  // screen takes the next one too; nothing else puts itself until then.
+  // everything. The rest take the session in the store as they come up. The card that says
+  // what changed is also read directly while it is up: it is decided in the render that
+  // hydrates, before its claim can land, and it may still be on screen when a new session
+  // starts. The update card is held to the same by the question's own check, below.
   const noticeThisSession: Notice | null = saveNoticeShown
     ? 'save'
     : (offerThisSession ?? (whatsNew.up ? 'whats-new' : null))
   useEffect(() => {
     if (whatsNew.up) claimOffer('whats-new')
-  }, [whatsNew.up, offerThisSession, claimOffer])
+  }, [whatsNew.up, claimOffer])
   // A new session when somebody comes back after half an hour away. The new day starts
   // one too, in startNewDay.
   const startNoticeSession = useCalendarStore((state) => state.startNoticeSession)
@@ -309,7 +309,7 @@ function App() {
   const cardOfferUp = cardOffers && !offerHeldBack
   useEffect(() => {
     if (cardOfferUp) claimOffer('update')
-  }, [cardOfferUp, offerThisSession, claimOffer])
+  }, [cardOfferUp, claimOffer])
   // The version still waiting once the card is no longer the one saying it, or null. The
   // cross means later, and this is where later lives.
   const updateWaiting =
@@ -492,15 +492,15 @@ function App() {
     !updateSheetOpen &&
     (askedFromMenu ||
       questionUp ||
-      // Nor in a session another notice has had (#326), nor beside the update card in
-      // the render before the card's claim lands.
+      // Nor in a session another notice has had (#326), nor beside the update card, which
+      // may still be up from the session before.
       (mayPutItself(noticeThisSession, 'rating') && !cardOfferUp && nothingElseOpen))
   // Up, it has the session, whether it put itself or somebody asked for it: nothing that
   // puts itself follows it. Asked for, it opens whoever has the session (see above), so
   // it is never the one held back.
   useEffect(() => {
     if (questionUp) claimOffer('rating')
-  }, [questionUp, offerThisSession, claimOffer])
+  }, [questionUp, claimOffer])
   if (questionIsOpen !== questionUp) {
     setQuestionUp(questionIsOpen)
     // Gone, whether answered, closed or hidden by something opened over it: in all three
@@ -561,7 +561,7 @@ function App() {
   if (updateSheetMayOpen && !updateSheetOpen) setUpdateSheetOpen(true)
   useEffect(() => {
     if (updateSheetOpen) claimOffer('update')
-  }, [updateSheetOpen, offerThisSession, claimOffer])
+  }, [updateSheetOpen, claimOffer])
   // And let go if the version it was saying is no longer there: a later check that found
   // nothing newer takes the sheet out of the page, and a flag left on would hold the next
   // version's sheet open from the moment it was found, past every rule above.

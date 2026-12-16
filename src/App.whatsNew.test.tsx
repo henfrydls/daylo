@@ -246,6 +246,30 @@ describe('in front of the rest, and behind the card that says a write failed', (
     expect(card()).not.toBeInTheDocument()
   })
 
+  // Still on screen when a new session starts, after half an hour away (#326): it keeps
+  // that one too, or the question would come up beside it.
+  it('keeps the question with stars away while it is still up in a new session', async () => {
+    render(<App />)
+    await settle()
+    expect(card()).toBeInTheDocument()
+
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' })
+    await act(async () => {
+      document.dispatchEvent(new Event('visibilitychange'))
+    })
+    const now = Date.now()
+    vi.spyOn(Date, 'now').mockReturnValue(now + 31 * 60 * 1000)
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'visible' })
+    await act(async () => {
+      document.dispatchEvent(new Event('visibilitychange'))
+    })
+    await act(async () => useCalendarStore.setState({ _feedbackAsked: true }))
+    await pastTheLeaving()
+
+    expect(card()).toBeInTheDocument()
+    expect(screen.queryByTestId('feedback-rating')).not.toBeInTheDocument()
+  })
+
   it('keeps the question with stars from putting itself in that session', async () => {
     useCalendarStore.setState({ _feedbackAsked: true })
     render(<App />)
