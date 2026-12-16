@@ -282,10 +282,12 @@ const createDeferredStorage = (): StateStorage => {
         if (noticeUp) useSaveNotice.getState().close()
         noticeUp = false
         noticeClosedAt = null
+        if (useSaveNotice.getState().failing) useSaveNotice.setState({ failing: false })
       } catch (error) {
         // Not swallowed: losing data without a word is the worst thing an app can do when
         // its whole case is that your data is yours.
         console.error('[Daylo] Could not save changes to localStorage:', error)
+        if (!useSaveNotice.getState().failing) useSaveNotice.setState({ failing: true })
         // Once per run of failures, not once per tap: every tap is another write. Never a
         // second copy over one still on the screen. Again if the person closed it and the
         // writes still fail five minutes after they did. A clock put back since then makes
@@ -730,10 +732,13 @@ const aNewSessionOfNotices = (stillUp: Notice | null): Partial<CalendarState> =>
 
 /**
  * The card that says a write failed holds the session for as long as it has been up in it
- * (#225, #326). A new session lets go of it, unless it is still on screen.
+ * (#225, #326). A new session lets go of it, unless it is still on screen or the writes
+ * still fail: closed, it comes back five minutes later while they do, and the session stays
+ * its own until then rather than going to a notice it would then talk over.
  */
 function freeTheSaveNotice() {
-  if (!useSaveNotice.getState().up) useSaveNotice.setState({ shown: false })
+  const { up, failing } = useSaveNotice.getState()
+  if (!up && !failing) useSaveNotice.setState({ shown: false })
 }
 
 export const useCalendarStore = create<CalendarState>()(

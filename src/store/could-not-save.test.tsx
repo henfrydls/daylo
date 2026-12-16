@@ -98,6 +98,40 @@ describe('a write the disk refuses', { timeout: 30_000 }, () => {
     expect(useSaveNotice.getState().shown).toBe(true)
   })
 
+  // A new session of notices (a new day, or back after half an hour away) does not let go
+  // of it while the writes still fail: it will come back five minutes after it was closed,
+  // and anything that put itself up in between would be talked over by it (#326).
+  it('keeps the session through a new one while the writes still fail', async () => {
+    const { useCalendarStore, useSaveNotice } = await freshStore()
+    refuseWrites()
+
+    useCalendarStore.getState().addActivity('Run')
+    vi.advanceTimersByTime(10)
+    useSaveNotice.getState().close()
+
+    useCalendarStore.getState().startNoticeSession()
+    expect(useSaveNotice.getState().shown).toBe(true)
+    useCalendarStore.getState().startNewDay('2026-12-17')
+    expect(useSaveNotice.getState().shown).toBe(true)
+  })
+
+  // Once a write goes through there is no run of failures left to hold it for.
+  it('lets the next session go once a write has gone through', async () => {
+    const { useCalendarStore, useSaveNotice } = await freshStore()
+    refuseWrites()
+
+    useCalendarStore.getState().addActivity('Run')
+    vi.advanceTimersByTime(10)
+    useSaveNotice.getState().close()
+    acceptWrites()
+    useCalendarStore.getState().addActivity('Swim')
+    vi.advanceTimersByTime(10)
+
+    expect(useSaveNotice.getState().shown).toBe(true)
+    useCalendarStore.getState().startNoticeSession()
+    expect(useSaveNotice.getState().shown).toBe(false)
+  })
+
   // Every tap is a write. A notice per tap would bury the screen under copies of itself.
   it('says it once while the writes keep failing, even after it is closed', async () => {
     const { useCalendarStore, useSaveNotice } = await freshStore()
