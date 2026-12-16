@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
+import { formatDate } from '../lib/dates'
 
 /**
  * Durabilidad de createDeferredStorage (src/store/index.ts).
@@ -131,5 +132,70 @@ describe('createDeferredStorage: durabilidad de la escritura', { timeout: 30_000
     // El dato no se habia descartado: el reintento lo salva.
     expect(leerGuardado()).toHaveLength(1)
     expect(leerGuardado()[0].name).toBe('Estirar')
+  })
+
+  /**
+   * A tick is written at once (#203). It is often the only thing done in a visit: open
+   * from the reminder, tick, swipe Daylo out of recents. The flush on pagehide and on
+   * hide is there for that, but the WebView may be gone before either arrives, and a
+   * single tap has nothing to coalesce with. Everything else still waits.
+   */
+  const savedLogs = () => {
+    const raw = localStorage.getItem('simple-calendar-storage')
+    return raw ? JSON.parse(raw).state.logs : []
+  }
+
+  it('writes a tick to the disk at once, without waiting for idle time', async () => {
+    const { useCalendarStore } = await import('./index')
+    useCalendarStore.getState().addActivity('Walk', '#22c55e')
+    const id = useCalendarStore.getState().activities[0].id
+    const today = formatDate(new Date())
+
+    useCalendarStore.getState().toggleLog(id, today)
+
+    // No idle callback has run and the page was not hidden.
+    expect(savedLogs()).toHaveLength(1)
+    expect(savedLogs()[0]).toMatchObject({ activityId: id, date: today, completed: true })
+    // The habit added just before goes in the same write: it is the whole state.
+    expect(leerGuardado()).toHaveLength(1)
+  })
+
+  it('writes an untick to the disk at once too', async () => {
+    const { useCalendarStore } = await import('./index')
+    useCalendarStore.getState().addActivity('Walk', '#22c55e')
+    const id = useCalendarStore.getState().activities[0].id
+    const today = formatDate(new Date())
+    useCalendarStore.getState().toggleLog(id, today)
+    expect(savedLogs()).toHaveLength(1)
+
+    useCalendarStore.getState().toggleLog(id, today)
+
+    expect(savedLogs()).toHaveLength(0)
+  })
+
+  // A day with a note is kept unticked, not removed; ticking it again is the third way
+  // through toggleLog.
+  it('writes a tick at once on a day kept for its note', async () => {
+    const { useCalendarStore } = await import('./index')
+    useCalendarStore.getState().addActivity('Walk', '#22c55e')
+    const id = useCalendarStore.getState().activities[0].id
+    const today = formatDate(new Date())
+    useCalendarStore.getState().toggleLog(id, today)
+    useCalendarStore.getState().updateLogNotes(useCalendarStore.getState().logs[0].id, 'Rain')
+    useCalendarStore.getState().toggleLog(id, today)
+    expect(savedLogs()[0]).toMatchObject({ completed: false, notes: 'Rain' })
+
+    useCalendarStore.getState().toggleLog(id, today)
+
+    expect(savedLogs()[0]).toMatchObject({ completed: true, notes: 'Rain' })
+  })
+
+  it('still waits for idle time with anything else', async () => {
+    const { useCalendarStore } = await import('./index')
+    useCalendarStore.getState().addActivity('Walk', '#22c55e')
+
+    expect(leerGuardado()).toHaveLength(0)
+    idleCallbacks.forEach((cb) => cb())
+    expect(leerGuardado()).toHaveLength(1)
   })
 })

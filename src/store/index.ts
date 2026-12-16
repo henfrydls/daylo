@@ -183,6 +183,18 @@ const SAY_IT_AGAIN_AFTER_MS = 5 * 60_000
 type ViewType = 'year' | 'month'
 type ViewTransitionDirection = 'drill-down' | 'drill-up' | null
 
+/** Set by the storage adapter below to its own flush, once it exists. */
+let flushPending: () => void = () => {}
+
+/**
+ * Write now what the store is still holding back, the same flush that runs when the page
+ * is hidden or goes. For a copy taken while something is wrong: a day ticked a moment
+ * before is in memory for up to a second, and a copy read off the disk alone would miss it.
+ */
+export function flushPendingWrite(): void {
+  flushPending()
+}
+
 // Deferred localStorage adapter for optimistic UI
 // UI updates immediately, persistence happens during idle time
 const createDeferredStorage = (): StateStorage => {
@@ -295,6 +307,7 @@ const createDeferredStorage = (): StateStorage => {
         flushWrite(pendingKey)
       }
     }
+    flushPending = flushNow
     window.addEventListener('pagehide', flushNow)
     window.addEventListener('visibilitychange', () => {
       if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
@@ -886,6 +899,10 @@ export const useCalendarStore = create<CalendarState>()(
         // described. App.tsx is where that is handled now, by waiting for the sheet to
         // close rather than by drawing underneath it.
         set({ _loggedThisSession: true })
+        // A tick or an untick is written to the disk at once, not when the browser is next
+        // idle (#203). It is often all a visit does: open from the reminder, tick, swipe
+        // Daylo out of recents, and the WebView may be gone before pagehide or the hide
+        // arrives. One tap has nothing to coalesce with; everything else still waits.
         const existingLog = get().logs.find((l) => l.activityId === activityId && l.date === date)
 
         if (existingLog) {
@@ -906,6 +923,7 @@ export const useCalendarStore = create<CalendarState>()(
                 .filter((l) => !(esDeEsteDia(l) && !l.notes?.trim()))
                 .map((l) => (esDeEsteDia(l) ? { ...l, completed: false } : l)),
             }))
+            flushPendingWrite()
             return
           }
 
@@ -921,6 +939,7 @@ export const useCalendarStore = create<CalendarState>()(
               .map((l) => (l.id === existingLog.id ? { ...l, completed: true } : l)),
             ...aTickToday(),
           }))
+          flushPendingWrite()
         } else {
           const newLog: ActivityLog = {
             id: generateId(),
@@ -933,6 +952,7 @@ export const useCalendarStore = create<CalendarState>()(
             logs: [...state.logs, newLog],
             ...aTickToday(),
           }))
+          flushPendingWrite()
         }
       },
 
