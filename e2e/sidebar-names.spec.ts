@@ -9,15 +9,17 @@ import { test, expect } from './test'
 const NAME = 'Dormir antes de medianoche'
 /** Cut at "Dormir antes d" before: fourteen characters was all the row left a name. */
 const MIDDLE = 'Dormir antes de 12'
+/** Too long even for two lines at the widest a row gets on a touch screen. */
+const LONGEST = 'Tomar la pastilla de la presion con el desayuno y la cena todos los dias sin falta'
 
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(
-    ([name, middle]) => {
+    ([name, middle, longest]) => {
       localStorage.setItem(
         'simple-calendar-storage',
         JSON.stringify({
           state: {
-            activities: [name, middle, 'Read'].map((n, i) => ({
+            activities: [name, middle, 'Read', longest].map((n, i) => ({
               id: `a${i}`,
               name: n,
               color: '#10B981',
@@ -30,7 +32,7 @@ test.beforeEach(async ({ page }) => {
         })
       )
     },
-    [NAME, MIDDLE]
+    [NAME, MIDDLE, LONGEST]
   )
   await page.setViewportSize({ width: 1280, height: 800 })
   await page.goto('/')
@@ -69,6 +71,33 @@ test('on hover, edit and delete are there and can be pressed', async ({ page }) 
   await edit.click()
   await expect(page.getByRole('dialog', { name: /edit/i })).toBeVisible()
 })
+
+test('with a mouse the bin is on the row, and the form has no Delete activity', async ({
+  page,
+}) => {
+  await row(page).hover()
+  await expect(row(page).getByRole('button', { name: `Delete ${NAME}` })).toBeVisible()
+  await row(page)
+    .getByRole('button', { name: `Edit ${NAME}` })
+    .click()
+  const form = page.getByRole('dialog', { name: /edit/i })
+  await expect(form).toBeVisible()
+  await expect(form.getByRole('button', { name: 'Save Changes' })).toBeVisible()
+  await expect(form.getByRole('button', { name: 'Delete activity' })).toBeHidden()
+})
+
+test('with a mouse a long name stays on one line', async ({ page }) => {
+  const name = row(page).getByText(NAME)
+  await expect(name).toBeVisible()
+  expect(await lines(name)).toBe(1)
+})
+
+/** How many lines a name takes, by its height against its line height. */
+const lines = (name: import('@playwright/test').Locator) =>
+  name.evaluate((el) => {
+    const line = parseFloat(getComputedStyle(el).lineHeight)
+    return Math.round(el.getBoundingClientRect().height / line)
+  })
 
 type Page = import('@playwright/test').Page
 type Locator = import('@playwright/test').Locator
@@ -141,8 +170,112 @@ test.describe('on a touch screen without hover', () => {
       await edit.tap()
       await expect(page.getByRole('dialog', { name: /edit/i })).toBeVisible()
     })
+
+    /**
+     * One button, the pencil: the bin is in the form it opens, so the name keeps its room
+     * (#333). Two buttons of 44 took 92 pixels, and at 1280 cut a name of fifteen letters.
+     */
+    test(`at ${width}, the row has one button, the pencil, of 44 pixels`, async ({ page }) => {
+      const item = await openList(page, width, NAME)
+      const buttons = item.locator('button:visible')
+      await expect(buttons).toHaveCount(1)
+      await expect(buttons).toHaveAccessibleName(`Edit ${NAME}`)
+      const size = (await buttons.boundingBox())!
+      expect(Math.min(size.width, size.height)).toBeGreaterThanOrEqual(44)
+      await expect(item.getByTestId('activity-delete')).toBeHidden()
+    })
+
+    test(`at ${width}, Delete activity asks over the form, Cancel goes back to it, Delete leaves Undo`, async ({
+      page,
+    }) => {
+      const item = await openList(page, width, NAME)
+      await item.getByRole('button', { name: `Edit ${NAME}` }).tap()
+      const form = page.getByRole('dialog', { name: /edit/i })
+      const question = page.getByRole('alertdialog')
+      const remove = form.getByRole('button', { name: 'Delete activity' })
+      await expect(remove).toBeVisible()
+      // Its own height, not its box: the form comes in scaled, at 95% for a moment.
+      expect(
+        await remove.evaluate((el) => (el as HTMLElement).offsetHeight)
+      ).toBeGreaterThanOrEqual(44)
+
+      await remove.tap()
+      await expect(question).toBeVisible()
+      await expect(question.getByText(`Delete "${NAME}"?`)).toBeVisible()
+      await expect(form).toBeVisible()
+      await question.getByRole('button', { name: 'Cancel' }).tap()
+      await expect(question).toHaveCount(0)
+      await expect(form).toBeVisible()
+      await expect(remove).toBeVisible()
+
+      await remove.tap()
+      await question.getByRole('button', { name: 'Delete', exact: true }).tap()
+      await expect(question).toHaveCount(0)
+      await expect(form).toHaveCount(0)
+      const gone = page.locator('[data-testid="activity-gone"]:visible')
+      await expect(gone).toContainText(NAME)
+      await expect(gone.getByRole('button', { name: `Undo deleting ${NAME}` })).toBeVisible()
+    })
+
+    /** Its comment says so: nothing under the finger moves until it goes. */
+    for (const name of [NAME, MIDDLE]) {
+      test(`at ${width}, the struck row of "${name}" is as tall as the row was`, async ({
+        page,
+      }) => {
+        const item = await openList(page, width, name)
+        await still(page, item)
+        const was = (await item.boundingBox())!.height
+        // And as much room for the name, so a name breaks where it did, whatever its length.
+        const room = (row: Locator) => row.locator('div.flex-1').first().boundingBox()
+        const hadRoom = (await room(item))!.width
+        await item.getByRole('button', { name: `Edit ${name}` }).tap()
+        await page.getByRole('button', { name: 'Delete activity' }).tap()
+        await page
+          .getByRole('alertdialog')
+          .getByRole('button', { name: 'Delete', exact: true })
+          .tap()
+        const gone = page.locator('[data-testid="activity-gone"]:visible')
+        await expect(gone).toContainText(name)
+        await still(page, gone)
+        expect((await gone.boundingBox())!.height).toBe(was)
+        expect((await room(gone))!.width).toBe(hadRoom)
+      })
+    }
   }
+
+  test('at 1280, a name of twenty-six letters reads in full, on two lines', async ({ page }) => {
+    const name = (await openList(page, 1280, NAME)).getByText(NAME)
+    await still(page, name)
+    const cut = await name.evaluate(
+      (el) => el.scrollWidth > el.clientWidth || el.scrollHeight > el.clientHeight
+    )
+    expect(cut).toBe(false)
+    expect(await lines(name)).toBe(2)
+  })
+
+  test('at 1280, a name too long for two lines stops at two, before the pencil', async ({
+    page,
+  }) => {
+    const item = await openList(page, 1280, LONGEST)
+    const name = item.getByText(LONGEST)
+    await still(page, name)
+    expect(await lines(name)).toBe(2)
+    const edit = (await item.getByRole('button', { name: `Edit ${LONGEST}` }).boundingBox())!
+    const box = (await name.boundingBox())!
+    expect(box.x + box.width).toBeLessThanOrEqual(edit.x)
+    const row = (await item.boundingBox())!
+    expect(box.y + box.height).toBeLessThanOrEqual(row.y + row.height)
+  })
 })
+
+/** The list where a finger finds it: the sidebar from 1024, the Activities sheet below. */
+async function openList(page: Page, width: number, name: string) {
+  await page.setViewportSize({ width, height: 1000 })
+  if (width < 1024) await page.getByTestId('fab-button').tap()
+  const item = page.locator('[data-testid="activity-item"]:visible').filter({ hasText: name })
+  await expect(item).toBeVisible()
+  return item
+}
 
 /**
  * A touch laptop (a Surface, a touch Chromebook) hovers with its trackpad and has a finger

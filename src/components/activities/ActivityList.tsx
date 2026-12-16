@@ -50,7 +50,7 @@ function GoneRow({
 
   return (
     <li
-      className="flex items-center justify-between gap-3 p-2 sm:p-3 rounded-lg bg-gray-50"
+      className="flex items-center justify-between gap-3 touch:gap-0 p-2 sm:p-3 rounded-lg bg-gray-50"
       data-testid="activity-gone"
       data-activity-id={activity.id}
     >
@@ -60,7 +60,8 @@ function GoneRow({
           aria-hidden="true"
         />
         {/* Struck through for whoever is looking; "deleted" for whoever is listening. */}
-        <span className="min-w-0 truncate text-sm sm:text-base font-medium text-gray-500 line-through">
+        {/* On two lines where the living row has them, so it keeps that row's height too. */}
+        <span className="min-w-0 truncate touch:whitespace-normal touch:text-balance touch:break-words touch:line-clamp-2 text-sm sm:text-base font-medium text-gray-500 line-through">
           {activity.name}
         </span>
         <span className="sr-only"> deleted</span>
@@ -71,8 +72,11 @@ function GoneRow({
         onClick={onUndo}
         // What it undoes, after the word it shows, so a voice control saying "Undo" still
         // finds it. The focus lands here after Delete, and "Undo" alone said nothing.
+        // Where there is a touch screen, the room of the pencil it replaces: 44 by 44 and
+        // nothing between it and the name, so the name breaks where it did and the two rows
+        // are the same height. Smaller only with a mouse, where the row's buttons are too.
         aria-label={`Undo deleting ${activity.name}`}
-        className="shrink-0 rounded-lg px-2 text-sm font-medium text-emerald-700 underline underline-offset-2 hover:text-emerald-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 min-h-[44px] sm:min-h-[32px]"
+        className="shrink-0 rounded-lg px-2 touch:px-1 touch:min-w-[44px] text-sm font-medium text-emerald-700 underline underline-offset-2 hover:text-emerald-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 min-h-[44px] sm:no-touch:min-h-[32px]"
         data-testid="activity-undo"
       >
         Undo
