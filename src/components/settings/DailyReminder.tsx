@@ -178,9 +178,11 @@ export function DailyReminder({ canAsk }: DailyReminderProps) {
   const [offerIsOpen, setOfferIsOpen] = useState(false)
   if (mayOpen && !offerIsOpen) setOfferIsOpen(true)
   const claimOffer = useCalendarStore((state) => state.claimOffer)
+  // Taken again if a new session starts while it is still open (lib/notices.ts).
+  const sessionNotice = useCalendarStore((state) => state._offerThisSession)
   useEffect(() => {
     if (offerIsOpen) claimOffer('reminder')
-  }, [offerIsOpen, claimOffer])
+  }, [offerIsOpen, sessionNotice, claimOffer])
 
   const chosen = useCalendarStore((state) => state.reminderTimeChosen)
   // Theirs if they picked one, ours if nobody has. Somebody who went into Settings and set

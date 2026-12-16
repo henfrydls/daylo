@@ -79,7 +79,7 @@ const STORE_REVIEW = 'ms-windows-store://review/?ProductId=9NJM37WMMC5Z'
 import { parseDateString } from './lib/dates'
 import { completedDates } from './lib/activityYear'
 import { currentStreak, longestStreak } from './lib/streaks'
-import { useToday } from './lib/today'
+import { onBackAfterAway, useToday } from './lib/today'
 import { sendCheckinIfDue, startCheckinOnNewInstall } from './lib/checkin'
 
 // Lazy load modals - they are rarely used
@@ -284,26 +284,32 @@ function App() {
   const updates = useUpdates()
   // The card that says what changed, on the first launch after an update (#194). In a
   // session in which it came up, nothing else puts itself: the question with stars, the
-  // APK's update sheet and the reminder offer wait for the next launch. See each one.
+  // APK's update sheet and the reminder offer wait for the next session. See each one.
   const whatsNew = useWhatsNew()
   // The one notice nobody asked for that this session has had, if any (#326, and see
-  // lib/notices.ts). The card that says a write failed outranks everything, the card that
-  // says what changed is decided at launch before anything else can be, and the rest take
-  // the session in the store as they come up. Whatever has it stays; nothing else puts
-  // itself until the next launch.
+  // lib/notices.ts for what a session is). The card that says a write failed outranks
+  // everything. The rest take the session in the store as they come up; the card that says
+  // what changed is also read directly, because it is decided in the render that hydrates,
+  // before its claim can land. Whatever has the session keeps it, and while it is still on
+  // screen takes the next one too; nothing else puts itself until then.
   const noticeThisSession: Notice | null = saveNoticeShown
     ? 'save'
-    : whatsNew.shown
-      ? 'whats-new'
-      : offerThisSession
+    : (offerThisSession ?? (whatsNew.up ? 'whats-new' : null))
+  useEffect(() => {
+    if (whatsNew.up) claimOffer('whats-new')
+  }, [whatsNew.up, offerThisSession, claimOffer])
+  // A new session when somebody comes back after half an hour away. The new day starts
+  // one too, in startNewDay.
+  const startNoticeSession = useCalendarStore((state) => state.startNoticeSession)
+  useEffect(() => onBackAfterAway(startNoticeSession), [startNoticeSession])
   // An offer to update on a desktop waits too, unspent, in a session another notice has
-  // had: until the next launch the gear's dot has it, as it has it behind the cross.
+  // had: until the next session the gear's dot has it, as it has it behind the cross.
   const cardOffers = updates.notice !== null && isOffer(updates.notice) && !updates.apk
   const offerHeldBack = cardOffers && !mayPutItself(noticeThisSession, 'update')
   const cardOfferUp = cardOffers && !offerHeldBack
   useEffect(() => {
     if (cardOfferUp) claimOffer('update')
-  }, [cardOfferUp, claimOffer])
+  }, [cardOfferUp, offerThisSession, claimOffer])
   // The version still waiting once the card is no longer the one saying it, or null. The
   // cross means later, and this is where later lives.
   const updateWaiting =
@@ -486,14 +492,15 @@ function App() {
     !updateSheetOpen &&
     (askedFromMenu ||
       questionUp ||
-      // Nor in a session another notice has had (#326).
-      (mayPutItself(noticeThisSession, 'rating') && nothingElseOpen))
+      // Nor in a session another notice has had (#326), nor beside the update card in
+      // the render before the card's claim lands.
+      (mayPutItself(noticeThisSession, 'rating') && !cardOfferUp && nothingElseOpen))
   // Up, it has the session, whether it put itself or somebody asked for it: nothing that
   // puts itself follows it. Asked for, it opens whoever has the session (see above), so
   // it is never the one held back.
   useEffect(() => {
     if (questionUp) claimOffer('rating')
-  }, [questionUp, claimOffer])
+  }, [questionUp, offerThisSession, claimOffer])
   if (questionIsOpen !== questionUp) {
     setQuestionUp(questionIsOpen)
     // Gone, whether answered, closed or hidden by something opened over it: in all three
@@ -554,7 +561,7 @@ function App() {
   if (updateSheetMayOpen && !updateSheetOpen) setUpdateSheetOpen(true)
   useEffect(() => {
     if (updateSheetOpen) claimOffer('update')
-  }, [updateSheetOpen, claimOffer])
+  }, [updateSheetOpen, offerThisSession, claimOffer])
   // And let go if the version it was saying is no longer there: a later check that found
   // nothing newer takes the sheet out of the page, and a flag left on would hold the next
   // version's sheet open from the moment it was found, past every rule above.

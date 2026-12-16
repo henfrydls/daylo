@@ -634,6 +634,11 @@ interface CalendarState {
   setUpdatesEnabled: (enabled: boolean) => void
   /** Takes this session's notice, if nobody has taken it. */
   claimOffer: (kind: Notice) => void
+  /**
+   * A new session of notices: the day changed, or somebody came back after half an hour
+   * away (lib/notices.ts). Whatever had the last one gives it up.
+   */
+  startNoticeSession: () => void
 
   // Check-in
   /** The switch and the number together, because they are one fact. */
@@ -692,6 +697,14 @@ export const WHERE_SOMEBODY_IS = [
   'selectedYear',
   'currentView',
 ] as const satisfies readonly (keyof CalendarState)[]
+
+/**
+ * The card that says a write failed holds the session for as long as it has been up in it
+ * (#225, #326). A new session lets go of it, unless it is still on screen.
+ */
+function freeTheSaveNotice() {
+  if (!useSaveNotice.getState().up) useSaveNotice.setState({ shown: false })
+}
 
 export const useCalendarStore = create<CalendarState>()(
   persist(
@@ -794,6 +807,11 @@ export const useCalendarStore = create<CalendarState>()(
 
       claimOffer: (kind) =>
         set((state) => (state._offerThisSession === null ? { _offerThisSession: kind } : {})),
+
+      startNoticeSession: () => {
+        set({ _offerThisSession: null })
+        freeTheSaveNotice()
+      },
 
       // Off clears everything the season produced, in the same set as the switch itself:
       // there is no instant in which the check-in is off and the number it was using is
@@ -976,8 +994,9 @@ export const useCalendarStore = create<CalendarState>()(
       // starts where opening the app starts: Month, on the month that holds today, with no
       // sheet. An app that stays alive overnight, in the background on Android or open on a
       // desktop, is not treated differently from one opened this morning. With no drill
-      // animation: nobody drilled anywhere. The session flags are not touched: they pair
-      // with state in App that does not start again with the day.
+      // animation: nobody drilled anywhere. The session flags are not touched, they pair
+      // with state in App that does not start again with the day, except the two below,
+      // which pair with nothing.
       startNewDay: (day) => {
         const date = parseDateString(day)
         set({
@@ -990,7 +1009,10 @@ export const useCalendarStore = create<CalendarState>()(
           // may be asked again after a tick today; when it was closed without an answer,
           // reminderOfferDismissedOn still keeps it off for the rest of that day.
           _reminderOfferClosed: false,
+          // A new day is a new session of notices (lib/notices.ts, #326).
+          _offerThisSession: null,
         })
+        freeTheSaveNotice()
       },
 
       getLogsForDate: (date) => {
