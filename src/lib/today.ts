@@ -318,6 +318,16 @@ export function useToday(): string {
 }
 
 /**
+ * The same day, outside React: the day the screen shows while anything shows one, and the
+ * clock's otherwise. For the store, so that what it accepts and what the screen offers are
+ * decided on one day (#211). The clock alone is not that day: it can go back, by hand or
+ * by moving west, and a new day can wait while somebody is in the middle of something.
+ */
+export function todayShown(): string {
+  return listeners.size > 0 ? getSnapshot() : now()
+}
+
+/**
  * The same day as a Date, at its first moment, for the components that compare dates.
  *
  * Read this instead of `new Date()` anywhere that draws today. While a new day is waiting
