@@ -132,8 +132,9 @@ describe('when Daylo runs into a problem', () => {
     await waitFor(() => expect(saveTextFile).toHaveBeenCalledOnce())
     expect(saveTextFile.mock.calls[0][0]).toBe(STORED)
     expect(saveTextFile.mock.calls[0][1]).toMatch(/^daylo-copy-\d{4}-\d{2}-\d{2}\.json$/)
+    // A browser download: Daylo asked, and does not know that a file arrived.
     expect(await screen.findByTestId('ran-into-a-problem-saved')).toHaveTextContent(
-      /a copy was saved/i
+      /^Your browser was asked to save a copy as daylo-copy-\d{4}-\d{2}-\d{2}\.json\.$/
     )
   })
 

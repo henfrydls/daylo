@@ -1,6 +1,7 @@
 import { STORAGE_KEY, PERSIST_VERSION } from '../store'
 import { useRescueStore } from '../store/rescue'
 import { reopen } from './reopen'
+import { disableReminder } from './reminders'
 import { THIS_VERSION } from './whatsNew'
 
 /**
@@ -53,11 +54,13 @@ export async function saveCopy(raw: string, prefix: string): Promise<CopyOutcome
     const result = await saveTextFile(raw, name, 'application/json')
 
     if (!result.saved) return null
-    return {
-      good: true,
-      text: result.path ? formatSavedMessage(result.path, name) : `A copy was saved as ${name}.`,
-      certain: result.viaDialog && Boolean(result.path),
-    }
+    // Only as much as Daylo knows. A download is the browser's to finish or to drop, and
+    // nothing comes back to say which; the save window says where it put the file.
+    let text: string
+    if (!result.viaDialog) text = `Your browser was asked to save a copy as ${name}.`
+    else if (result.path) text = formatSavedMessage(result.path, name)
+    else text = `A copy was saved as ${name}.`
+    return { good: true, text, certain: result.viaDialog && Boolean(result.path) }
   } catch (error) {
     return {
       good: false,
@@ -106,7 +109,26 @@ export function whatToLeave(raw: string): string | null {
     lastVersionRan: THIS_VERSION,
   }
   if (stored.updatesEnabled === false) state.updatesEnabled = false
+  if (reminderPlainlyOn(stored)) {
+    state.reminderEnabled = true
+    state.reminderHour = stored.reminderHour
+    state.reminderMinute = stored.reminderMinute
+  }
   return JSON.stringify({ state, version: PERSIST_VERSION })
+}
+
+/**
+ * On, at a time the phone can be given: the same ranges the store checks before it opens
+ * anything. Anything less is not knowing, and the alarm is cancelled instead.
+ */
+function reminderPlainlyOn(stored: Record<string, unknown>): boolean {
+  const within = (value: unknown, highest: number) =>
+    Number.isInteger(value) && (value as number) >= 0 && (value as number) <= highest
+  return (
+    stored.reminderEnabled === true &&
+    within(stored.reminderHour, 23) &&
+    within(stored.reminderMinute, 59)
+  )
 }
 
 /**
@@ -121,9 +143,11 @@ export function whatToLeave(raw: string): string | null {
  * - what replaced it is really there, so the next launch does not find the old value and
  *   come back here.
  *
+ * Resolves once the old reminder is dealt with and Daylo is opening again.
+ *
  * Only the one key changes. Nothing else on this device is this button's to take.
  */
-export function startAgain(): boolean {
+export async function startAgain(): Promise<boolean> {
   const { failure, copied } = useRescueStore.getState()
   if (failure === null) return false
   if (copied === null || copied !== failure.raw) return false
@@ -136,6 +160,22 @@ export function startAgain(): boolean {
     if (localStorage.getItem(STORAGE_KEY) !== leave) return false
   } catch {
     return false
+  }
+
+  // The alarm is the phone's and outlives the data: the plugin puts it back after a
+  // restart. Unless what was left keeps the reminder on, which the app then picks up again,
+  // it is cancelled here, or it would ring every evening under a switch that says off.
+  //
+  // A cancel that fails does not stop this. The copy is safe and the data already
+  // replaced, and leaving somebody on this screen helps nobody: Daylo opens, and turning the
+  // reminder on and off in Settings takes the alarm down by hand.
+  const reminderKept = leave !== null && JSON.parse(leave).state.reminderEnabled === true
+  if (!reminderKept) {
+    try {
+      await disableReminder()
+    } catch (error) {
+      console.error('[Daylo] the old reminder could not be cancelled', error)
+    }
   }
 
   // The rescue store keeps its failure until the page goes, and with it up the calendar

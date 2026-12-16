@@ -46,8 +46,8 @@ export function CouldNotOpen() {
 
   // startAgain checks for itself that the copy exists and is of what is on the disk, and
   // refuses otherwise. When it does, nothing was removed, and that is what this says.
-  const again = () => {
-    if (startAgain()) return
+  const again = async () => {
+    if (await startAgain()) return
     setSaid({
       good: false,
       text: 'Daylo could not start again. Your data is still on this device.',
@@ -78,7 +78,7 @@ export function CouldNotOpen() {
                 having a copy to attach, and a copy only exists on this branch. Under the other
                 failure it was an invitation to send nothing, about a problem that is not there. */}
             <p className="text-sm text-gray-600">
-              Save a copy first, and send it to daylo@henfrydls.com so we can help you get it back.
+              Save a copy first, and send it to <WriteToUs /> so we can help you get it back.
             </p>
           </>
         ) : installed ? (
@@ -145,7 +145,7 @@ export function CouldNotOpen() {
             </p>
             <button
               type="button"
-              onClick={again}
+              onClick={() => void again()}
               data-testid="could-not-open-start-again"
               className="min-h-[44px] w-full rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-900 hover:bg-gray-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2"
             >

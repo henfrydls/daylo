@@ -7,6 +7,12 @@ import { justUpdated, THIS_VERSION } from '../lib/whatsNew'
 const reopen = vi.hoisted(() => vi.fn())
 vi.mock('../lib/reopen', () => ({ reopen }))
 
+const disableReminder = vi.hoisted(() => vi.fn())
+vi.mock('../lib/reminders', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../lib/reminders')>()),
+  disableReminder,
+}))
+
 /**
  * What happens when the stored value cannot be read.
  *
@@ -597,6 +603,7 @@ describe('after starting again', () => {
 
   beforeEach(async () => {
     reopen.mockReset()
+    disableReminder.mockReset().mockResolvedValue(undefined)
     useRescueStore.setState({ failure: null, copied: null })
     useCalendarStore.setState({ _hasHydrated: false, _checkinStart: 'update' })
     await settle()
@@ -618,7 +625,7 @@ describe('after starting again', () => {
 
     // The copy was saved, which is what the screen records once it has been.
     useRescueStore.setState({ copied: stored })
-    expect(startAgain()).toBe(true)
+    expect(await startAgain()).toBe(true)
     expect(reopen).toHaveBeenCalledOnce()
 
     // The next launch: nothing carried over from this one but the disk. The calendar is
@@ -671,5 +678,30 @@ describe('after starting again', () => {
     const opened = await startAgainFrom(storedWith({ checkinEnabled: false }))
 
     expect(justUpdated(opened._checkinStart, opened.lastVersionRan, THIS_VERSION)).toBe(false)
+  })
+
+  /**
+   * A reminder plainly on is kept at its time, and opens as on: the app adopts the alarm
+   * already on the phone instead of leaving it to ring under a switch that says off. The
+   * kept fields are the ones the store checks, and they open.
+   */
+  it('opens with the reminder on, at its time, when it was on', async () => {
+    const opened = await startAgainFrom(
+      storedWith({ reminderEnabled: true, reminderHour: 6, reminderMinute: 45 })
+    )
+
+    expect(opened.reminderEnabled).toBe(true)
+    expect(opened.reminderHour).toBe(6)
+    expect(opened.reminderMinute).toBe(45)
+    expect(disableReminder).not.toHaveBeenCalled()
+  })
+
+  it('opens with the reminder off, its alarm cancelled, when it was not plainly on', async () => {
+    const opened = await startAgainFrom(
+      storedWith({ reminderEnabled: true, reminderHour: 6, reminderMinute: 75 })
+    )
+
+    expect(opened.reminderEnabled).toBe(false)
+    expect(disableReminder).toHaveBeenCalledOnce()
   })
 })

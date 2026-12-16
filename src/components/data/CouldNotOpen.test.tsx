@@ -87,13 +87,54 @@ describe('when the data will not open', () => {
     expect(saveTextFile.mock.calls[0][1]).toMatch(/^daylo-unopened-\d{4}-\d{2}-\d{2}\.json$/)
   })
 
-  it('says so when the copy has been made', async () => {
+  /**
+   * Only as much as Daylo knows. A browser download is the browser's: Daylo asked, and does
+   * not learn whether a file arrived. The save window of the app says where it put it.
+   */
+  it('says the browser was asked, when the copy went to the browser', async () => {
     useRescueStore.setState({ failure: { reason: 'unreadable', raw: STORED } })
     render(<CouldNotOpen />)
 
     await userEvent.click(screen.getByTestId('could-not-open-save'))
 
-    expect(await screen.findByTestId('could-not-open-saved')).toHaveTextContent(/a copy was saved/i)
+    expect(await screen.findByTestId('could-not-open-saved')).toHaveTextContent(
+      /^Your browser was asked to save a copy as daylo-unopened-\d{4}-\d{2}-\d{2}\.json\.$/
+    )
+  })
+
+  it('says where the copy is, when the save window says so', async () => {
+    saveTextFile.mockResolvedValue({ saved: true, viaDialog: true, path: '/home/someone/x.json' })
+    useRescueStore.setState({ failure: { reason: 'unreadable', raw: STORED } })
+    render(<CouldNotOpen />)
+
+    await userEvent.click(screen.getByTestId('could-not-open-save'))
+
+    expect(await screen.findByTestId('could-not-open-saved')).toHaveTextContent(
+      'Saved to /home/someone/x.json'
+    )
+  })
+
+  it('says a copy was saved, when the save window saved it and did not say where', async () => {
+    saveTextFile.mockResolvedValue({ saved: true, viaDialog: true })
+    useRescueStore.setState({ failure: { reason: 'unreadable', raw: STORED } })
+    render(<CouldNotOpen />)
+
+    await userEvent.click(screen.getByTestId('could-not-open-save'))
+
+    expect(await screen.findByTestId('could-not-open-saved')).toHaveTextContent(
+      /^A copy was saved as daylo-unopened-\d{4}-\d{2}-\d{2}\.json\.$/
+    )
+  })
+
+  // The same link as everywhere else that asks somebody to write.
+  it('makes the address next to the copy a mailto link', () => {
+    useRescueStore.setState({ failure: { reason: 'unreadable', raw: STORED } })
+    render(<CouldNotOpen />)
+
+    expect(screen.getByRole('link', { name: 'daylo@henfrydls.com' })).toHaveAttribute(
+      'href',
+      'mailto:daylo@henfrydls.com'
+    )
   })
 
   // Nothing may throw on this screen. It is the last one left.
