@@ -1,5 +1,13 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { describe, it, expect, vi, beforeAll, afterAll, beforeEach, afterEach } from 'vitest'
+import {
+  act,
+  configure,
+  fireEvent,
+  getConfig,
+  render,
+  screen,
+  waitFor,
+} from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import App from './App'
 import { useCalendarStore } from './store'
@@ -108,6 +116,26 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
+/**
+ * The time each test here may take. These render the whole App and wait for real dialogs to
+ * leave, half a second each, several times a test: about two seconds on a quiet machine,
+ * and up to twenty under load, as on CI's two cores. Past the default five, Vitest fails
+ * the test but does not stop it, and its act() calls run on into the next test, which then
+ * finds an empty page: one slow test took the whole file with it.
+ */
+const BUDGET = { timeout: 30_000 }
+
+// For the same reason, what is awaited (the question and Import arrive in chunks loaded on
+// demand, a backup is read from a file) may take longer than Testing Library's one second.
+// A wait ends as soon as the thing is there, so this costs nothing when the machine is
+// quiet, and changes nothing that is checked to be absent.
+let waitedBefore: number
+beforeAll(() => {
+  waitedBefore = getConfig().asyncUtilTimeout
+  configure({ asyncUtilTimeout: 10_000 })
+})
+afterAll(() => configure({ asyncUtilTimeout: waitedBefore }))
+
 /** Long enough for the platform to answer twice: how it was installed, then the manifest. */
 async function settle() {
   for (let i = 0; i < 6; i++) await act(async () => {})
@@ -162,6 +190,10 @@ async function openSettings() {
 async function openFromSettings(which: 'settings-export' | 'settings-import') {
   await openSettings()
   await userEvent.click(screen.getByTestId(which))
+  // The dialog is loaded on demand: there before Settings goes, as it would be by hand.
+  await screen.findByRole('dialog', {
+    name: which === 'settings-import' ? /import/i : /export your data/i,
+  })
   // The way back from Settings is under the dialog: pressed directly, as nobody could,
   // to leave the dialog alone on the screen.
   fireEvent.click(screen.getByTestId('settings-close'))
@@ -169,7 +201,7 @@ async function openFromSettings(which: 'settings-export' | 'settings-import') {
   expect(screen.queryByTestId('settings')).not.toBeInTheDocument()
 }
 
-describe('a tap on the reminder with Export or Import open (#277)', () => {
+describe('a tap on the reminder with Export or Import open (#277)', BUDGET, () => {
   it("closes Export and opens today's sheet", async () => {
     render(<App />)
     await settle()
@@ -272,7 +304,7 @@ describe('a tap on the reminder with Export or Import open (#277)', () => {
   })
 })
 
-describe('the invitation with stars, with something open', () => {
+describe('the invitation with stars, with something open', BUDGET, () => {
   it('does not put itself over Settings, and comes once it is closed', async () => {
     render(<App />)
     await settle()
