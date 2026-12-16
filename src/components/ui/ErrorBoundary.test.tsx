@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { ErrorBoundary } from './ErrorBoundary'
 import { STORAGE_KEY } from '../../store'
@@ -99,6 +99,16 @@ describe('when Daylo runs into a problem', () => {
     await userEvent.click(screen.getByRole('link', { name: 'daylo@henfrydls.com' }))
 
     expect(openMailto).toHaveBeenCalledWith('mailto:daylo@henfrydls.com')
+  })
+
+  // In a browser there is no app to hand it to: the link opens the mail client itself.
+  it('leaves the link to the browser in a browser', () => {
+    fall()
+
+    const followed = fireEvent.click(screen.getByRole('link', { name: 'daylo@henfrydls.com' }))
+
+    expect(followed).toBe(true)
+    expect(openMailto).not.toHaveBeenCalled()
   })
 
   it('opens Daylo again', async () => {
