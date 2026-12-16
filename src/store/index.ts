@@ -168,10 +168,10 @@ function wrongField(stored: Record<string, unknown>): string | null {
 /**
  * What Daylo says when the disk refuses a write. Agreed word for word: it is the one
  * moment Daylo knows it is about to lose something and can still prevent it, because what
- * was not written is still in memory and Export still works.
+ * was not written is still in memory and Export still works. Shortened in #323 so the card
+ * keeps clear of the Activities button: the card's link, "Export a backup", finishes it.
  */
-export const COULD_NOT_SAVE =
-  'Daylo could not save your last changes. Export a backup now so nothing is lost.'
+export const COULD_NOT_SAVE = 'Daylo could not save your last changes.'
 
 /**
  * How long a closed notice about failed writes stays closed while the writes go on failing,

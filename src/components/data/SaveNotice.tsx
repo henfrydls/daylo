@@ -108,18 +108,23 @@ export function SaveNotice({ onExport }: SaveNoticeProps) {
 
   return createPortal(
     // The layer lets presses through around the card, so the header under it still works.
-    <div className="pointer-events-none fixed inset-x-0 top-0 z-[60] px-3 pt-[calc(0.75rem+var(--inset-top))]">
+    <div className="pointer-events-none fixed inset-x-0 top-0 z-[60] px-3 pt-[calc(0.5rem+var(--inset-top))] sm:px-4 sm:pt-[calc(0.75rem+var(--inset-top))]">
       <section
         ref={ref}
         role="alert"
         aria-labelledby="save-notice-text"
         data-testid="save-notice"
-        // The same rule at every width: the page's side gutters, and no wider than 28rem,
-        // centred. At 28rem it never reaches the close button of Settings, a 25rem panel on
-        // the right from 640px. Above the dialogs, which are z-50.
-        className="pointer-events-auto mx-auto max-w-md rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 shadow-lg sm:px-5 sm:py-4"
+        // The page's side gutters, and no wider than 28rem, centred. At 28rem it never
+        // reaches the close button of Settings, a 25rem panel on the right from 640px.
+        // Above the dialogs, which are z-50.
+        //
+        // Below lg the Activities button is in the bar (#209), and the card keeps clear of
+        // it (#323). On a phone it is two lines, over the row with the title, and ends
+        // above the row with Year, Month and Activities. From 640px the bar is one row with
+        // the button towards the right, so there the card is at the left and 20rem wide.
+        className="pointer-events-auto mx-auto max-w-md rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 shadow-lg sm:px-5 sm:py-4 sm:max-lg:mx-0 sm:max-lg:max-w-xs"
       >
-        <div className="flex min-h-7 items-start gap-3">
+        <div className="flex min-h-7 items-start gap-2 sm:gap-3">
           {/* It looks like the update card, so it tells itself apart by the shape of its
               icon and by its colour: a warning triangle on amber, not a white card. */}
           <WarningIcon className="h-5 w-5 shrink-0 text-amber-700" aria-hidden="true" />
@@ -132,7 +137,7 @@ export function SaveNotice({ onExport }: SaveNoticeProps) {
               className="rounded font-medium text-emerald-700 underline underline-offset-2 hover:text-emerald-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
               data-testid="save-notice-export"
             >
-              Export
+              Export a backup
             </button>
           </p>
           <button

@@ -126,7 +126,86 @@ test('with the day sheet open, it is over the sheet and Export opens over it', a
   expect(await pressable(page)).toEqual(all)
   await expect(page.getByRole('alert', { name: /could not save/ })).toBeVisible()
 
-  await page.locator(CARD).getByRole('button', { name: 'Export' }).click()
+  await page.locator(CARD).getByRole('button', { name: 'Export a backup' }).click()
   await expect(page.getByRole('dialog', { name: /export/i })).toBeVisible()
   await expect(sheet).toBeVisible()
 })
+
+/**
+ * Below 1024px the Activities button is in the bar at the top (#209), and the card used to
+ * cover it whole on a phone (#323). Now the card keeps clear of it: on a phone it is short
+ * and ends above the row with the button, and from 640px it sits at the left. Checked at
+ * each width the bar changes at, with the run's chip in the header (the widest header) and
+ * without it, by pressing the button's left edge, middle and right edge.
+ */
+const dayBack = (back: number) => {
+  const d = new Date()
+  d.setDate(d.getDate() - back)
+  const pad = (n: number) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
+}
+
+for (const run of [false, true]) {
+  for (const width of [320, 360, 640, 768, 820, 1023]) {
+    test(`at ${width}px${run ? ' with a run in the header' : ''}, the Activities button stays pressable`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 800 })
+      // Planted before the app runs, after the seed above: a page.evaluate here would be
+      // written over by the app's own flush on the way out of the page.
+      await page.addInitScript(
+        ([logs]) => {
+          const raw = JSON.parse(localStorage.getItem('simple-calendar-storage')!)
+          raw.state.logs = logs
+          localStorage.setItem('simple-calendar-storage', JSON.stringify(raw))
+        },
+        [
+          run
+            ? [1, 2, 3].map((back) => ({
+                id: `l${back}`,
+                activityId: 'a1',
+                date: dayBack(back),
+                completed: true,
+                createdAt: '2026-01-01T00:00:00.000Z',
+              }))
+            : [],
+        ]
+      )
+      await page.reload()
+      const button = page.locator('[data-testid="fab-button"]:visible')
+      await expect(button).toHaveAccessibleName('Activities')
+      await expect(page.locator('[data-testid="streak-chip"]:visible')).toHaveCount(run ? 1 : 0)
+      await page.waitForTimeout(600)
+
+      await breakTheDisk(page)
+      await page.getByRole('button', { name: 'Year', exact: true }).first().click()
+      await expect(page.locator(CARD)).toBeVisible()
+      await page.waitForTimeout(300)
+
+      const free = await page.evaluate(() => {
+        const button = [...document.querySelectorAll('[data-testid="fab-button"]')].find(
+          (e) => e.getClientRects().length > 0
+        )!
+        const b = button.getBoundingClientRect()
+        return [b.x + 4, b.x + b.width / 2, b.x + b.width - 4].map((x) => {
+          const top = document.elementFromPoint(x, b.y + b.height / 2)
+          return top !== null && button.contains(top)
+        })
+      })
+      expect(free).toEqual([true, true, true])
+      // On a phone the card ends above the row with the button, with room between them,
+      // not on its edge.
+      if (width < 640) {
+        const gap = await page.evaluate(() => {
+          const button = [...document.querySelectorAll('[data-testid="fab-button"]')].find(
+            (e) => e.getClientRects().length > 0
+          )!
+          const card = document.querySelector('[data-testid="save-notice"]')!
+          return button.getBoundingClientRect().top - card.getBoundingClientRect().bottom
+        })
+        expect(gap).toBeGreaterThanOrEqual(4)
+      }
+      expect(await pressable(page)).toEqual(all)
+    })
+  }
+}

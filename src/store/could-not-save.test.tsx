@@ -56,9 +56,7 @@ describe('a write the disk refuses', { timeout: 30_000 }, () => {
     }
     render(<Shown />)
 
-    expect(COULD_NOT_SAVE).toBe(
-      'Daylo could not save your last changes. Export a backup now so nothing is lost.'
-    )
+    expect(COULD_NOT_SAVE).toBe('Daylo could not save your last changes.')
     expect(screen.getByText(COULD_NOT_SAVE)).toBeInTheDocument()
 
     act(() => void vi.advanceTimersByTime(3_000))
