@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest'
 import { useCalendarStore } from './index'
+import { useRescueStore } from './rescue'
 
 const KEY = 'simple-calendar-storage'
 /**
@@ -39,9 +40,39 @@ describe('the color of a completed day, kept (#207)', () => {
     expect(useCalendarStore.getState().doneColor).toBe('teal')
   })
 
-  it('refuses a value that is not a string, as it refuses any other wrong field', async () => {
-    stored({ doneColor: 3 })
+  // A preference is not a reason to keep somebody from their data (#322): the wrong
+  // value is dropped, the default is used, and everything else opens as it was.
+  it('opens a value that is not a string as the default, with the rest of the data', async () => {
+    useRescueStore.setState({ failure: null })
+    stored({
+      doneColor: 3,
+      activities: [
+        {
+          id: 'a1',
+          name: 'Read',
+          color: '#10B981',
+          createdAt: '2026-01-01T00:00:00.000Z',
+          updatedAt: '2026-01-01T00:00:00.000Z',
+        },
+      ],
+    })
     await useCalendarStore.persist.rehydrate()
-    expect(useCalendarStore.getState().doneColor).not.toBe(3)
+    expect(useRescueStore.getState().failure).toBeNull()
+    expect(useCalendarStore.getState().doneColor).toBe('green')
+    expect(useCalendarStore.getState().activities.map((a) => a.name)).toEqual(['Read'])
+  })
+
+  it('opens an object, null or a list there as the default as well', async () => {
+    for (const wrong of [{ id: 'x' }, null, ['x'], true]) {
+      // Each value that opens leaves a write waiting, and while it waits the adapter
+      // answers with it rather than with the disk: without this, only the first value
+      // would be read at all.
+      await settle()
+      useRescueStore.setState({ failure: null })
+      stored({ doneColor: wrong })
+      await useCalendarStore.persist.rehydrate()
+      expect(useRescueStore.getState().failure).toBeNull()
+      expect(useCalendarStore.getState().doneColor).toBe('green')
+    }
   })
 })

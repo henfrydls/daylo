@@ -528,16 +528,56 @@ describe('on a desktop, nothing changes', () => {
     expect(sheet()).not.toBeInTheDocument()
   })
 
-  // The sheet's rule is the APK's alone. A desktop with its card up must not be holding a
-  // sheet that is never drawn, which would keep the question with stars waiting for ever.
-  it('leaves the question with stars free with the card up', async () => {
+  // The sheet's rule is the APK's alone. A desktop with a newer version found must not be
+  // holding a sheet that is never drawn, which would keep the question with stars waiting
+  // for ever. The card itself is a notice, and has the session when it comes up (#326):
+  // here it was shown on an earlier launch, so only the dot says the version.
+  it('leaves the question with stars free with a version found and no card', async () => {
     checkinFields.mockResolvedValue({ version: '1.6.1', os: 'linux', source: 'appimage' })
+    useCalendarStore.setState({ updateNoticeSeenFor: '1.6.2' })
     render(<App />)
-    await screen.findByTestId('update-notice')
     await settle()
+    expect(screen.queryByTestId('update-notice')).not.toBeInTheDocument()
+    expect(screen.getAllByTestId('settings-button')[0]).toHaveAccessibleName(
+      'Settings, update available'
+    )
 
     await act(async () => {
       useCalendarStore.setState({ _feedbackAsked: true })
+    })
+
+    expect(await screen.findByTestId('feedback-rating')).toBeInTheDocument()
+  })
+
+  // The card is a notice, and one nobody closes keeps every session it is up in (#326):
+  // the question owed beside it waits, after the card too, and comes in the next session.
+  it('keeps the question with stars away while the card is up, and after it, until the next session', async () => {
+    checkinFields.mockResolvedValue({ version: '1.6.1', os: 'linux', source: 'appimage' })
+    render(<App />)
+    expect(await screen.findByTestId('update-notice')).toBeInTheDocument()
+
+    await act(async () => {
+      useCalendarStore.setState({ _feedbackAsked: true })
+    })
+    await pastTheLeaving()
+    expect(screen.queryByTestId('feedback-rating')).not.toBeInTheDocument()
+
+    await userEvent.click(screen.getByTestId('update-notice-later'))
+    await pastTheLeaving()
+    expect(screen.queryByTestId('feedback-rating')).not.toBeInTheDocument()
+
+    // Back after more than half an hour away: a new session.
+    const visibility = (state: 'visible' | 'hidden') =>
+      Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => state })
+    visibility('hidden')
+    await act(async () => {
+      document.dispatchEvent(new Event('visibilitychange'))
+    })
+    const now = Date.now()
+    vi.spyOn(Date, 'now').mockReturnValue(now + 31 * 60 * 1000)
+    visibility('visible')
+    await act(async () => {
+      document.dispatchEvent(new Event('visibilitychange'))
     })
 
     expect(await screen.findByTestId('feedback-rating')).toBeInTheDocument()
@@ -600,6 +640,39 @@ describe('after the first answer', () => {
     expect(sheet()).not.toBeInTheDocument()
   })
 
+  // The sheet had the session: a newer version found later in it brings it back, even with
+  // the question or the reminder offer owed, since neither may put itself in that session.
+  it('comes back for a newer version with the question owed and held back', async () => {
+    render(<App />)
+    await sheetUp()
+    await act(async () => owedTheQuestion())
+    await userEvent.click(screen.getByRole('button', { name: 'Later' }))
+    await pastTheLeaving()
+    expect(screen.queryByTestId('feedback-rating')).not.toBeInTheDocument()
+
+    platform.published = '1.6.3'
+    await anHourLater(2)
+
+    expect(await screen.findByRole('dialog', { name: 'Daylo 1.6.3 is out' })).toBeInTheDocument()
+    expect(screen.queryByTestId('feedback-rating')).not.toBeInTheDocument()
+  })
+
+  it('comes back for a newer version with the reminder offer owed and held back', async () => {
+    remindersAvailable.mockResolvedValue(true)
+    render(<App />)
+    await sheetUp()
+    await act(async () => owedTheReminderOffer())
+    await userEvent.click(screen.getByRole('button', { name: 'Later' }))
+    await pastTheLeaving()
+    expect(screen.queryByText('Remind me each evening?')).not.toBeInTheDocument()
+
+    platform.published = '1.6.3'
+    await anHourLater(2)
+
+    expect(await screen.findByRole('dialog', { name: 'Daylo 1.6.3 is out' })).toBeInTheDocument()
+    expect(screen.queryByText('Remind me each evening?')).not.toBeInTheDocument()
+  })
+
   it('does not offer what was just downloaded from the menu', async () => {
     const answer = holdTheManifest()
     render(<App />)
@@ -637,7 +710,7 @@ describe('after the first answer', () => {
   })
 
   // Owed while the sheet was up: it does not open the moment Later is pressed, nor later
-  // in that session. The next launch asks it.
+  // in that session. The next session asks it.
   it('does not let the question with stars follow it in the same session', async () => {
     render(<App />)
     await sheetUp()

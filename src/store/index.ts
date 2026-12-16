@@ -1,11 +1,13 @@
 import { create } from 'zustand'
 import { persist, createJSONStorage, type StateStorage } from 'zustand/middleware'
 import type { Activity, ActivityLog } from '../types'
+import type { Notice } from '../lib/notices'
 import { formatDate, generateId, parseDateString } from '../lib/dates'
 import { DEFAULT_DONE_COLOR, firstFreeColor } from '../lib/colors'
 import { activityFault, isPlainObject, logFault } from '../lib/recordShape'
 import { earliest, oldestDone } from '../lib/firstDay'
 import { mergeData } from '../lib/dataExport'
+import { todayShown } from '../lib/today'
 // Import estatico a proposito: SaveNotice.tsx ya importa este modulo de forma estatica
 // (por COULD_NOT_SAVE), asi que un import() dinamico aqui no partiria el bundle -- solo
 // retrasaria el aviso.
@@ -58,6 +60,14 @@ export function worthRescuing(raw: string | null): boolean {
   if ([top.activities, top.logs, state.activities, state.logs].some(holds)) return true
   return top.checkinEnabled === false || state.checkinEnabled === false
 }
+
+/**
+ * The looks somebody chooses in Settings: the color of a done day (#207) and the place of
+ * the activities button (#209). A wrong value in one of these opens as the default instead
+ * of the rescue screen (#322), because a preference is not worth keeping somebody from
+ * their data. Every other field this build writes is checked by wrongField.
+ */
+export const LOOKS = ['doneColor', 'activitiesButton'] as const
 
 /**
  * The first field of a stored state that this build cannot draw, as a path such as
@@ -143,13 +153,6 @@ function wrongField(stored: Record<string, unknown>): string | null {
     return 'yearMode'
   }
 
-  // Any string: an id from a later build is drawn as the default, not refused.
-  if (stored.doneColor !== undefined && typeof stored.doneColor !== 'string') return 'doneColor'
-  // The same for the place of the activities button (#209): a later place opens at the top.
-  if (stored.activitiesButton !== undefined && typeof stored.activitiesButton !== 'string') {
-    return 'activitiesButton'
-  }
-
   const attempt = stored.checkinLastAttempt
   if (attempt !== undefined && attempt !== null) {
     if (
@@ -182,6 +185,18 @@ const SAY_IT_AGAIN_AFTER_MS = 5 * 60_000
 
 type ViewType = 'year' | 'month'
 type ViewTransitionDirection = 'drill-down' | 'drill-up' | null
+
+/** Set by the storage adapter below to its own flush, once it exists. */
+let flushPending: () => void = () => {}
+
+/**
+ * Write now what the store is still holding back, the same flush that runs when the page
+ * is hidden or goes. For a copy taken while something is wrong: a day ticked a moment
+ * before is in memory for up to a second, and a copy read off the disk alone would miss it.
+ */
+export function flushPendingWrite(): void {
+  flushPending()
+}
 
 // Deferred localStorage adapter for optimistic UI
 // UI updates immediately, persistence happens during idle time
@@ -295,6 +310,7 @@ const createDeferredStorage = (): StateStorage => {
         flushWrite(pendingKey)
       }
     }
+    flushPending = flushNow
     window.addEventListener('pagehide', flushNow)
     window.addEventListener('visibilitychange', () => {
       if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
@@ -496,12 +512,14 @@ interface CalendarState {
   /**
    * Whether anything was ticked or unticked in this session. Not persisted: it exists so
    * the invitation can appear while the day sheet still covers the screen, and a session
-   * that has not touched a day has not opened that sheet.
+   * that has not touched a day has not opened that sheet. It lasts the whole process on
+   * purpose and does not follow the session of notices: the gate was lowered in #79.
    */
   _loggedThisSession: boolean
   /**
-   * Whether something was ticked, not unticked, in this session. The reminder offer
-   * waits for it: the question is about the moment somebody has just logged.
+   * Whether something was ticked, not unticked, in this session of notices: a new day or
+   * coming back after half an hour away starts it again (lib/notices.ts). The reminder
+   * offer waits for it: the question is about the moment somebody has just logged.
    */
   _tickedThisSession: boolean
   /** The reminder offer was closed in this session, answered or not. Not persisted. */
@@ -512,10 +530,11 @@ interface CalendarState {
    */
   _openTodayAsked: boolean
   /**
-   * Whether the one-time reminder offer has been made in this session. Not persisted. The
-   * invitation to write wants the same moment and stands down once this is taken.
+   * The notice that has had this session, of the ones that take it here (lib/notices.ts),
+   * or null. Not persisted. Once one has it, nothing else puts itself until the next
+   * session: a new day, or coming back after half an hour away (#326).
    */
-  _offerThisSession: 'reminder' | null
+  _offerThisSession: Notice | null
   /**
    * What the stored state says about the check-in, decided once while hydrating and not
    * persisted:
@@ -607,9 +626,10 @@ interface CalendarState {
   navigateToMonth: (year: number, month: number) => void
   /**
    * The day changed with the app open: Month, on the month that holds it, with no sheet.
-   * Given the day that was applied, `YYYY-MM-DD`, so there is one answer to what it is.
+   * Given the day that was applied, `YYYY-MM-DD`, so there is one answer to what it is,
+   * and the notice still on screen, which keeps the new session of notices (#326).
    */
-  startNewDay: (day: string) => void
+  startNewDay: (day: string, stillUp?: Notice | null) => void
 
   // Reminder
   setReminder: (enabled: boolean, hour?: number, minute?: number) => void
@@ -630,8 +650,14 @@ interface CalendarState {
   /** This version has run here (#194). */
   markVersionRan: (version: string) => void
   setUpdatesEnabled: (enabled: boolean) => void
-  /** Takes this session's offer slot, if nobody has taken it. */
-  claimOffer: (kind: 'reminder') => void
+  /** Takes this session's notice, if nobody has taken it. */
+  claimOffer: (kind: Notice) => void
+  /**
+   * A new session of notices: the day changed, or somebody came back after half an hour
+   * away (lib/notices.ts). It belongs to the notice still on screen, if one is; whatever
+   * else had the last one gives it up. The reminder offer waits for a tick in this one.
+   */
+  startNoticeSession: (stillUp?: Notice | null) => void
 
   // Check-in
   /** The switch and the number together, because they are one fact. */
@@ -690,6 +716,24 @@ export const WHERE_SOMEBODY_IS = [
   'selectedYear',
   'currentView',
 ] as const satisfies readonly (keyof CalendarState)[]
+
+/**
+ * What a new session of notices starts from (lib/notices.ts, #326): it belongs to the
+ * notice still on screen, if one is, in the same set, and nothing has been ticked in it,
+ * so the reminder offer waits for the next tick.
+ */
+const aNewSessionOfNotices = (stillUp: Notice | null): Partial<CalendarState> => ({
+  _offerThisSession: stillUp,
+  _tickedThisSession: false,
+})
+
+/**
+ * The card that says a write failed holds the session for as long as it has been up in it
+ * (#225, #326). A new session lets go of it, unless it is still on screen.
+ */
+function freeTheSaveNotice() {
+  if (!useSaveNotice.getState().up) useSaveNotice.setState({ shown: false })
+}
 
 export const useCalendarStore = create<CalendarState>()(
   persist(
@@ -793,6 +837,11 @@ export const useCalendarStore = create<CalendarState>()(
       claimOffer: (kind) =>
         set((state) => (state._offerThisSession === null ? { _offerThisSession: kind } : {})),
 
+      startNoticeSession: (stillUp = null) => {
+        set(aNewSessionOfNotices(stillUp))
+        freeTheSaveNotice()
+      },
+
       // Off clears everything the season produced, in the same set as the switch itself:
       // there is no instant in which the check-in is off and the number it was using is
       // still on disk, and none in which Daylo remembers when it last spoke to a server
@@ -877,6 +926,16 @@ export const useCalendarStore = create<CalendarState>()(
       },
 
       toggleLog: (activityId, date) => {
+        // A day after today is left exactly as it is, whoever asks (#211): it cannot be
+        // ticked, since it has not happened, and a tick an earlier version let somebody put
+        // there is not taken off either, as on its sheet, where it is shown and not
+        // editable. Nothing else happens: no day touched, no tick. Today is the screen's
+        // (todayShown), the same day the sheet and the form decide on: the clock alone can
+        // go back while the screen keeps its day, and a tick there would be dropped after
+        // its box had moved. Compared as text: both are YYYY-MM-DD. Imports do not come
+        // through here and keep such ticks.
+        if (date > todayShown()) return
+
         // Whatever else this does, the session has now touched a day, and the invitation
         // needs that. Unticking counts too: the app was used either way.
         //
@@ -974,9 +1033,10 @@ export const useCalendarStore = create<CalendarState>()(
       // starts where opening the app starts: Month, on the month that holds today, with no
       // sheet. An app that stays alive overnight, in the background on Android or open on a
       // desktop, is not treated differently from one opened this morning. With no drill
-      // animation: nobody drilled anywhere. The session flags are not touched: they pair
-      // with state in App that does not start again with the day.
-      startNewDay: (day) => {
+      // animation: nobody drilled anywhere. The session flags are not touched, they pair
+      // with state in App that does not start again with the day, except the ones below,
+      // which pair with nothing.
+      startNewDay: (day, stillUp = null) => {
         const date = parseDateString(day)
         set({
           selectedYear: date.getFullYear(),
@@ -988,7 +1048,10 @@ export const useCalendarStore = create<CalendarState>()(
           // may be asked again after a tick today; when it was closed without an answer,
           // reminderOfferDismissedOn still keeps it off for the rest of that day.
           _reminderOfferClosed: false,
+          // A new day is a new session of notices (lib/notices.ts, #326).
+          ...aNewSessionOfNotices(stillUp),
         })
+        freeTheSaveNotice()
       },
 
       getLogsForDate: (date) => {
@@ -1103,6 +1166,14 @@ export const useCalendarStore = create<CalendarState>()(
         // (1.3.0 to 1.5.x). Nothing reads it, and it never decided whether the check-in is on:
         // that is the presence of checkinEnabled, read just below.
         delete (stored as Record<string, unknown>).checkinNoticeSeen
+        // The two looks somebody chooses in Settings (#207, #209). Any string is kept: an id
+        // from a later build is drawn as the default and left as it was. Anything else is
+        // dropped, so the default comes in from current (#322): a color or the place of a
+        // button is not a reason to keep somebody from their data.
+        // Dropped on purpose, not refused: see LOOKS.
+        for (const look of LOOKS) {
+          if (look in stored && typeof stored[look] !== 'string') delete stored[look]
+        }
         // The right keys holding values this build cannot draw (#276). Thrown for the same reason as
         // above: the rescue screen comes up, and nothing is set, so nothing is written.
         const wrong = wrongField(stored as Record<string, unknown>)

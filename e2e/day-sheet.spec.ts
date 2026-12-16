@@ -1,4 +1,5 @@
 import { test, expect, devices } from './test'
+import { daySheetTakesPresses } from './day-sheet-takes-presses'
 
 /**
  * The day sheet coming and going, measured frame by frame.
@@ -110,4 +111,31 @@ test('the day sheet goes back down instead of vanishing', async ({ page }) => {
   // Downwards this time, off the bottom of the phone.
   expect(frames[frames.length - 1] - frames[0]).toBeGreaterThan(80)
   await expect(page.locator(SHEET)).toBeHidden()
+})
+
+/**
+ * A day that has not happened yet (#211), in a real browser: jsdom fires a change on a
+ * disabled box, so whether a press on the row really does nothing is only known here.
+ */
+test('a day that has not happened yet cannot be ticked, and says so', async ({ page }) => {
+  // The clock above says Friday 13 November, so the 14th is tomorrow.
+  await page.locator('button[aria-label^="2026-11-14,"]').click()
+  await daySheetTakesPresses(page)
+  const sheet = page.locator(SHEET)
+  const box = sheet.getByTestId('quicklog-activity-checkbox')
+
+  await expect(sheet.getByText("This day hasn't happened yet.")).toBeVisible()
+  await expect(sheet).toHaveAccessibleDescription("This day hasn't happened yet.")
+  await expect(box).toBeDisabled()
+
+  // The row is a label: a press anywhere on it is what a finger does. Forced, because
+  // Playwright will not press what it already sees is disabled, and a finger will.
+  // One press: two would tick and untick, and look the same as none.
+  await sheet.getByText('Read', { exact: true }).click({ force: true })
+
+  await expect(box).not.toBeChecked()
+  const logs = await page.evaluate(
+    () => JSON.parse(localStorage.getItem('simple-calendar-storage') ?? '{}').state.logs
+  )
+  expect(logs).toEqual([])
 })

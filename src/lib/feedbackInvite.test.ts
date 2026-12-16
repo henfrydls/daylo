@@ -30,7 +30,6 @@ const ready = {
   logs: on(['2026-02-22']),
   feedbackInviteSeen: false,
   loggedThisSession: true,
-  offerThisSession: null,
   reminderOfferPending: false,
 } as const
 
@@ -138,12 +137,9 @@ describe('how many days were used no longer counts', () => {
   })
 })
 
-// Two things want the same session and neither may talk over the other.
+// Two things want the same session and neither may talk over the other. Once the offer
+// has been made, App holds this back (lib/notices.ts); while it is owed, this does.
 describe('giving way to the reminder offer', () => {
-  it('stands down when it has already been made this session', () => {
-    expect(shouldInviteFeedback({ ...ready, offerThisSession: 'reminder' })).toBe(false)
-  })
-
   it('stands down while it is still owed', () => {
     expect(shouldInviteFeedback({ ...ready, reminderOfferPending: true })).toBe(false)
   })

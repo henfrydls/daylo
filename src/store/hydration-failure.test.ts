@@ -1,6 +1,17 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
-import { useCalendarStore, STORAGE_KEY, PERSIST_VERSION } from './index'
+import { useCalendarStore, STORAGE_KEY, PERSIST_VERSION, LOOKS } from './index'
 import { useRescueStore } from './rescue'
+import { startAgain } from '../lib/rescueCopy'
+import { justUpdated, THIS_VERSION } from '../lib/whatsNew'
+
+const reopen = vi.hoisted(() => vi.fn())
+vi.mock('../lib/reopen', () => ({ reopen }))
+
+const disableReminder = vi.hoisted(() => vi.fn())
+vi.mock('../lib/reminders', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../lib/reminders')>()),
+  disableReminder,
+}))
 
 /**
  * What happens when the stored value cannot be read.
@@ -431,7 +442,8 @@ describe('a stored value that will not open', () => {
     /**
      * Every field this build writes is checked, so a field added later cannot be left out
      * of the rule by accident: each one, given a value no field of the store can hold,
-     * has to send the state to the rescue screen.
+     * has to send the state to the rescue screen, or, for the looks chosen in Settings
+     * (#322), open as the default.
      */
     it('checks every field it writes', async () => {
       vi.spyOn(console, 'warn').mockImplementation(() => {})
@@ -447,7 +459,16 @@ describe('a stored value that will not open', () => {
           JSON.stringify({ state: { [field]: { not: 'this' } }, version: 0 })
         )
         await useCalendarStore.persist.rehydrate()
-        if (useRescueStore.getState().failure === null) unchecked.push(field)
+        const refused = useRescueStore.getState().failure !== null
+        const asDefault =
+          (LOOKS as readonly string[]).includes(field) &&
+          !refused &&
+          (useCalendarStore.getState() as unknown as Record<string, unknown>)[field] ===
+            (useCalendarStore.getInitialState() as unknown as Record<string, unknown>)[field]
+        if (!refused && !asDefault) unchecked.push(field)
+        // A look that opened writes the state back, and while that write waits the adapter
+        // answers with it rather than with the disk: let it land before the next field.
+        if (!refused) await new Promise((done) => setTimeout(done, 20))
       }
 
       expect(unchecked).toEqual([])
@@ -578,5 +599,143 @@ describe('the persisted format', () => {
   it('is still at version 0', () => {
     expect(useCalendarStore.persist.getOptions().version ?? 0).toBe(0)
     expect(PERSIST_VERSION).toBe(0)
+  })
+})
+
+/**
+ * The way out of the rescue screen (#220), followed to the launch after it.
+ *
+ * Starting again removes the stored key and opens Daylo again. What opens has to be an
+ * empty Daylo and not the rescue screen a second time, or the button is a loop.
+ */
+describe('after starting again', () => {
+  const settle = () => new Promise((done) => setTimeout(done, 20))
+
+  beforeEach(async () => {
+    reopen.mockReset()
+    disableReminder.mockReset().mockResolvedValue(undefined)
+    useRescueStore.setState({ failure: null, copied: null, startingAgain: false })
+    useCalendarStore.setState({ _hasHydrated: false, _checkinStart: 'update' })
+    await settle()
+    localStorage.clear()
+  })
+
+  afterEach(() => {
+    localStorage.clear()
+  })
+
+  /**
+   * The rescue screen, the copy, starting again, and the next launch, from what was stored.
+   * Hands back the store as that next launch opened it.
+   */
+  const startAgainFrom = async (stored: string) => {
+    localStorage.setItem(STORAGE_KEY, stored)
+    await useCalendarStore.persist.rehydrate()
+    expect(useRescueStore.getState().failure).not.toBeNull()
+
+    // The copy was saved, which is what the screen records once it has been.
+    useRescueStore.setState({ copied: stored, startingAgain: false })
+    expect(await startAgain()).toBe(true)
+    expect(reopen).toHaveBeenCalledOnce()
+
+    // The next launch: nothing carried over from this one but the disk. The calendar is
+    // put back first, while the rescue screen is still up, so that putting it back writes
+    // nothing: a fresh page starts from its initial state without writing it.
+    useCalendarStore.setState(useCalendarStore.getInitialState(), true)
+    useRescueStore.setState({ failure: null, copied: null, startingAgain: false })
+    await useCalendarStore.persist.rehydrate()
+
+    expect(useRescueStore.getState().failure).toBeNull()
+    expect(useCalendarStore.getState()._hasHydrated).toBe(true)
+    expect(useCalendarStore.getState().activities).toEqual([])
+    expect(useCalendarStore.getState().logs).toEqual([])
+    return useCalendarStore.getState()
+  }
+  // A value that parses and still did not open: a version this build cannot read.
+  const storedWith = (state: Record<string, unknown>) =>
+    JSON.stringify({ state: { activities: [{ id: 'a' }], ...state }, version: 7 })
+
+  /**
+   * 'new' is what App answers by turning the check-in on (startCheckinOnNewInstall). After
+   * starting again it is 'decided', and off, unless it was plainly on before.
+   */
+  it('opens an empty Daylo with the check-in still off when it was off', async () => {
+    const opened = await startAgainFrom(storedWith({ checkinEnabled: false }))
+
+    expect(opened._checkinStart).toBe('decided')
+    expect(opened.checkinEnabled).toBe(false)
+  })
+
+  it('opens an empty Daylo with the check-in off when what was stored could not be read', async () => {
+    const opened = await startAgainFrom('{"state":{"activities":[{"id":"a"}],"logs":[trunc')
+
+    expect(opened._checkinStart).toBe('decided')
+    expect(opened.checkinEnabled).toBe(false)
+  })
+
+  it('opens an empty Daylo with the check-in on, as the same copy, when it was on', async () => {
+    const opened = await startAgainFrom(
+      storedWith({ checkinEnabled: true, checkinId: 'id-of-this-copy' })
+    )
+
+    expect(opened._checkinStart).toBe('decided')
+    expect(opened.checkinEnabled).toBe(true)
+    expect(opened.checkinId).toBe('id-of-this-copy')
+  })
+
+  // And it is not taken for an update: the card that says what changed stays away.
+  it('opens as this version, not as one updated from an older one', async () => {
+    const opened = await startAgainFrom(storedWith({ checkinEnabled: false }))
+
+    expect(justUpdated(opened._checkinStart, opened.lastVersionRan, THIS_VERSION)).toBe(false)
+  })
+
+  /**
+   * A reminder plainly on is kept at its time, and opens as on: the app adopts the alarm
+   * already on the phone instead of leaving it to ring under a switch that says off. The
+   * kept fields are the ones the store checks, and they open.
+   */
+  it('opens with the reminder on, at its time, when it was on', async () => {
+    const opened = await startAgainFrom(
+      storedWith({ reminderEnabled: true, reminderHour: 6, reminderMinute: 45 })
+    )
+
+    expect(opened.reminderEnabled).toBe(true)
+    expect(opened.reminderHour).toBe(6)
+    expect(opened.reminderMinute).toBe(45)
+    expect(disableReminder).not.toHaveBeenCalled()
+  })
+
+  it('opens with the reminder off, its alarm cancelled, when it was not plainly on', async () => {
+    const opened = await startAgainFrom(
+      storedWith({ reminderEnabled: true, reminderHour: 6, reminderMinute: 75 })
+    )
+
+    expect(opened.reminderEnabled).toBe(false)
+    expect(disableReminder).toHaveBeenCalledOnce()
+  })
+  // #332: each preference judged on its own, as the next launch opens them.
+  it('opens empty with updates still off and the reminder at 20:00, the check-in off and decided', async () => {
+    const opened = await startAgainFrom(
+      JSON.stringify({
+        state: {
+          checkinEnabled: true,
+          updatesEnabled: false,
+          reminderEnabled: true,
+          reminderHour: 20,
+          reminderMinute: 0,
+          activities: 'bad',
+        },
+        version: 0,
+      })
+    )
+
+    expect(opened.updatesEnabled).toBe(false)
+    expect(opened.reminderEnabled).toBe(true)
+    expect(opened.reminderHour).toBe(20)
+    expect(opened.reminderMinute).toBe(0)
+    expect(opened.checkinEnabled).toBe(false)
+    expect(opened._checkinStart).toBe('decided')
+    expect(disableReminder).not.toHaveBeenCalled()
   })
 })
