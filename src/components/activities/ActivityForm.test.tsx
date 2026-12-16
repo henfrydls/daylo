@@ -444,6 +444,8 @@ describe('ActivityForm', () => {
       fireEvent.change(screen.getByTestId('selected-date-input'), {
         target: { value: formatDate(tomorrow) },
       })
+      // The button promises what it does: nothing is logged, so it does not say Log.
+      expect(screen.getByTestId('activity-form-submit')).toHaveTextContent(/^Create Activity$/)
       await user.click(screen.getByTestId('activity-form-submit'))
 
       expect(mockAddActivity).toHaveBeenCalledWith('Run', undefined)
@@ -461,6 +463,7 @@ describe('ActivityForm', () => {
       fireEvent.change(screen.getByTestId('selected-date-input'), {
         target: { value: formatDate(new Date()) },
       })
+      expect(screen.getByTestId('activity-form-submit')).toHaveTextContent('Create & Log')
       await user.click(screen.getByTestId('activity-form-submit'))
 
       expect(mockToggleLog).toHaveBeenCalledWith('new-activity-id', formatDate(new Date()))

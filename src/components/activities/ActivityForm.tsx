@@ -148,7 +148,12 @@ export const ActivityForm = memo(function ActivityForm({
             disabled={!name.trim()}
             data-testid="activity-form-submit"
           >
-            {isEditing ? 'Save Changes' : logForDate ? 'Create & Log' : 'Create Activity'}
+            {/* A day after today is not logged (#211), so the button does not say Log. */}
+            {isEditing
+              ? 'Save Changes'
+              : logForDate && selectedDate <= today
+                ? 'Create & Log'
+                : 'Create Activity'}
           </Button>
         </div>
       }
