@@ -587,6 +587,11 @@ function App() {
 
   // The notice on screen, for the next session to start with (see noticeUpNow above).
   // The card that says a write failed keeps its own (freeTheSaveNotice in the store).
+  // The desktop update card that nobody closes keeps every session it is still up in, on
+  // purpose (#326): one notice at a time, and the card is one, seen and closed with a tap.
+  // While it stays, neither the question with stars nor the reminder offer comes up. Taking
+  // the update restarts Daylo, so this ends as soon as the person does what the card asks;
+  // better than two notices together, or the card going away by itself.
   const noticeUp: Notice | null = whatsNew.up
     ? 'whats-new'
     : updateSheetOpen || cardOfferUp

@@ -549,6 +549,40 @@ describe('on a desktop, nothing changes', () => {
     expect(await screen.findByTestId('feedback-rating')).toBeInTheDocument()
   })
 
+  // The card is a notice, and one nobody closes keeps every session it is up in (#326):
+  // the question owed beside it waits, after the card too, and comes in the next session.
+  it('keeps the question with stars away while the card is up, and after it, until the next session', async () => {
+    checkinFields.mockResolvedValue({ version: '1.6.1', os: 'linux', source: 'appimage' })
+    render(<App />)
+    expect(await screen.findByTestId('update-notice')).toBeInTheDocument()
+
+    await act(async () => {
+      useCalendarStore.setState({ _feedbackAsked: true })
+    })
+    await pastTheLeaving()
+    expect(screen.queryByTestId('feedback-rating')).not.toBeInTheDocument()
+
+    await userEvent.click(screen.getByTestId('update-notice-later'))
+    await pastTheLeaving()
+    expect(screen.queryByTestId('feedback-rating')).not.toBeInTheDocument()
+
+    // Back after more than half an hour away: a new session.
+    const visibility = (state: 'visible' | 'hidden') =>
+      Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => state })
+    visibility('hidden')
+    await act(async () => {
+      document.dispatchEvent(new Event('visibilitychange'))
+    })
+    const now = Date.now()
+    vi.spyOn(Date, 'now').mockReturnValue(now + 31 * 60 * 1000)
+    visibility('visible')
+    await act(async () => {
+      document.dispatchEvent(new Event('visibilitychange'))
+    })
+
+    expect(await screen.findByTestId('feedback-rating')).toBeInTheDocument()
+  })
+
   it('moves the offer to the dot on the gear once the card is closed', async () => {
     render(<App />)
     await screen.findByTestId('update-notice')
