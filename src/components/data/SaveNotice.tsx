@@ -206,9 +206,11 @@ export function SaveNotice({ onExport }: SaveNoticeProps) {
         //
         // Below lg the Activities button is in the bar (#209), and the card keeps clear of
         // it (#323). On a phone it is two lines, over the row with the title, and ends
-        // above the row with Year, Month and Activities. From 640px the bar is one row with
+        // above the row with Year, Month and Activities. Its own inner gutter on a phone is
+        // 0.5rem, so that the two lines still hold at 320px in a wide system font (DejaVu
+        // Sans); the card's edges stay in line with the page's. From 640px the bar is one row with
         // the button towards the right, so there the card is at the left and 20rem wide.
-        className="pointer-events-auto mx-auto max-w-md rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 shadow-lg sm:px-5 sm:py-4 sm:max-lg:mx-0 sm:max-lg:max-w-xs"
+        className="pointer-events-auto mx-auto max-w-md rounded-xl border border-amber-200 bg-amber-50 px-2 py-2 shadow-lg sm:px-5 sm:py-4 sm:max-lg:mx-0 sm:max-lg:max-w-xs"
       >
         <div className="flex min-h-7 items-start gap-2 sm:gap-3">
           {/* It looks like the update card, so it tells itself apart by the shape of its

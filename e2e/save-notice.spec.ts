@@ -172,6 +172,10 @@ for (const run of [false, true]) {
         ]
       )
       await page.reload()
+      // In the widest of the common system fonts, the one CI and many Linux machines draw
+      // the page in: with it the sentence needs more room, and at 320px it took a third
+      // line and came down over the button while a narrower font passed here.
+      await page.addStyleTag({ content: "body{font-family:'DejaVu Sans',sans-serif}" })
       const button = page.locator('[data-testid="fab-button"]:visible')
       await expect(button).toHaveAccessibleName('Activities')
       await expect(page.locator('[data-testid="streak-chip"]:visible')).toHaveCount(run ? 1 : 0)
