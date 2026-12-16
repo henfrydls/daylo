@@ -178,6 +178,20 @@ describe('the dots', () => {
     expect(wider()).toHaveTextContent('+9')
   })
 
+  // Three digits do not fit a phone's cell even after one dot: from a hundred, "99+".
+  it('say "99+" on a phone from a hundred and one', () => {
+    many(101)
+    render(<MonthView />)
+    expect(phone()).toHaveTextContent(/^99\+$/)
+    expect(wider()).toHaveTextContent('+98')
+  })
+
+  it('say "+99" on a phone for a hundred', () => {
+    many(100)
+    render(<MonthView />)
+    expect(phone()).toHaveTextContent(/^\+99$/)
+  })
+
   it('say "+24" after one dot on a phone for twenty five, and "+22" after three wider', () => {
     many(25)
     render(<MonthView />)
