@@ -16,7 +16,7 @@ beforeEach(() => {
   reopen.mockReset()
   disableReminder.mockReset().mockResolvedValue(undefined)
   localStorage.clear()
-  useRescueStore.setState({ failure: null, copied: null })
+  useRescueStore.setState({ failure: null, copied: null, startingAgain: false })
 })
 
 afterEach(() => {
@@ -124,7 +124,11 @@ describe('starting again', () => {
 describe('what starting again leaves on the disk', () => {
   const startFrom = async (raw: string) => {
     localStorage.setItem(STORAGE_KEY, raw)
-    useRescueStore.setState({ failure: { reason: 'unreadable', raw }, copied: raw })
+    useRescueStore.setState({
+      failure: { reason: 'unreadable', raw },
+      copied: raw,
+      startingAgain: false,
+    })
     expect(await startAgain()).toBe(true)
     const left = localStorage.getItem(STORAGE_KEY)
     return left === null ? null : JSON.parse(left)
@@ -169,19 +173,38 @@ describe('what starting again leaves on the disk', () => {
     expect(left.state.checkinId).toBe('id-of-this-copy')
   })
 
-  // On, with no id to carry on under: a new installation, which turns it on with a new one.
-  it('leaves nothing when the check-in was on and had no id', async () => {
-    expect(await startFrom(stored({ checkinEnabled: true, checkinId: null }))).toBeNull()
+  /**
+   * On, with no id to carry on under. Not left as nothing: nothing is a new installation,
+   * and every other preference would go with it. The check-in alone is judged, and without
+   * an id it cannot go on as the same copy, so it is off and decided, like not knowing.
+   */
+  it('turns the check-in off, as decided, when it was on and had no id', async () => {
+    const left = await startFrom(stored({ checkinEnabled: true, checkinId: null }))
+
+    expect(left.state.checkinEnabled).toBe(false)
+    expect(left.state.checkinId).toBeNull()
   })
 
-  it('does not open again when it was on, had no id, and the data could not be removed', async () => {
-    const raw = stored({ checkinEnabled: true })
-    localStorage.setItem(STORAGE_KEY, raw)
-    useRescueStore.setState({ failure: { reason: 'unreadable', raw }, copied: raw })
-    vi.spyOn(Storage.prototype, 'removeItem').mockImplementation(() => {})
+  /**
+   * Each preference on its own. This one, exactly as it was found (#332): the check-in on
+   * with no id used to leave nothing, which turned the update check back on and cancelled
+   * a reminder that was plainly on at eight in the evening.
+   */
+  it('keeps the others as they were when the check-in was on without an id', async () => {
+    const left = await startFrom(
+      '{"checkinEnabled":true,"updatesEnabled":false,"reminderEnabled":true,"reminderHour":20,"reminderMinute":0,"activities":"bad"}'
+    )
 
-    expect(await startAgain()).toBe(false)
-    expect(reopen).not.toHaveBeenCalled()
+    expect(left.state).toEqual({
+      checkinEnabled: false,
+      checkinId: null,
+      lastVersionRan: THIS_VERSION,
+      updatesEnabled: false,
+      reminderEnabled: true,
+      reminderHour: 20,
+      reminderMinute: 0,
+    })
+    expect(disableReminder).not.toHaveBeenCalled()
   })
 
   // The same rule for the other switch that is on until somebody turns it off.
@@ -241,7 +264,11 @@ describe('the reminder when starting again', () => {
   const startFrom = async (state: Record<string, unknown>) => {
     const raw = JSON.stringify({ state: { activities: [{ id: 'a' }], ...state }, version: 7 })
     localStorage.setItem(STORAGE_KEY, raw)
-    useRescueStore.setState({ failure: { reason: 'unreadable', raw }, copied: raw })
+    useRescueStore.setState({
+      failure: { reason: 'unreadable', raw },
+      copied: raw,
+      startingAgain: false,
+    })
     expect(await startAgain()).toBe(true)
     const left = localStorage.getItem(STORAGE_KEY)
     return left === null ? null : JSON.parse(left).state
@@ -267,7 +294,11 @@ describe('the reminder when starting again', () => {
   it('cancels the alarm when what was stored cannot be read', async () => {
     const raw = '{"state":{"reminderEnabled":true,"reminderHour":7,"remind'
     localStorage.setItem(STORAGE_KEY, raw)
-    useRescueStore.setState({ failure: { reason: 'unreadable', raw }, copied: raw })
+    useRescueStore.setState({
+      failure: { reason: 'unreadable', raw },
+      copied: raw,
+      startingAgain: false,
+    })
 
     expect(await startAgain()).toBe(true)
     expect(
@@ -300,19 +331,6 @@ describe('the reminder when starting again', () => {
     expect(disableReminder).toHaveBeenCalledOnce()
   })
 
-  // Nothing is left to hold it when nothing is left at all (the check-in on with no id).
-  it('cancels it when nothing at all is left', async () => {
-    const left = await startFrom({
-      checkinEnabled: true,
-      reminderEnabled: true,
-      reminderHour: 7,
-      reminderMinute: 30,
-    })
-
-    expect(left).toBeNull()
-    expect(disableReminder).toHaveBeenCalledOnce()
-  })
-
   /**
    * The copy is already safe, and the data already replaced: a cancel that fails is not a
    * reason to leave somebody on this screen. Daylo opens again, and the switch in Settings,
@@ -333,5 +351,46 @@ describe('the reminder when starting again', () => {
 
     expect(await startAgain()).toBe(false)
     expect(disableReminder).not.toHaveBeenCalled()
+  })
+})
+
+/**
+ * Two presses, or a press and a second one while the first is still cancelling the old
+ * reminder (on Android that waits its turn with the reminder plugin). The first has
+ * already replaced the stored data; the second must not look at the disk, find it changed,
+ * and say nothing was done. From the moment the first starts writing it is Daylo opening
+ * again, until the page goes.
+ */
+describe('starting again twice', () => {
+  it('writes once, cancels once, opens once, and the second press says it is opening', async () => {
+    localStorage.setItem(STORAGE_KEY, STORED)
+    useRescueStore.setState({ failure: { reason: 'unreadable', raw: STORED }, copied: STORED })
+    let cancelled = () => {}
+    disableReminder.mockImplementation(() => new Promise<void>((done) => (cancelled = done)))
+    const writes = vi.spyOn(Storage.prototype, 'setItem')
+
+    const first = startAgain()
+    const second = startAgain()
+    cancelled()
+
+    expect(await first).toBe(true)
+    expect(await second).toBe(true)
+    expect(writes.mock.calls.filter(([key]) => key === STORAGE_KEY)).toHaveLength(1)
+    expect(disableReminder).toHaveBeenCalledOnce()
+    expect(reopen).toHaveBeenCalledOnce()
+  })
+
+  // A refusal is not a start: pressing again after one is a real second try.
+  it('can be tried again after a refusal', async () => {
+    localStorage.setItem(STORAGE_KEY, STORED)
+    useRescueStore.setState({ failure: { reason: 'unreadable', raw: STORED }, copied: STORED })
+    const write = vi.spyOn(Storage.prototype, 'setItem').mockImplementationOnce(() => {
+      throw new DOMException('The quota has been exceeded.', 'QuotaExceededError')
+    })
+
+    expect(await startAgain()).toBe(false)
+    write.mockRestore()
+    expect(await startAgain()).toBe(true)
+    expect(reopen).toHaveBeenCalledOnce()
   })
 })

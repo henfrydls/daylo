@@ -24,6 +24,7 @@ import { WriteToUs } from '../ui/WriteToUs'
 export function CouldNotOpen() {
   const failure = useRescueStore((state) => state.failure)
   const copied = useRescueStore((state) => state.copied)
+  const startingAgain = useRescueStore((state) => state.startingAgain)
   const [said, setSaid] = useState<{ good: boolean; text: string } | null>(null)
   // A download started, which is not the same as a file on the disk: see below.
   const [toConfirm, setToConfirm] = useState(false)
@@ -146,8 +147,9 @@ export function CouldNotOpen() {
             <button
               type="button"
               onClick={() => void again()}
+              disabled={startingAgain}
               data-testid="could-not-open-start-again"
-              className="min-h-[44px] w-full rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-900 hover:bg-gray-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2"
+              className="min-h-[44px] w-full rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-900 hover:bg-gray-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2 disabled:cursor-default disabled:opacity-60"
             >
               Start again with an empty Daylo
             </button>

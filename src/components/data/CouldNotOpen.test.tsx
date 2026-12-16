@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { CouldNotOpen } from './CouldNotOpen'
 import source from './CouldNotOpen.tsx?raw'
@@ -10,6 +10,9 @@ import { STORAGE_KEY } from '../../store'
 
 const reopen = vi.hoisted(() => vi.fn())
 vi.mock('../../lib/reopen', () => ({ reopen }))
+
+const disableReminder = vi.hoisted(() => vi.fn())
+vi.mock('../../lib/reminders', () => ({ disableReminder }))
 
 const openMailto = vi.hoisted(() => vi.fn())
 vi.mock('../../lib/feedbackInvite', async (importOriginal) => ({
@@ -28,8 +31,9 @@ const STORED = '{"state":{"activities":[{"id":"a","name":"Run"}],"logs":[truncat
 beforeEach(() => {
   saveTextFile.mockReset().mockResolvedValue({ saved: true, viaDialog: false })
   reopen.mockReset()
+  disableReminder.mockReset().mockResolvedValue(undefined)
   openMailto.mockReset().mockResolvedValue('opened')
-  useRescueStore.setState({ failure: null, copied: null })
+  useRescueStore.setState({ failure: null, copied: null, startingAgain: false })
   localStorage.clear()
 })
 
@@ -342,6 +346,33 @@ describe('starting again with an empty Daylo', () => {
 
     expect(localStorage.getItem(STORAGE_KEY)).not.toBe(STORED)
     expect(reopen).toHaveBeenCalledOnce()
+  })
+
+  /**
+   * A second press while the first is still finishing (cancelling the old reminder waits
+   * its turn on Android). The first has already written; the screen must not then say
+   * nothing was done.
+   */
+  it('takes two presses in a row as one, and says nothing went wrong', async () => {
+    throughTheDialog()
+    stranded()
+    let cancelled = () => {}
+    disableReminder.mockImplementation(() => new Promise<void>((done) => (cancelled = done)))
+    render(<CouldNotOpen />)
+
+    await userEvent.click(screen.getByTestId('could-not-open-save'))
+    const button = await screen.findByTestId('could-not-open-start-again')
+    const writes = vi.spyOn(Storage.prototype, 'setItem')
+    fireEvent.click(button)
+    fireEvent.click(button)
+
+    expect(button).toBeDisabled()
+    cancelled()
+    await waitFor(() => expect(reopen).toHaveBeenCalledOnce())
+    expect(screen.queryByTestId('could-not-open-failed')).not.toBeInTheDocument()
+    expect(writes.mock.calls.filter(([key]) => key === STORAGE_KEY)).toHaveLength(1)
+    // Still pressed, until the page goes.
+    expect(button).toBeDisabled()
   })
 
   /**

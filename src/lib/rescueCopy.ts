@@ -73,18 +73,21 @@ export async function saveCopy(raw: string, prefix: string): Promise<CopyOutcome
 /**
  * What to leave on the disk in place of what would not open, or null for nothing at all.
  *
- * Nothing at all is a new installation, and a new installation turns the check-in on
- * (#221). So unless what was stored says plainly that the check-in was on, what is left is
- * a state with it off and decided, which the store opens as a choice already made. On
- * stays on under the same id, so the copy is not counted twice; on with no id to carry is
- * left as nothing, a new installation, which turns it on with a new one.
+ * Never nothing: nothing at all is a new installation, which turns the check-in on (#221)
+ * and puts every other preference back to its default. Each preference is judged on its
+ * own instead, and kept only when what was stored says it plainly.
+ *
+ * - The check-in stays on, under the same id, only when it was on with an id: a new id
+ *   would count the copy twice. Otherwise it is off and decided, which the store opens as
+ *   a choice already made; on without an id cannot go on as the same copy.
+ * - The update check, on until somebody turns it off, is kept off when it plainly was.
+ * - The reminder is kept at its time when it was plainly on (see reminderPlainlyOn).
  *
  * Read only as far as JSON.parse can: bytes that do not parse are not read further, and
- * not knowing is off. The update check, which is also on until somebody turns it off, is
- * kept off the same way when it plainly was. The version this build is goes in too, so the
- * launch after is not taken for an update and does not say what changed.
+ * not knowing is off. The version this build is goes in too, so the launch after is not
+ * taken for an update and does not say what changed.
  */
-export function whatToLeave(raw: string): string | null {
+export function whatToLeave(raw: string): string {
   let stored: Record<string, unknown> = {}
   try {
     const value: unknown = JSON.parse(raw)
@@ -99,9 +102,8 @@ export function whatToLeave(raw: string): string | null {
     // Not read, so not known: off.
   }
 
-  const on = stored.checkinEnabled === true
   const id = typeof stored.checkinId === 'string' ? stored.checkinId : null
-  if (on && id === null) return null
+  const on = stored.checkinEnabled === true && id !== null
 
   const state: Record<string, unknown> = {
     checkinEnabled: on,
@@ -143,22 +145,29 @@ function reminderPlainlyOn(stored: Record<string, unknown>): boolean {
  * - what replaced it is really there, so the next launch does not find the old value and
  *   come back here.
  *
- * Resolves once the old reminder is dealt with and Daylo is opening again.
+ * Resolves once the old reminder is dealt with and Daylo is opening again. A press while
+ * an earlier one is under way resolves true at once and does nothing: it is that earlier
+ * press that is opening Daylo.
  *
  * Only the one key changes. Nothing else on this device is this button's to take.
  */
 export async function startAgain(): Promise<boolean> {
-  const { failure, copied } = useRescueStore.getState()
+  const { failure, copied, startingAgain } = useRescueStore.getState()
+  // Already under way: Daylo is opening again, and this press has nothing left to do.
+  if (startingAgain) return true
   if (failure === null) return false
   if (copied === null || copied !== failure.raw) return false
   if (readStoredAsIs() !== copied) return false
 
+  // Marked before the write and in the same turn as the checks above, so a second press
+  // that arrives while the first is still cancelling the reminder finds it.
+  useRescueStore.setState({ startingAgain: true })
   const leave = whatToLeave(copied)
   try {
-    if (leave === null) localStorage.removeItem(STORAGE_KEY)
-    else localStorage.setItem(STORAGE_KEY, leave)
-    if (localStorage.getItem(STORAGE_KEY) !== leave) return false
+    localStorage.setItem(STORAGE_KEY, leave)
+    if (localStorage.getItem(STORAGE_KEY) !== leave) throw new Error('the write did not take')
   } catch {
+    useRescueStore.setState({ startingAgain: false })
     return false
   }
 
@@ -169,7 +178,7 @@ export async function startAgain(): Promise<boolean> {
   // A cancel that fails does not stop this. The copy is safe and the data already
   // replaced, and leaving somebody on this screen helps nobody: Daylo opens, and turning the
   // reminder on and off in Settings takes the alarm down by hand.
-  const reminderKept = leave !== null && JSON.parse(leave).state.reminderEnabled === true
+  const reminderKept = JSON.parse(leave).state.reminderEnabled === true
   if (!reminderKept) {
     try {
       await disableReminder()

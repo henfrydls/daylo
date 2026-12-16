@@ -604,7 +604,7 @@ describe('after starting again', () => {
   beforeEach(async () => {
     reopen.mockReset()
     disableReminder.mockReset().mockResolvedValue(undefined)
-    useRescueStore.setState({ failure: null, copied: null })
+    useRescueStore.setState({ failure: null, copied: null, startingAgain: false })
     useCalendarStore.setState({ _hasHydrated: false, _checkinStart: 'update' })
     await settle()
     localStorage.clear()
@@ -624,7 +624,7 @@ describe('after starting again', () => {
     expect(useRescueStore.getState().failure).not.toBeNull()
 
     // The copy was saved, which is what the screen records once it has been.
-    useRescueStore.setState({ copied: stored })
+    useRescueStore.setState({ copied: stored, startingAgain: false })
     expect(await startAgain()).toBe(true)
     expect(reopen).toHaveBeenCalledOnce()
 
@@ -632,7 +632,7 @@ describe('after starting again', () => {
     // put back first, while the rescue screen is still up, so that putting it back writes
     // nothing: a fresh page starts from its initial state without writing it.
     useCalendarStore.setState(useCalendarStore.getInitialState(), true)
-    useRescueStore.setState({ failure: null, copied: null })
+    useRescueStore.setState({ failure: null, copied: null, startingAgain: false })
     await useCalendarStore.persist.rehydrate()
 
     expect(useRescueStore.getState().failure).toBeNull()
@@ -703,5 +703,29 @@ describe('after starting again', () => {
 
     expect(opened.reminderEnabled).toBe(false)
     expect(disableReminder).toHaveBeenCalledOnce()
+  })
+  // #332: each preference judged on its own, as the next launch opens them.
+  it('opens empty with updates still off and the reminder at 20:00, the check-in off and decided', async () => {
+    const opened = await startAgainFrom(
+      JSON.stringify({
+        state: {
+          checkinEnabled: true,
+          updatesEnabled: false,
+          reminderEnabled: true,
+          reminderHour: 20,
+          reminderMinute: 0,
+          activities: 'bad',
+        },
+        version: 0,
+      })
+    )
+
+    expect(opened.updatesEnabled).toBe(false)
+    expect(opened.reminderEnabled).toBe(true)
+    expect(opened.reminderHour).toBe(20)
+    expect(opened.reminderMinute).toBe(0)
+    expect(opened.checkinEnabled).toBe(false)
+    expect(opened._checkinStart).toBe('decided')
+    expect(disableReminder).not.toHaveBeenCalled()
   })
 })
