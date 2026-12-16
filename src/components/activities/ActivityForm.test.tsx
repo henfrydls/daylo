@@ -429,6 +429,42 @@ describe('ActivityForm', () => {
       expect(mockAddActivity).toHaveBeenCalled()
       expect(mockToggleLog).toHaveBeenCalled()
     })
+
+    // #211: a day that has not happened cannot be logged, from here as from its sheet. The
+    // activity is made as usual, the day is left as it is, and nothing is said about it.
+    it('makes the activity and logs nothing on a day after today', async () => {
+      const user = userEvent.setup()
+      const onClose = vi.fn()
+      render(<ActivityForm isOpen={true} onClose={onClose} />)
+      const tomorrow = new Date()
+      tomorrow.setDate(tomorrow.getDate() + 1)
+
+      await user.type(screen.getByTestId('activity-name-input'), 'Run')
+      await user.click(screen.getByTestId('log-for-date-checkbox'))
+      fireEvent.change(screen.getByTestId('selected-date-input'), {
+        target: { value: formatDate(tomorrow) },
+      })
+      await user.click(screen.getByTestId('activity-form-submit'))
+
+      expect(mockAddActivity).toHaveBeenCalledWith('Run', undefined)
+      expect(mockToggleLog).not.toHaveBeenCalled()
+      expect(onClose).toHaveBeenCalled()
+    })
+
+    // Today itself has happened: the line is drawn after it, not on it.
+    it('still logs today', async () => {
+      const user = userEvent.setup()
+      render(<ActivityForm isOpen={true} onClose={vi.fn()} />)
+
+      await user.type(screen.getByTestId('activity-name-input'), 'Run')
+      await user.click(screen.getByTestId('log-for-date-checkbox'))
+      fireEvent.change(screen.getByTestId('selected-date-input'), {
+        target: { value: formatDate(new Date()) },
+      })
+      await user.click(screen.getByTestId('activity-form-submit'))
+
+      expect(mockToggleLog).toHaveBeenCalledWith('new-activity-id', formatDate(new Date()))
+    })
   })
 
   // The first activity is made to be done today, whichever door it comes through. From the
@@ -625,6 +661,39 @@ describe('the day it offers to log, while a new day waits', () => {
     fireEvent.click(screen.getByTestId('log-for-date-checkbox'))
 
     expect(screen.getByTestId('selected-date-input')).toHaveValue('2026-11-13')
+    scope.remove()
+  })
+
+  // The clock says the 14th has begun and the screen is still on the 13th. To the person
+  // the 14th is tomorrow, and it is not logged: the line is drawn after the app's day.
+  it('does not log the clock day the screen has not reached', async () => {
+    vi.clearAllMocks()
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date(2026, 10, 13, 23, 59))
+    const { rerender } = render(<ActivityForm isOpen={false} onClose={vi.fn()} />)
+    const scope = document.createElement('div')
+    scope.setAttribute('data-day-scope', '')
+    const elsewhere = document.createElement('textarea')
+    scope.appendChild(elsewhere)
+    document.body.appendChild(scope)
+    elsewhere.focus()
+    elsewhere.value = 'a note not yet saved'
+    elsewhere.blur()
+
+    vi.setSystemTime(new Date(2026, 10, 14, 0, 0, 30))
+    act(() => {
+      window.dispatchEvent(new Event('focus'))
+    })
+    rerender(<ActivityForm isOpen onClose={vi.fn()} />)
+    fireEvent.change(screen.getByTestId('activity-name-input'), { target: { value: 'Run' } })
+    fireEvent.click(screen.getByTestId('log-for-date-checkbox'))
+    fireEvent.change(screen.getByTestId('selected-date-input'), {
+      target: { value: '2026-11-14' },
+    })
+    fireEvent.click(screen.getByTestId('activity-form-submit'))
+
+    expect(mockAddActivity).toHaveBeenCalledWith('Run', undefined)
+    expect(mockToggleLog).not.toHaveBeenCalled()
     scope.remove()
   })
 

@@ -92,8 +92,10 @@ export const ActivityForm = memo(function ActivityForm({
         // one, which is what the form has been showing.
         addActivity(name.trim(), pickedColor ?? undefined)
 
-        // If logForDate is enabled, log for the selected date
-        if (logForDate) {
+        // If logForDate is enabled, log for the selected date. Except a day after today
+        // (#211): the activity is made and the day is left as it is, as on that day's
+        // sheet. Compared as text: both are YYYY-MM-DD, and today is the app's day.
+        if (logForDate && selectedDate <= today) {
           // Get the newly created activity (it's the last one in the array after addActivity)
           const newActivity = useCalendarStore.getState().activities.at(-1)
           if (newActivity) {
@@ -114,6 +116,7 @@ export const ActivityForm = memo(function ActivityForm({
       activity,
       logForDate,
       selectedDate,
+      today,
       addActivity,
       updateActivity,
       toggleLog,
