@@ -1371,6 +1371,22 @@ describe('a day that has not happened yet', () => {
     expect(useCalendarStore.getState().logs).toEqual(old)
   })
 
+  // Readable, not greyed out: only what invites a press that would do nothing goes.
+  it('draws the rows as they are, without the hand or the hover of something to press', () => {
+    render(<QuickLog />)
+    openOn('2026-11-14')
+    const row = screen.getByText('Exercise').closest('label')!
+
+    expect(row.className).not.toMatch(/cursor-pointer|hover:|opacity/)
+
+    act(() => {
+      useCalendarStore.setState({ selectedDate: '2026-11-13' })
+    })
+    expect(screen.getByText('Exercise').closest('label')!.className).toMatch(
+      /cursor-pointer.*hover:bg-gray-50/
+    )
+  })
+
   it('makes an activity from a future day without logging it there', async () => {
     render(<QuickLog />)
     openOn('2026-11-14')
