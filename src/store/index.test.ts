@@ -1,6 +1,9 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { useCalendarStore, STORAGE_KEY } from './index'
+import { useSaveNotice } from './saveNotice'
 import { personFirstDay } from '../lib/firstDay'
+import { renderHook } from '@testing-library/react'
+import { useToday } from '../lib/today'
 
 describe('useCalendarStore', () => {
   beforeEach(() => {
@@ -455,7 +458,6 @@ describe('starting a new day', () => {
       currentView: 'year',
       _feedbackAsked: true,
       _loggedThisSession: true,
-      _offerThisSession: 'reminder',
       _hasHydrated: true,
     })
 
@@ -464,8 +466,53 @@ describe('starting a new day', () => {
     const state = useCalendarStore.getState()
     expect(state._feedbackAsked).toBe(true)
     expect(state._loggedThisSession).toBe(true)
-    expect(state._offerThisSession).toBe('reminder')
     expect(state._hasHydrated).toBe(true)
+  })
+
+  // Except the notice that had the session (#326): a new day is a new session of them, and
+  // the card that says a write failed lets go of it too, unless it is still on screen.
+  it('starts a new session of notices', () => {
+    useCalendarStore.setState({ _offerThisSession: 'reminder', _tickedThisSession: true })
+    useSaveNotice.setState({ up: false, shown: true })
+
+    useCalendarStore.getState().startNewDay('2026-12-01')
+
+    expect(useCalendarStore.getState()._offerThisSession).toBeNull()
+    expect(useCalendarStore.getState()._tickedThisSession).toBe(false)
+    expect(useSaveNotice.getState().shown).toBe(false)
+  })
+
+  it('starts the same new session when somebody comes back after half an hour away', () => {
+    useCalendarStore.setState({ _offerThisSession: 'reminder', _tickedThisSession: true })
+    useSaveNotice.setState({ up: false, shown: true })
+
+    useCalendarStore.getState().startNoticeSession()
+
+    expect(useCalendarStore.getState()._offerThisSession).toBeNull()
+    expect(useCalendarStore.getState()._tickedThisSession).toBe(false)
+    expect(useSaveNotice.getState().shown).toBe(false)
+  })
+
+  // A notice still on screen keeps the new session, in the same set: it took the session
+  // when it opened, and would not take it again.
+  it('gives the new session to the notice still on screen', () => {
+    useCalendarStore.setState({ _offerThisSession: 'reminder', _tickedThisSession: true })
+
+    useCalendarStore.getState().startNewDay('2026-12-01', 'whats-new')
+    expect(useCalendarStore.getState()._offerThisSession).toBe('whats-new')
+    expect(useCalendarStore.getState()._tickedThisSession).toBe(false)
+
+    useCalendarStore.getState().startNoticeSession('rating')
+    expect(useCalendarStore.getState()._offerThisSession).toBe('rating')
+  })
+
+  it('leaves the session to the card that says a write failed while it is up', () => {
+    useSaveNotice.setState({ up: true, shown: true })
+
+    useCalendarStore.getState().startNewDay('2026-12-01')
+
+    expect(useSaveNotice.getState().shown).toBe(true)
+    useSaveNotice.setState({ up: false, shown: false })
   })
 
   // Except the reminder offer's close: on Android the process lives for days, and an
@@ -1035,5 +1082,126 @@ describe('the first day, which records going do not move forward', () => {
 
     expect(useCalendarStore.getState().firstDayKept).toBeNull()
     expect(firstDay()).toBe('2026-10-01')
+  })
+})
+
+// #211. Whatever asks for it, the store never ticks a day after today: a day that has not
+// happened cannot have been done. Today is the clock's, read at the moment of the tick.
+// The screen's day can only be behind the clock's, never ahead, so this line never stops
+// something the screen allows; the screens draw their own line, on their own day.
+//
+// A tick an earlier version let somebody put on a future day is left as it is, in both
+// directions: the day sheet shows it and does not let it be changed, and the store agrees.
+// It becomes an ordinary tick when its day comes.
+describe('a day that has not happened yet', () => {
+  const tick = (date: string, notes?: string) => ({
+    id: `log-${date}`,
+    activityId: 'a1',
+    date,
+    completed: true,
+    createdAt: '2026-01-01T00:00:00.000Z',
+    ...(notes ? { notes } : {}),
+  })
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date(2026, 2, 10, 23, 59))
+    useCalendarStore.setState({
+      activities: [
+        {
+          id: 'a1',
+          name: 'Read',
+          color: '#10B981',
+          createdAt: '2026-01-01',
+          updatedAt: '2026-01-01',
+        },
+      ],
+      logs: [],
+      reminderLastTickDay: null,
+      _tickedThisSession: false,
+      _loggedThisSession: false,
+    })
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('is not ticked, and nothing about the session changes', () => {
+    useCalendarStore.getState().toggleLog('a1', '2026-03-11')
+
+    const { logs, reminderLastTickDay, _tickedThisSession, _loggedThisSession } =
+      useCalendarStore.getState()
+    expect({ logs, reminderLastTickDay, _tickedThisSession, _loggedThisSession }).toEqual({
+      logs: [],
+      reminderLastTickDay: null,
+      _tickedThisSession: false,
+      _loggedThisSession: false,
+    })
+  })
+
+  it('ticks today, up to its last minute', () => {
+    useCalendarStore.getState().toggleLog('a1', '2026-03-10')
+
+    expect(useCalendarStore.getState().logs).toMatchObject([
+      { date: '2026-03-10', completed: true },
+    ])
+  })
+
+  it('leaves a tick from an earlier version as it is', () => {
+    const old = [tick('2026-03-12'), tick('2026-04-01', 'planned')]
+    useCalendarStore.setState({ logs: old })
+
+    useCalendarStore.getState().toggleLog('a1', '2026-03-12')
+    useCalendarStore.getState().toggleLog('a1', '2026-04-01')
+
+    expect(useCalendarStore.getState().logs).toEqual(old)
+  })
+
+  it('opens up when its day comes', () => {
+    useCalendarStore.setState({ logs: [tick('2026-03-11')] })
+
+    vi.setSystemTime(new Date(2026, 2, 11, 0, 0, 1))
+    useCalendarStore.getState().toggleLog('a1', '2026-03-11')
+
+    expect(useCalendarStore.getState().logs).toEqual([])
+  })
+
+  // The screen's day and the store's are the same one (today.ts). The clock can go back,
+  // by hand or by moving west, while the screen keeps the day it shows: a tick on that day
+  // is then kept, not dropped in silence after the box has moved.
+  it("keeps a tick on the screen's day when the clock has gone back", () => {
+    vi.setSystemTime(new Date(2026, 2, 11, 0, 30))
+    const shown = renderHook(() => useToday())
+    expect(shown.result.current).toBe('2026-03-11')
+    vi.setSystemTime(new Date(2026, 2, 10, 23, 30))
+
+    useCalendarStore.getState().toggleLog('a1', '2026-03-11')
+
+    expect(useCalendarStore.getState().logs).toMatchObject([
+      { date: '2026-03-11', completed: true },
+    ])
+    shown.unmount()
+  })
+
+  it("still refuses the day after the screen's day while the screen is up", () => {
+    const shown = renderHook(() => useToday())
+    useCalendarStore.getState().toggleLog('a1', '2026-03-11')
+    expect(useCalendarStore.getState().logs).toEqual([])
+    shown.unmount()
+  })
+
+  // Imports do not go through toggleLog, and must not start judging days either: a copy
+  // made by an earlier version keeps its ticks on future days.
+  it('is kept as it is by an import, merged or replacing', () => {
+    const imported = [tick('2026-03-12'), tick('2026-05-01', 'planned')]
+    const activity = useCalendarStore.getState().activities
+
+    useCalendarStore.getState().mergeRecords(activity, imported)
+    expect(useCalendarStore.getState().logs).toEqual(imported)
+
+    useCalendarStore.setState({ logs: [] })
+    useCalendarStore.getState().replaceRecords(activity, imported)
+    expect(useCalendarStore.getState().logs).toEqual(imported)
   })
 })

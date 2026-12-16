@@ -19,6 +19,9 @@ import { YesterdayLine } from './YesterdayLine'
  */
 export const QUICK_LOG_ARMS_AFTER = 350
 
+/** The line a day after today says, and what the sheet is described by while it does. */
+const NOT_YET_ID = 'quicklog-not-yet'
+
 export const QuickLog = memo(function QuickLog() {
   // Use individual selectors to prevent over-subscription
   const selectedDate = useCalendarStore((state) => state.selectedDate)
@@ -168,6 +171,13 @@ export const QuickLog = memo(function QuickLog() {
     /* eslint-enable react-hooks/set-state-in-effect */
   }, [selectedDate])
   const day = selectedDate ?? dayShown
+  /**
+   * A day after the app's today (#211). Its boxes cannot be ticked: a tick there is a day
+   * logged before it happened, almost always by mistake. What an older version let somebody
+   * tick there stays as it was, shown and not editable. Compared as text: both are
+   * YYYY-MM-DD. Read from the app's day, so tomorrow's sheet opens up the moment it is today.
+   */
+  const notYet = day !== null && day > todayStr
 
   // Memoize day logs to prevent recalculation on every render
   const dayLogs = useMemo(() => {
@@ -193,7 +203,8 @@ export const QuickLog = memo(function QuickLog() {
 
   const handleToggleLog = useCallback(
     (activityId: string): void => {
-      if (!selectedDate) return
+      // A day that has not happened cannot be ticked, whatever reaches this.
+      if (!selectedDate || selectedDate > todayStr) return
       toggleLog(activityId, selectedDate)
       setBouncingId(activityId)
       // While the first day's line is up, the one row there is the activity just born
@@ -201,7 +212,7 @@ export const QuickLog = memo(function QuickLog() {
       // ticking again does not bring it back: it has been said.
       setFirstBornHere(false)
     },
-    [selectedDate, toggleLog]
+    [selectedDate, todayStr, toggleLog]
   )
 
   const handleStartCreating = useCallback((): void => {
@@ -231,8 +242,8 @@ export const QuickLog = memo(function QuickLog() {
     const newActivity = updatedActivities[updatedActivities.length - 1]
 
     // Logged on the sheet's own day, whichever day that is: the person opened that day to
-    // say they did it.
-    if (newActivity) {
+    // say they did it. Except a day that has not happened: made, and nothing logged.
+    if (newActivity && selectedDate <= todayStr) {
       toggleLog(newActivity.id, selectedDate)
     }
     if (isFirst && selectedDate === todayStr) setFirstBornHere(true)
@@ -323,9 +334,11 @@ export const QuickLog = memo(function QuickLog() {
         return (
           <label
             key={activity.id}
-            className={`flex items-center gap-3 p-3 sm:p-3 rounded-lg cursor-pointer transition-colors has-focus-visible:ring-2 has-focus-visible:ring-emerald-500 min-h-[48px] ${
-              isCompleted ? 'bg-emerald-50' : 'hover:bg-gray-50'
-            }`}
+            // On a day that has not happened the row is drawn as it is, to be read, only
+            // without the hand and the hover that invite a press doing nothing.
+            className={`flex items-center gap-3 p-3 sm:p-3 rounded-lg transition-colors has-focus-visible:ring-2 has-focus-visible:ring-emerald-500 min-h-[48px] ${
+              notYet ? '' : 'cursor-pointer'
+            } ${isCompleted ? 'bg-emerald-50' : notYet ? '' : 'hover:bg-gray-50'}`}
             // The animation event comes from the checkbox and bubbles to here.
             onAnimationEnd={() => {
               if (bouncingId === activity.id) setBouncingId(null)
@@ -334,6 +347,7 @@ export const QuickLog = memo(function QuickLog() {
             <Checkbox
               checked={isCompleted}
               onChange={() => handleToggleLog(activity.id)}
+              disabled={notYet}
               className={bouncingId === activity.id ? 'checkbox-bounce' : ''}
               aria-label={`Mark ${activity.name} as ${isCompleted ? 'incomplete' : 'complete'}`}
               data-testid="quicklog-activity-checkbox"
@@ -403,6 +417,7 @@ export const QuickLog = memo(function QuickLog() {
         role="dialog"
         aria-modal="true"
         aria-labelledby="quicklog-title"
+        aria-describedby={notYet ? NOT_YET_ID : undefined}
       >
         <div className="flex items-center justify-between mb-4">
           <h2 id="quicklog-title" className="text-base sm:text-lg font-semibold text-gray-900">
@@ -419,6 +434,17 @@ export const QuickLog = memo(function QuickLog() {
 
         {/* Only on yesterday's sheet, and only on a morning when yesterday is still open. */}
         <YesterdayLine key={`${opening}-${day}`} day={day} />
+
+        {/* A day after today: one quiet line, in the same box as the lines above. */}
+        {notYet ? (
+          <p
+            id={NOT_YET_ID}
+            className="-mt-2 mb-4 text-sm text-gray-600"
+            data-testid="quicklog-not-yet"
+          >
+            This day hasn't happened yet.
+          </p>
+        ) : null}
 
         {/* The first day's reward, said once: in the opening of today's sheet where the
             first activity was born, until today is unticked or another activity is started.

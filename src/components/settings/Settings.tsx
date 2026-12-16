@@ -554,6 +554,9 @@ function DoneColorRow() {
               value={color.id}
               checked={chosen.id === color.id}
               onChange={() => setDoneColor(color.id)}
+              // An id from a later build is drawn as Green and shows Green chosen, and a
+              // radio already checked fires no change: the click is what makes it green (#322).
+              onClick={() => setDoneColor(color.id)}
               className={color.id === 'none' ? 'done-swatch done-swatch-none' : 'done-swatch'}
               style={{ '--swatch': color.fill, '--swatch-edge': color.edge } as CSSProperties}
               data-testid={`done-color-${color.id}`}
@@ -647,6 +650,8 @@ function ActivitiesButtonRow() {
                 value={place.id}
                 checked={on}
                 onChange={() => setActivitiesButton(place.id)}
+                // The same for a place from a later build, which shows the top chosen (#322).
+                onClick={() => setActivitiesButton(place.id)}
                 className="peer sr-only"
                 data-testid={`activities-button-${place.id}`}
               />

@@ -543,7 +543,14 @@ export const MonthView = memo(function MonthView({ onImport }: MonthViewProps) {
                   {day.logs.length > 0 && (
                     // h-2: the row is as tall as its dots whatever "+N" measures, so the
                     // number sits at the same height in every cell of a row.
-                    <div className="flex h-2 items-center gap-0.5 sm:gap-1 mt-1" aria-hidden="true">
+                    // From twelve on a phone the figure after the one dot is closer and
+                    // smaller (#324): see the figure below.
+                    <div
+                      className={`flex h-2 items-center ${
+                        day.logs.length > 11 ? 'gap-px' : 'gap-0.5'
+                      } sm:gap-1 mt-1`}
+                      aria-hidden="true"
+                    >
                       {day.logs.slice(0, 3).map((log, at) => {
                         const activity = activityMap.get(log.activityId)
                         return (
@@ -556,8 +563,15 @@ export const MonthView = memo(function MonthView({ onImport }: MonthViewProps) {
                             // engine paints every background in the system's, and the
                             // dots were gone along with the fill, on main as well. A dot
                             // that keeps its color is what is left to say the day is done.
+                            //
+                            // And from twelve activities the second dot goes too (#324):
+                            // "+10" does not fit beside two dots in a cell 44px wide, and
+                            // one dot and "+11" does.
                             className={`w-2 h-2 shrink-0 rounded-full forced-color-adjust-none ${
-                              at === 2 && day.logs.length > 3 ? 'hidden sm:inline-block' : ''
+                              (at === 2 && day.logs.length > 3) ||
+                              (at === 1 && day.logs.length > 11)
+                                ? 'hidden sm:inline-block'
+                                : ''
                             }`}
                             style={{
                               backgroundColor: activity?.color || '#10B981',
@@ -569,7 +583,21 @@ export const MonthView = memo(function MonthView({ onImport }: MonthViewProps) {
                         // gray-600: gray-500 is 4.84:1 on white and 4.40 on the palest
                         // pink, under the 4.5 a 10px figure needs.
                         <span className="text-[10px] leading-none sm:text-xs text-gray-600 font-medium">
-                          <span className="sm:hidden">+{day.logs.length - 2}</span>
+                          {/* Two digits after the dot fit a 360px cell in a phone's
+                              font at 10px, and not in a wider one such as DejaVu Sans, which
+                              CI draws with: 9px, set tight and 1px from the dot, leaves room
+                              in both. Three digits fit in none, so from a hundred it is 99+. */}
+                          <span
+                            className={
+                              day.logs.length > 11
+                                ? 'sm:hidden text-[9px] tracking-tight'
+                                : 'sm:hidden'
+                            }
+                          >
+                            {day.logs.length > 100
+                              ? '99+'
+                              : `+${day.logs.length - (day.logs.length > 11 ? 1 : 2)}`}
+                          </span>
                           <span className="hidden sm:inline">+{day.logs.length - 3}</span>
                         </span>
                       )}

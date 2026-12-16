@@ -65,6 +65,9 @@ let lastGesture = Number.NEGATIVE_INFINITY
 let midnight: ReturnType<typeof setTimeout> | null = null
 let lookAgain: ReturnType<typeof setTimeout> | null = null
 let readTheClock: ReturnType<typeof setInterval> | null = null
+/** When the page was last hidden, by the clock, or null while it is on screen. */
+let hiddenAt: number | null = null
+const backAfterAway = new Set<() => void>()
 /** Fingers and buttons down right now, by pointer. A drag in progress is one of these. */
 const pressed = new Set<number>()
 /**
@@ -233,8 +236,32 @@ function comeBack() {
   else apply()
 }
 
+/**
+ * How long somebody has to be away for their return to start a new session of the things
+ * Daylo puts in front of them unasked (lib/notices.ts). Half an hour: a look at another
+ * window is not a new visit, a lunch break is.
+ */
+export const AWAY_ENDS_SESSION = 30 * 60_000
+
 function onVisible() {
-  if (document.visibilityState === 'visible') comeBack()
+  if (document.visibilityState !== 'visible') {
+    hiddenAt ??= Date.now()
+    return
+  }
+  const away = hiddenAt === null ? 0 : Date.now() - hiddenAt
+  hiddenAt = null
+  if (away > AWAY_ENDS_SESSION) backAfterAway.forEach((listener) => listener())
+  comeBack()
+}
+
+/**
+ * Calls `listener` each time the page comes back on screen after more than
+ * AWAY_ENDS_SESSION hidden. Heard here because this is already where the app hears it come
+ * back; only while something reads the day, which App always does. Returns the way to stop.
+ */
+export function onBackAfterAway(listener: () => void): () => void {
+  backAfterAway.add(listener)
+  return () => backAfterAway.delete(listener)
 }
 
 /**
@@ -303,6 +330,7 @@ function subscribe(listener: () => void): () => void {
     openedWith = new WeakMap()
     pending = false
     lastGesture = Number.NEGATIVE_INFINITY
+    hiddenAt = null
     day = null
   }
 }
@@ -315,6 +343,16 @@ function subscribe(listener: () => void): () => void {
  */
 export function useToday(): string {
   return useSyncExternalStore(subscribe, getSnapshot)
+}
+
+/**
+ * The same day, outside React: the day the screen shows while anything shows one, and the
+ * clock's otherwise. For the store, so that what it accepts and what the screen offers are
+ * decided on one day (#211). The clock alone is not that day: it can go back, by hand or
+ * by moving west, and a new day can wait while somebody is in the middle of something.
+ */
+export function todayShown(): string {
+  return listeners.size > 0 ? getSnapshot() : now()
 }
 
 /**

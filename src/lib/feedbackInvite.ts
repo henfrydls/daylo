@@ -19,7 +19,8 @@ import type { ActivityLog } from '../types'
  * pinned by a test to the exact string, because a mail client that meets a stray
  * character shows the reader a body full of percent signs.
  */
-const MAILTO_TO = 'daylo@henfrydls.com'
+/** Where people write to us, from Send feedback and from the screens for a failure. */
+export const MAILTO_TO = 'daylo@henfrydls.com'
 const MAILTO_SUBJECT = 'How Daylo is going'
 const MAILTO_BODY = 'What I am tracking:\r\n\r\nWhat works:\r\n\r\nWhat I wish it did:\r\n'
 
@@ -35,7 +36,6 @@ export interface FeedbackInviteInput {
   logs: ActivityLog[]
   feedbackInviteSeen: boolean
   loggedThisSession: boolean
-  offerThisSession: 'reminder' | null
   reminderOfferPending: boolean
 }
 
@@ -82,10 +82,9 @@ export function shouldInviteFeedback(input: FeedbackInviteInput): boolean {
   if (!input.loggedThisSession) return false
   if (input.firstOpenedAt === null || input.firstOpenedAt === input.today) return false
 
-  // Two things want this session and neither may talk over the other: the reminder offer
-  // goes first, then this. Owed counts as taken, so a person who has not yet met the
-  // offer does not meet this first.
-  if (input.offerThisSession !== null) return false
+  // The reminder offer goes first: owed counts as taken, so a person who has not yet met
+  // the offer does not meet this first. Once any notice has had the session, App holds
+  // this back through lib/notices.ts, the one place that rule lives (#326).
   if (input.reminderOfferPending) return false
 
   if (input.logs.length === 0) return false

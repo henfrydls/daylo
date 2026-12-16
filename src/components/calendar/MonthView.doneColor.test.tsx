@@ -149,4 +149,54 @@ describe('the dots', () => {
     expect(more.querySelector('.sm\\:hidden')).toHaveTextContent('+2')
     expect(more.querySelector('.hidden.sm\\:inline')).toHaveTextContent('+1')
   })
+
+  /** A day with this many activities done, on the tenth. */
+  const many = (count: number) =>
+    useCalendarStore.setState({
+      logs: Array.from({ length: count }, (_, at) => ({ ...done(`a${at}`, TENTH), id: `m${at}` })),
+    })
+  const phone = () => cell(TENTH).querySelector('.text-gray-600 .sm\\:hidden')
+  const wider = () => cell(TENTH).querySelector('.text-gray-600 .hidden.sm\\:inline')
+
+  // Two digits beside two dots do not fit a phone's cell (#324): from twelve, one dot and
+  // the exact rest, so the dots and the figure still add up to the day.
+  it('keep two dots on a phone up to eleven, with "+9"', () => {
+    many(11)
+    render(<MonthView />)
+    expect(dots()[1].className).not.toContain('hidden')
+    expect(phone()).toHaveTextContent('+9')
+    expect(wider()).toHaveTextContent('+8')
+  })
+
+  it('keep one dot on a phone from twelve, with the exact rest', () => {
+    many(12)
+    render(<MonthView />)
+    expect(dots()[0].className).not.toContain('hidden')
+    expect(dots()[1].className).toContain('hidden sm:inline-block')
+    expect(dots()[2].className).toContain('hidden sm:inline-block')
+    expect(phone()).toHaveTextContent('+11')
+    expect(wider()).toHaveTextContent('+9')
+  })
+
+  // Three digits do not fit a phone's cell even after one dot: from a hundred, "99+".
+  it('say "99+" on a phone from a hundred and one', () => {
+    many(101)
+    render(<MonthView />)
+    expect(phone()).toHaveTextContent(/^99\+$/)
+    expect(wider()).toHaveTextContent('+98')
+  })
+
+  it('say "+99" on a phone for a hundred', () => {
+    many(100)
+    render(<MonthView />)
+    expect(phone()).toHaveTextContent(/^\+99$/)
+  })
+
+  it('say "+24" after one dot on a phone for twenty five, and "+22" after three wider', () => {
+    many(25)
+    render(<MonthView />)
+    expect(dots()[1].className).toContain('hidden sm:inline-block')
+    expect(phone()).toHaveTextContent('+24')
+    expect(wider()).toHaveTextContent('+22')
+  })
 })
