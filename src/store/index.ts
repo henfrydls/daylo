@@ -1108,6 +1108,7 @@ export const useCalendarStore = create<CalendarState>()(
         // from a later build is drawn as the default and left as it was. Anything else is
         // dropped, so the default comes in from current (#322): a color or the place of a
         // button is not a reason to keep somebody from their data.
+        // Dropped on purpose, not refused: see LOOKS.
         for (const look of LOOKS) {
           if (look in stored && typeof stored[look] !== 'string') delete stored[look]
         }

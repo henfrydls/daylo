@@ -64,6 +64,10 @@ describe('the color of a completed day, kept (#207)', () => {
 
   it('opens an object, null or a list there as the default as well', async () => {
     for (const wrong of [{ id: 'x' }, null, ['x'], true]) {
+      // Each value that opens leaves a write waiting, and while it waits the adapter
+      // answers with it rather than with the disk: without this, only the first value
+      // would be read at all.
+      await settle()
       useRescueStore.setState({ failure: null })
       stored({ doneColor: wrong })
       await useCalendarStore.persist.rehydrate()
