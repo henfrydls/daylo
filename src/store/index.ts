@@ -877,6 +877,15 @@ export const useCalendarStore = create<CalendarState>()(
       },
 
       toggleLog: (activityId, date) => {
+        // A day after today is left exactly as it is, whoever asks (#211): it cannot be
+        // ticked, since it has not happened, and a tick an earlier version let somebody put
+        // there is not taken off either, as on its sheet, where it is shown and not
+        // editable. Nothing else happens: no day touched, no tick. Today is the clock's:
+        // the screen's day can only be behind it, so this never refuses what a screen
+        // allows; the screens draw their own line on their own day. Compared as text:
+        // both are YYYY-MM-DD. Imports do not come through here and keep such ticks.
+        if (date > formatDate(new Date())) return
+
         // Whatever else this does, the session has now touched a day, and the invitation
         // needs that. Unticking counts too: the app was used either way.
         //
