@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { useCalendarStore, STORAGE_KEY } from './index'
+import { useSaveNotice } from './saveNotice'
 import { personFirstDay } from '../lib/firstDay'
 
 describe('useCalendarStore', () => {
@@ -455,7 +456,6 @@ describe('starting a new day', () => {
       currentView: 'year',
       _feedbackAsked: true,
       _loggedThisSession: true,
-      _offerThisSession: 'reminder',
       _hasHydrated: true,
     })
 
@@ -464,8 +464,28 @@ describe('starting a new day', () => {
     const state = useCalendarStore.getState()
     expect(state._feedbackAsked).toBe(true)
     expect(state._loggedThisSession).toBe(true)
-    expect(state._offerThisSession).toBe('reminder')
     expect(state._hasHydrated).toBe(true)
+  })
+
+  // Except the notice that had the session (#326): a new day is a new session of them, and
+  // the card that says a write failed lets go of it too, unless it is still on screen.
+  it('starts a new session of notices', () => {
+    useCalendarStore.setState({ _offerThisSession: 'reminder' })
+    useSaveNotice.setState({ up: false, shown: true })
+
+    useCalendarStore.getState().startNewDay('2026-12-01')
+
+    expect(useCalendarStore.getState()._offerThisSession).toBeNull()
+    expect(useSaveNotice.getState().shown).toBe(false)
+  })
+
+  it('leaves the session to the card that says a write failed while it is up', () => {
+    useSaveNotice.setState({ up: true, shown: true })
+
+    useCalendarStore.getState().startNewDay('2026-12-01')
+
+    expect(useSaveNotice.getState().shown).toBe(true)
+    useSaveNotice.setState({ up: false, shown: false })
   })
 
   // Except the reminder offer's close: on Android the process lives for days, and an
