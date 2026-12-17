@@ -19,7 +19,7 @@
     </ul>
   </description>
   <launchable type="desktop-id">io.github.henfrydls.daylo.desktop</launchable>
-  <url type="homepage">https://daylo.henfrydls.com</url>
+  <url type="homepage">https://daylo.henfrydls.com/?utm_source=flathub&amp;utm_medium=listing</url>
   <url type="bugtracker">https://github.com/henfrydls/daylo/issues</url>
   <url type="vcs-browser">https://github.com/henfrydls/daylo</url>
   <url type="donation">https://github.com/sponsors/henfrydls</url>
