@@ -134,11 +134,14 @@ test.describe('one activity', () => {
    */
   const CONFIRM = '[data-testid="delete-activity-confirm"]'
 
+  /** On a phone the row has only its pencil: deleting is in the form it opens (#333). */
   async function askToDelete(page: Page) {
     const row = page.getByTestId('bottom-sheet').getByTestId('activity-item')
     await expect(row).toHaveCount(1)
-    await row.getByRole('button').last().click()
+    await row.getByRole('button', { name: 'Edit Read' }).click()
+    await page.getByRole('button', { name: 'Delete activity' }).click()
     await expect(page.locator(CONFIRM)).toBeVisible()
+    await expect(page.getByRole('dialog', { name: 'Edit Activity' })).toBeVisible()
   }
 
   test('saying no leaves the sheet open and where it was', async ({ page }) => {
@@ -148,8 +151,10 @@ test.describe('one activity', () => {
     // It does not move while the question is up either: the stray drag pushed it down.
     expect(await sheetTop(page)).toBe(before)
 
-    await page.getByRole('button', { name: 'Cancel' }).click()
+    await page.locator(CONFIRM).getByRole('button', { name: 'Cancel' }).click()
     await expect(page.locator(CONFIRM)).toBeHidden()
+    // Back to the form it was asked from, with the sheet still behind it.
+    await expect(page.getByRole('dialog', { name: 'Edit Activity' })).toBeVisible()
 
     await expect(page.locator(SHEET)).toBeVisible()
     expect(await sheetTop(page)).toBe(before)
@@ -163,10 +168,17 @@ test.describe('one activity', () => {
     await page.keyboard.press('Escape')
     await expect(page.locator(CONFIRM)).toBeHidden()
 
+    await expect(page.getByRole('dialog', { name: 'Edit Activity' })).toBeVisible()
     await expect(page.locator(SHEET)).toBeVisible()
     expect(await sheetTop(page)).toBe(before)
 
-    // And a second Escape, with nothing in front of it any more, does close the sheet.
+    // One at a time: the next Escape takes the form away, and the sheet stays.
+    await page.keyboard.press('Escape')
+    await expect(page.getByRole('dialog', { name: 'Edit Activity' })).toBeHidden()
+    await expect(page.locator(SHEET)).toBeVisible()
+    expect(await sheetTop(page)).toBe(before)
+
+    // And with nothing in front of it any more, one more does close the sheet.
     await page.keyboard.press('Escape')
     await expect(page.locator(SHEET)).toBeHidden()
   })
@@ -176,9 +188,12 @@ test.describe('one activity', () => {
 
     await page.getByRole('button', { name: 'Delete', exact: true }).click()
     await expect(page.locator(CONFIRM)).toBeHidden()
+    // The form it was asked from goes with it.
+    await expect(page.getByRole('dialog', { name: 'Edit Activity' })).toBeHidden()
 
     await expect(page.locator(SHEET)).toBeVisible()
     await expect(page.getByTestId('bottom-sheet').getByTestId('activity-item')).toHaveCount(0)
+    await expect(page.getByTestId('bottom-sheet').getByTestId('activity-undo')).toBeVisible()
   })
 })
 
