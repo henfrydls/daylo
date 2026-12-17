@@ -171,15 +171,16 @@ function wrongField(stored: Record<string, unknown>): string | null {
 /**
  * What Daylo says when the disk refuses a write. Agreed word for word: it is the one
  * moment Daylo knows it is about to lose something and can still prevent it, because what
- * was not written is still in memory and Export still works.
+ * was not written is still in memory and Export still works. Shortened in #323 so the card
+ * keeps clear of the Activities button: the card's link, "Export a backup", finishes it.
  */
-export const COULD_NOT_SAVE =
-  'Daylo could not save your last changes. Export a backup now so nothing is lost.'
+export const COULD_NOT_SAVE = 'Daylo could not save your last changes.'
 
 /**
  * How long a closed notice about failed writes stays closed while the writes go on failing,
- * counted from when the person closed it. Once per tap would bury the screen; never again
- * would leave somebody losing changes all day because they closed one notice in the morning.
+ * counted from when it closed: by the person, or by itself after its ten seconds (#330),
+ * which is the same close. Once per tap would bury the screen; never again would leave
+ * somebody losing changes all day because one notice closed in the morning.
  */
 const SAY_IT_AGAIN_AFTER_MS = 5 * 60_000
 
@@ -281,10 +282,20 @@ const createDeferredStorage = (): StateStorage => {
         if (noticeUp) useSaveNotice.getState().close()
         noticeUp = false
         noticeClosedAt = null
+        // The run is over. A session it was only holding (see freeTheSaveNotice) is free.
+        const { failing, heldForFailing, up } = useSaveNotice.getState()
+        if (failing) {
+          useSaveNotice.setState(
+            heldForFailing && !up
+              ? { failing: false, heldForFailing: false, shown: false }
+              : { failing: false }
+          )
+        }
       } catch (error) {
         // Not swallowed: losing data without a word is the worst thing an app can do when
         // its whole case is that your data is yours.
         console.error('[Daylo] Could not save changes to localStorage:', error)
+        if (!useSaveNotice.getState().failing) useSaveNotice.setState({ failing: true })
         // Once per run of failures, not once per tap: every tap is another write. Never a
         // second copy over one still on the screen. Again if the person closed it and the
         // writes still fail five minutes after they did. A clock put back since then makes
@@ -729,10 +740,18 @@ const aNewSessionOfNotices = (stillUp: Notice | null): Partial<CalendarState> =>
 
 /**
  * The card that says a write failed holds the session for as long as it has been up in it
- * (#225, #326). A new session lets go of it, unless it is still on screen.
+ * (#225, #326). A new session lets go of it, unless it is still on screen or the writes
+ * still fail: closed, it comes back five minutes later while they do, and the session stays
+ * its own until then rather than going to a notice it would then talk over. Held for that
+ * alone, it is given back by the first write that goes through.
  */
 function freeTheSaveNotice() {
-  if (!useSaveNotice.getState().up) useSaveNotice.setState({ shown: false })
+  const { up, failing, shown } = useSaveNotice.getState()
+  if (up) return
+  // Held only for the run: the write that ends it lets go, even if that write comes after
+  // the session started, as the one queued by the session's own change does.
+  if (failing) useSaveNotice.setState({ heldForFailing: shown })
+  else useSaveNotice.setState({ shown: false, heldForFailing: false })
 }
 
 export const useCalendarStore = create<CalendarState>()(

@@ -933,7 +933,8 @@ function App() {
             {/* The card that says a write failed is drawn at the top of the screen, through
                 a portal (see SaveNotice), and not here. The update's offers (isOffer:
                 Update, the downloads page) wait behind it, and do not come back when it is
-                closed, by the person or by a write that went through: closing a notice
+                closed, by the person, by its own ten seconds or by a write that went
+                through: closing a notice
                 never brings up another one behind it in the same session. The offer is back
                 in the next session, and Update in Settings has it meanwhile. Once an update
                 is being taken (downloading, installing, asking for a restart, or saying how

@@ -173,7 +173,7 @@ describe('the card that says a write failed', () => {
     platform.published = null
   })
 
-  it('says it above the calendar, with Export, and stays until it is closed', async () => {
+  it('says it above the calendar, with Export, and the cross closes it', async () => {
     render(<App />)
     await settle()
     writeFailed()
@@ -184,7 +184,7 @@ describe('the card that says a write failed', () => {
     // and the colour that sets the card apart says nothing to somebody who cannot see it.
     expect(screen.getByRole('alert', { name: COULD_NOT_SAVE })).toBe(shown)
     expect(shown.querySelectorAll('svg:not([aria-hidden="true"])')).toHaveLength(0)
-    expect(within(shown).getByRole('button', { name: 'Export' })).toBeInTheDocument()
+    expect(within(shown).getByRole('button', { name: 'Export a backup' })).toBeInTheDocument()
 
     await userEvent.click(within(shown).getByRole('button', { name: 'Dismiss' }))
     expect(card()).not.toBeInTheDocument()
@@ -197,7 +197,9 @@ describe('the card that says a write failed', () => {
     writeFailed()
 
     await userEvent.click(
-      within(await screen.findByTestId('save-notice')).getByRole('button', { name: 'Export' })
+      within(await screen.findByTestId('save-notice')).getByRole('button', {
+        name: 'Export a backup',
+      })
     )
 
     expect(await screen.findByRole('dialog', { name: /export/i })).toBeInTheDocument()
@@ -213,7 +215,9 @@ describe('the card that says a write failed', () => {
     writeFailed()
 
     await userEvent.click(
-      within(await screen.findByTestId('save-notice')).getByRole('button', { name: 'Export' })
+      within(await screen.findByTestId('save-notice')).getByRole('button', {
+        name: 'Export a backup',
+      })
     )
 
     expect(await screen.findByRole('dialog', { name: /export/i })).toBeInTheDocument()
@@ -288,7 +292,7 @@ describe('always at the top of the screen', () => {
     // anything it hides.
     expect(screen.getByRole('alert', { name: COULD_NOT_SAVE })).toBe(shown)
 
-    await userEvent.click(within(shown).getByRole('button', { name: 'Export' }))
+    await userEvent.click(within(shown).getByRole('button', { name: 'Export a backup' }))
     expect(await screen.findByRole('dialog', { name: /export/i })).toBeInTheDocument()
     // Export opens over the sheet, and the sheet with its ticks is still there under it.
     expect(screen.getByTestId('quicklog-modal')).toBeInTheDocument()
@@ -488,7 +492,7 @@ describe('the focus, when it is closed', () => {
   it('goes back to where it was when Export closed the card and its dialog is closed', async () => {
     await cardUp()
     act(() => gear().focus())
-    act(() => within(card()!).getByRole('button', { name: 'Export' }).focus())
+    act(() => within(card()!).getByRole('button', { name: 'Export a backup' }).focus())
 
     await userEvent.keyboard('{Enter}')
     const dialog = await screen.findByRole('dialog', { name: /export/i })
