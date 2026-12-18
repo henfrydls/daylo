@@ -83,8 +83,8 @@ describe('a write the disk refuses', { timeout: 30_000 }, () => {
   })
 
   // What App reads to keep everything else that interrupts out of the way, for the rest
-  // of the session, the way the update sheet and the question with stars keep out of each
-  // other's (#300).
+  // of the session, the way the question with stars and the reminder offer keep out of
+  // each other's (#300, #326).
   it('remembers that it came up in this session after it is closed', async () => {
     const { useCalendarStore, useSaveNotice } = await freshStore()
     expect(useSaveNotice.getState().shown).toBe(false)

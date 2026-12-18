@@ -132,8 +132,8 @@ beforeEach(() => {
   checkForUpdate.mockReset().mockResolvedValue({ kind: 'none' })
   localStorage.clear()
   useCalendarStore.setState({
-    // This version has run here before: the card that says what changed (#194) is
-    // App.whatsNew.test.tsx's, and would hold back what these tests are about.
+    // This version has run here before: the pill that says what changed (#194) is
+    // App.whatsNew.test.tsx's.
     lastVersionRan: __APP_VERSION__,
     _hasHydrated: true,
     activities: [READ],

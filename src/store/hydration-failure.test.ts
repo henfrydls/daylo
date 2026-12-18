@@ -683,7 +683,7 @@ describe('after starting again', () => {
     expect(opened.checkinId).toBe('id-of-this-copy')
   })
 
-  // And it is not taken for an update: the card that says what changed stays away.
+  // And it is not taken for an update: the pill that says what changed stays away.
   it('opens as this version, not as one updated from an older one', async () => {
     const opened = await startAgainFrom(storedWith({ checkinEnabled: false }))
 

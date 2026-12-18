@@ -57,6 +57,9 @@ beforeEach(() => {
     _hasHydrated: true,
     updatesEnabled: true,
     updateNoticeSeenFor: null,
+    updateNoticeVisits: 0,
+    _updateNoticeCountedIn: null,
+    _visit: 0,
   })
 })
 
@@ -130,7 +133,7 @@ describe('whether it looks at all', () => {
 })
 
 describe('what a check turns into', () => {
-  it('puts the card up when there is a version this copy can install', async () => {
+  it('offers it when there is a version this copy can install', async () => {
     check.mockResolvedValue(anUpdate())
 
     const { result } = renderHook(() => useUpdates())
@@ -183,12 +186,10 @@ describe('what a check turns into', () => {
     expect(result.current.status).toEqual({ kind: 'idle' })
   })
 
-  // The card is shown once per version and the dot keeps the offer afterwards. Read when
-  // the answer arrives rather than while rendering: showing the card is what marks the
-  // version seen, so a live condition would take the card away on the frame after it
-  // appeared. The check-in's line learned this the hard way.
-  it('leaves the card to the dot for a version already shown', async () => {
-    useCalendarStore.setState({ updateNoticeSeenFor: '1.5.0' })
+  // The pill is in the header for three visits per version (#325) and the dot keeps the
+  // offer afterwards.
+  it('leaves the offer to the dot once a version has had its three visits', async () => {
+    useCalendarStore.setState({ updateNoticeSeenFor: '1.5.0', updateNoticeVisits: 3 })
     check.mockResolvedValue(anUpdate())
 
     const { result } = renderHook(() => useUpdates())
@@ -198,8 +199,35 @@ describe('what a check turns into', () => {
     expect(result.current.waiting).toBe('1.5.0')
   })
 
+  it('offers it again in a visit before the third is over', async () => {
+    useCalendarStore.setState({ updateNoticeSeenFor: '1.5.0', updateNoticeVisits: 2 })
+    check.mockResolvedValue(anUpdate())
+
+    const { result } = renderHook(() => useUpdates())
+
+    await waitFor(() =>
+      expect(result.current.notice).toEqual({ kind: 'available', version: '1.5.0' })
+    )
+  })
+
+  // Counted while it is up, it stays up for the rest of the visit it was counted in.
+  it('keeps the offer for the rest of the third visit once it is counted', async () => {
+    useCalendarStore.setState({ updateNoticeSeenFor: '1.5.0', updateNoticeVisits: 2 })
+    check.mockResolvedValue(anUpdate())
+    const { result } = renderHook(() => useUpdates())
+    await waitFor(() => expect(result.current.notice).not.toBeNull())
+
+    act(() => useCalendarStore.getState().countUpdateNoticeVisit('1.5.0'))
+    expect(useCalendarStore.getState().updateNoticeVisits).toBe(3)
+    expect(result.current.notice).toEqual({ kind: 'available', version: '1.5.0' })
+
+    act(() => useCalendarStore.getState().startNoticeSession())
+    expect(result.current.notice).toBeNull()
+    expect(result.current.waiting).toBe('1.5.0')
+  })
+
   it('gives the next version its own turn', async () => {
-    useCalendarStore.setState({ updateNoticeSeenFor: '1.5.0' })
+    useCalendarStore.setState({ updateNoticeSeenFor: '1.5.0', updateNoticeVisits: 3 })
     check.mockResolvedValue(anUpdate('1.5.1'))
 
     const { result } = renderHook(() => useUpdates())
@@ -222,7 +250,7 @@ describe("the menu entry is the phone's", () => {
   })
 })
 
-describe('the cross and the dot', () => {
+describe('later, and the dot', () => {
   it('moves the offer to the dot', async () => {
     check.mockResolvedValue(anUpdate())
     const { result } = renderHook(() => useUpdates())
@@ -233,12 +261,25 @@ describe('the cross and the dot', () => {
 
     expect(result.current.notice).toBeNull()
     expect(result.current.waiting).toBe('1.5.0')
-    // Still there to be taken: the cross means later, not no.
+    // Still there to be taken: later, not no.
     expect(result.current.status).toEqual({
       kind: 'available',
       version: '1.5.0',
       canInstall: true,
     })
+  })
+
+  // Later is for this visit: the next one has the pill again, while it has visits left.
+  it('offers it again in the next visit', async () => {
+    check.mockResolvedValue(anUpdate())
+    const { result } = renderHook(() => useUpdates())
+    await waitFor(() => expect(result.current.notice).not.toBeNull())
+    act(() => result.current.later())
+    expect(result.current.notice).toBeNull()
+
+    act(() => useCalendarStore.getState().startNoticeSession())
+
+    expect(result.current.notice).toEqual({ kind: 'available', version: '1.5.0' })
   })
 })
 
@@ -340,6 +381,61 @@ describe('taking it', () => {
     expect(invoked).toHaveBeenCalledWith('plugin:opener|open_url', {
       url: 'https://daylo.henfrydls.com/#download',
     })
+  })
+
+  // Taken, the version has been seen (#325): the pill does not come back for it, in this
+  // visit or the next. The dot, the menu entry and Settings still say it is out.
+  it('takes the pill away for good once the downloads page is opened', async () => {
+    format = 'deb'
+    check.mockResolvedValue(anUpdate())
+    const { result } = renderHook(() => useUpdates())
+    await waitFor(() => expect(result.current.notice).not.toBeNull())
+
+    await act(async () => result.current.act())
+
+    expect(result.current.notice).toBeNull()
+    expect(result.current.waiting).toBe('1.5.0')
+    act(() => useCalendarStore.getState().startNoticeSession())
+    expect(result.current.notice).toBeNull()
+    expect(useCalendarStore.getState()).toMatchObject({
+      updateNoticeSeenFor: '1.5.0',
+      updateNoticeVisits: 3,
+    })
+  })
+
+  it('takes the pill away for good once the APK is downloaded', async () => {
+    source = 'apk'
+    published = '1.5.0'
+    const { result } = renderHook(() => useUpdates())
+    await waitFor(() => expect(result.current.notice).not.toBeNull())
+
+    act(() => result.current.act())
+
+    expect(result.current.notice).toBeNull()
+    act(() => useCalendarStore.getState().startNoticeSession())
+    expect(result.current.notice).toBeNull()
+    expect(result.current.offered).toBe('1.5.0')
+  })
+
+  // Installed, and the relaunch did not happen: the card that said so was closed. What is
+  // left to do with that version is the restart, not a second install, whatever says it.
+  it('offers the restart, not the install, once the card that asked for it is closed', async () => {
+    const update = anUpdate()
+    check.mockResolvedValue(update)
+    relaunch.mockRejectedValueOnce(new Error('no'))
+    const { result } = renderHook(() => useUpdates())
+    await waitFor(() => expect(result.current.notice).not.toBeNull())
+    await act(async () => result.current.act())
+    await waitFor(() => expect(result.current.notice).toEqual({ kind: 'restart' }))
+
+    act(() => result.current.later())
+    act(() => useCalendarStore.getState().startNoticeSession())
+
+    expect(result.current.notice).toEqual({ kind: 'installed', version: '1.5.0' })
+    expect(result.current.status).toEqual({ kind: 'restart' })
+    await act(async () => result.current.act())
+    await waitFor(() => expect(relaunch).toHaveBeenCalledTimes(2))
+    expect(update.download).toHaveBeenCalledOnce()
   })
 
   it('does not take the same update twice while it is working', async () => {
@@ -516,10 +612,10 @@ describe('on a phone', () => {
     })
   })
 
-  // The sheet says it once; the dot and the menu entry say it for as long as it is true.
-  // So the version is there while the sheet is up and after it is closed, which `waiting`
-  // is not: that one is for the desktop's gear and is null while the card is showing.
-  it('keeps the version out for the menu, with the sheet up and after it closes', async () => {
+  // The pill says it for three visits; the dot and the menu entry say it for as long as it
+  // is true. So the version is there while the pill is up and after Later, which `waiting`
+  // is not: that one is for the desktop's gear and is null while the pill is showing.
+  it('keeps the version out for the menu, with the pill up and after Later', async () => {
     source = 'apk'
     published = '1.5.0'
     const { result } = renderHook(() => useUpdates())

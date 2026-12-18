@@ -4,9 +4,8 @@ import { useEffect, useState } from 'react'
  * Lets the presses on a surface that has just come up go nowhere for a moment.
  *
  * A press that was already on its way when the surface appeared lands on whatever is now
- * under it: a button, a row, or the veil, which would close it. The update sheet arrives
- * while a finger may be heading for a day, and a day's sheet opens right under the pointer
- * of somebody double clicking that day (#215). For `ms` after `isOpen` turns true, a
+ * under it: a button, a row, or the veil, which would close it. A day's sheet opens right
+ * under the pointer of somebody double clicking that day (#215). For `ms` after `isOpen` turns true, a
  * pointerdown, mousedown or click inside `inside` (a selector for the surface and its veil)
  * is stopped.
  *

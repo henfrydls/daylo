@@ -5,20 +5,20 @@ import App from './App'
 import { useCalendarStore } from './store'
 import { useSaveNotice } from './store/saveNotice'
 import { useOpenDialogs } from './hooks'
-import { UPDATE_SHEET_ARMS_AFTER } from './components/updates/UpdateSheet'
 import { formatDate } from './lib/dates'
 
 /**
  * At most one notice a session that nobody asked for, and never one while something else
- * is open (#326). The notices: the question with stars, the reminder offer, the loose APK's
- * update sheet, the update card above the calendar on a desktop, and the card that says
- * what changed. A notice somebody opens themselves, the question from "Send feedback", is
- * never held back, and closing it does not bring up another.
+ * is open (#326). The notices: the question with stars, the reminder offer, and the card
+ * that says a write failed. A notice somebody opens themselves, the question from "Send
+ * feedback", is never held back, and closing it does not bring up another. The pills in
+ * the header that say a newer version is out, or what changed, are not notices (#325):
+ * they hold nothing back and nothing holds them back.
  *
  * A session ends when the day changes, or when somebody comes back after more than half an
  * hour away: a window left open all week is many sessions, not one.
  *
- * Mocked at the platform's door as in App.updateSheet.test.tsx, so everything above it
+ * Mocked at the platform's door as in App.updatePill.test.tsx, so everything above it
  * decides for real.
  */
 
@@ -86,7 +86,7 @@ beforeEach(() => {
   useOpenDialogs.setState({ open: 0 })
   useSaveNotice.setState({ up: false, shown: false })
   useCalendarStore.setState({
-    // This version has run here before: the card that says what changed is not up.
+    // This version has run here before: the pill that says what changed is not up.
     lastVersionRan: __APP_VERSION__,
     _hasHydrated: true,
     _checkinStart: 'decided',
@@ -107,6 +107,9 @@ beforeEach(() => {
     feedbackInviteSeen: true,
     updatesEnabled: true,
     updateNoticeSeenFor: null,
+    updateNoticeVisits: 0,
+    _updateNoticeCountedIn: null,
+    _visit: 0,
   })
 })
 
@@ -201,7 +204,6 @@ const tickToday = () => act(async () => useCalendarStore.getState().toggleLog('a
 const menuButton = () => screen.getAllByRole('button', { name: /^More options/ })[0]
 const question = () => screen.queryByTestId('feedback-rating')
 const reminderOffer = () => screen.queryByText('Remind me each evening?')
-const updateSheet = () => screen.queryByTestId('update-sheet')
 
 async function openSettings() {
   await userEvent.click(menuButton())
@@ -241,28 +243,8 @@ describe('one notice a session that nobody asked for (#326)', BUDGET, () => {
     expect(await screen.findByText('Remind me each evening?')).toBeInTheDocument()
   })
 
-  // Seen on the loose APK: the update sheet, and later in the same session the reminder
-  // offer.
-  it('does not make the reminder offer in a session that had the update sheet', async () => {
-    platform.published = '1.6.2'
-    owedTheReminderOffer()
-    render(<App />)
-    expect(await screen.findByTestId('update-sheet')).toBeInTheDocument()
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, UPDATE_SHEET_ARMS_AFTER + 50))
-    })
-    await userEvent.click(screen.getByTestId('update-sheet-later'))
-    await pastTheLeaving()
-
-    await tickToday()
-    await pastTheLeaving()
-
-    expect(updateSheet()).not.toBeInTheDocument()
-    expect(reminderOffer()).not.toBeInTheDocument()
-  })
-
-  // The question with stars is held to the same rule: not after the reminder offer, and
-  // not after the update sheet, however many sheets close while it waits.
+  // The question with stars is held to the same rule: not after the reminder offer,
+  // however many sheets close while it waits.
   it('does not put the question in a session that had the reminder offer', async () => {
     owedTheReminderOffer()
     owedTheQuestion()
@@ -283,28 +265,9 @@ describe('one notice a session that nobody asked for (#326)', BUDGET, () => {
     expect(question()).not.toBeInTheDocument()
   })
 
-  it('does not put the question after the update card on a desktop', async () => {
-    platform.source = null
-    platform.format = 'appimage'
-    remindersAvailable.mockResolvedValue(false)
-    checkinFields.mockResolvedValue({ version: '1.6.1', os: 'linux', source: 'appimage' })
-    check.mockResolvedValue({ version: '1.6.2', download: vi.fn(), install: vi.fn() })
-    owedTheQuestion()
-    render(<App />)
-    expect(await screen.findByTestId('update-notice')).toBeInTheDocument()
-
-    await tickToday()
-    await pastTheLeaving()
-    expect(question()).not.toBeInTheDocument()
-
-    await userEvent.click(screen.getByTestId('update-notice-later'))
-    await pastTheLeaving()
-    expect(question()).not.toBeInTheDocument()
-  })
-
-  // The other way round: the question put first, the update card found after it waits for
-  // the next session, and the gear's dot has it meanwhile.
-  it('holds the update card back on a desktop once the question was put', async () => {
+  // The pill in the header is not one of them (#325): with the question put first, a
+  // newer version found after it is still said in the header, and nothing is held back.
+  it('puts the update pill in the header after the question was put, on a desktop', async () => {
     platform.source = null
     platform.format = 'appimage'
     remindersAvailable.mockResolvedValue(false)
@@ -320,33 +283,32 @@ describe('one notice a session that nobody asked for (#326)', BUDGET, () => {
     await act(async () => found({ version: '1.6.2', download: vi.fn(), install: vi.fn() }))
     await settle()
 
-    expect(screen.queryByTestId('update-notice')).not.toBeInTheDocument()
-    expect(screen.getAllByTestId('settings-button')[0]).toHaveAccessibleName(
-      'Settings, update available'
-    )
-    expect(useCalendarStore.getState().updateNoticeSeenFor).toBeNull()
+    expect(screen.getAllByTestId('update-pill')).not.toEqual([])
+    expect(screen.getByTestId('feedback-rating')).toBeInTheDocument()
+    expect(useCalendarStore.getState()._offerThisSession).toBe('rating')
   })
 })
 
-/** The loose APK's sheet up and closed with Later, the reminder offer owed. */
-async function theSheetCameAndWent() {
-  platform.published = '1.6.2'
+/** The question asked for from Settings, and closed: the session is its, the reminder owed. */
+async function theQuestionCameAndWent() {
   owedTheReminderOffer()
   render(<App />)
-  expect(await screen.findByTestId('update-sheet')).toBeInTheDocument()
-  await act(async () => {
-    await new Promise((resolve) => setTimeout(resolve, UPDATE_SHEET_ARMS_AFTER + 50))
-  })
-  await userEvent.click(screen.getByTestId('update-sheet-later'))
+  await settle()
+  await openSettings()
+  await userEvent.click(await screen.findByTestId('settings-feedback'))
+  expect(await screen.findByTestId('feedback-rating')).toBeInTheDocument()
+  await userEvent.click(screen.getByLabelText('Close modal'))
+  await pastTheLeaving()
+  fireEvent.click(screen.getByTestId('settings-close'))
   await pastTheLeaving()
 }
 
 // Daylo is left open for days on a desktop and waits in the background on Android. A
-// session that lasted as long as the process would let the update card on Monday keep
-// everything else down all week.
+// session that lasted as long as the process would let a notice on Monday keep everything
+// else down all week.
 describe('where a session ends (#326)', BUDGET, () => {
   it('ends when somebody comes back after more than half an hour away', async () => {
-    await theSheetCameAndWent()
+    await theQuestionCameAndWent()
 
     await awayFor(31)
     await tickToday()
@@ -357,7 +319,7 @@ describe('where a session ends (#326)', BUDGET, () => {
   // The offer is about the moment somebody has just logged: a tick from before the half
   // hour away does not make it in the new session, the next tick does.
   it('waits for a tick in the new session before the reminder offer', async () => {
-    await theSheetCameAndWent()
+    await theQuestionCameAndWent()
     await tickToday()
     await pastTheLeaving()
     expect(reminderOffer()).not.toBeInTheDocument()
@@ -372,7 +334,7 @@ describe('where a session ends (#326)', BUDGET, () => {
   })
 
   it('goes on when somebody comes back within half an hour', async () => {
-    await theSheetCameAndWent()
+    await theQuestionCameAndWent()
 
     await awayFor(29)
     await tickToday()
@@ -400,25 +362,6 @@ describe('where a session ends (#326)', BUDGET, () => {
     expect(await screen.findByText('Remind me each evening?')).toBeInTheDocument()
   })
 
-  // Still on screen when the session ends, it has the next one too: two at once otherwise.
-  it('keeps the next session for a card still on screen', async () => {
-    platform.source = null
-    platform.format = 'appimage'
-    remindersAvailable.mockResolvedValue(false)
-    checkinFields.mockResolvedValue({ version: '1.6.1', os: 'linux', source: 'appimage' })
-    check.mockResolvedValue({ version: '1.6.2', download: vi.fn(), install: vi.fn() })
-    owedTheQuestion()
-    render(<App />)
-    expect(await screen.findByTestId('update-notice')).toBeInTheDocument()
-
-    await awayFor(31)
-    await tickToday()
-    await pastTheLeaving()
-
-    expect(screen.getByTestId('update-notice')).toBeInTheDocument()
-    expect(question()).not.toBeInTheDocument()
-  })
-
   // The offer still open when the session ends has the next one: answered after coming
   // back, it does not let the question with stars come up behind it.
   it('keeps the next session for the reminder offer still open', async () => {
@@ -443,24 +386,7 @@ describe('where a session ends (#326)', BUDGET, () => {
     expect(useCalendarStore.getState()._feedbackAsked).toBe(false)
   })
 
-  // The same for the APK's update sheet, and for the question somebody asked for.
-  it('keeps the next session for the update sheet still open', async () => {
-    platform.published = '1.6.2'
-    render(<App />)
-    expect(await screen.findByTestId('update-sheet')).toBeInTheDocument()
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, UPDATE_SHEET_ARMS_AFTER + 50))
-    })
-    await act(async () => owedTheQuestion())
-    await tickToday()
-
-    await awayFor(31)
-    await userEvent.click(screen.getByTestId('update-sheet-later'))
-    await pastTheLeaving()
-
-    expect(question()).not.toBeInTheDocument()
-  })
-
+  // The same for the question somebody asked for.
   it('keeps the next session for the question somebody asked for, still open', async () => {
     owedTheReminderOffer()
     render(<App />)
@@ -476,24 +402,6 @@ describe('where a session ends (#326)', BUDGET, () => {
     fireEvent.click(screen.getByTestId('settings-close'))
     await pastTheLeaving()
 
-    expect(reminderOffer()).not.toBeInTheDocument()
-  })
-
-  // Nor does the reminder offer come up beside the update card still on screen.
-  it('keeps the reminder offer away from the update card still on screen', async () => {
-    platform.source = null
-    platform.format = 'appimage'
-    checkinFields.mockResolvedValue({ version: '1.6.1', os: 'linux', source: 'appimage' })
-    check.mockResolvedValue({ version: '1.6.2', download: vi.fn(), install: vi.fn() })
-    owedTheReminderOffer()
-    render(<App />)
-    expect(await screen.findByTestId('update-notice')).toBeInTheDocument()
-
-    await awayFor(31)
-    await tickToday()
-    await pastTheLeaving()
-
-    expect(screen.getByTestId('update-notice')).toBeInTheDocument()
     expect(reminderOffer()).not.toBeInTheDocument()
   })
 
@@ -522,17 +430,18 @@ describe('where a session ends (#326)', BUDGET, () => {
   })
 
   it('ends when the day changes with the app open', async () => {
-    platform.source = null
-    platform.format = 'appimage'
     remindersAvailable.mockResolvedValue(false)
-    checkinFields.mockResolvedValue({ version: '1.6.1', os: 'linux', source: 'appimage' })
-    check.mockResolvedValue({ version: '1.6.2', download: vi.fn(), install: vi.fn() })
     owedTheQuestion()
     vi.useFakeTimers({ toFake: ['Date'] })
     render(<App />)
-    expect(await screen.findByTestId('update-notice')).toBeInTheDocument()
-    await userEvent.click(screen.getByTestId('update-notice-later'))
+    await settle()
+    // The card that says a write failed, up and closed: the session is its.
+    act(() => useSaveNotice.getState().show())
+    expect(await screen.findByTestId('save-notice')).toBeInTheDocument()
+    act(() => useSaveNotice.getState().close())
+    await tickToday()
     await pastTheLeaving()
+    expect(question()).not.toBeInTheDocument()
 
     // The next morning, noticed the way the app notices it: the window taking the focus.
     const tomorrow = new Date()

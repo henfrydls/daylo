@@ -17,7 +17,7 @@ import { formatDate } from './lib/dates'
 /**
  * What sits on top of today's sheet when the reminder is tapped (#277), and when the
  * invitation with stars may put itself. Mocked at the platform's door as in
- * App.updateSheet.test.tsx, so everything above it decides for real.
+ * App.updatePill.test.tsx, so everything above it decides for real.
  */
 
 const NOW = '2026-11-01T00:00:00.000Z'
@@ -84,15 +84,15 @@ beforeEach(() => {
   check.mockReset().mockResolvedValue(null)
   platform.source = 'apk'
   platform.format = null
-  // Nothing newer: the update sheet stays out of these.
+  // Nothing newer: the update pill stays out of these.
   platform.published = null
   platform.held = null
   remindersAvailable.mockReset().mockResolvedValue(true)
   checkinFields.mockReset().mockResolvedValue({ version: '1.6.1', os: 'android', source: 'apk' })
   useOpenDialogs.setState({ open: 0 })
   useCalendarStore.setState({
-    // This version has run here before: the card that says what changed (#194) is
-    // App.whatsNew.test.tsx's, and would hold back what these tests are about.
+    // This version has run here before: the pill that says what changed (#194) is
+    // App.whatsNew.test.tsx's.
     lastVersionRan: __APP_VERSION__,
     _hasHydrated: true,
     _checkinStart: 'decided',

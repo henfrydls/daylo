@@ -13,13 +13,15 @@ import {
 } from '../lib/updater'
 import type { UpdateState } from '../components/updates/UpdateNotice'
 import { useCalendarStore } from '../store'
+import { updatePillDue } from '../lib/updatePill'
 
 /**
  * Everything the app knows about a newer version, in one place.
  *
- * A hook and not four pieces of state in App, because the card and the sheet are two views
- * of one situation and the failure mode of keeping them apart is the two of them
- * disagreeing: the card saying an update is waiting while the sheet offers to look for one.
+ * A hook and not four pieces of state in App, because the pill in the header, the card that
+ * narrates an install and Settings are views of one situation, and the failure mode of
+ * keeping them apart is them disagreeing: the pill saying an update is waiting while
+ * Settings offers to look for one.
  *
  * What it will not do is as much of the design as what it will. It asks nothing inside the
  * Microsoft Store, where the Store does the updating; it asks nothing where nothing
@@ -36,7 +38,7 @@ export type UpdateStatus =
   | { kind: 'checking' }
   | { kind: 'up-to-date' }
   | { kind: 'available'; version: string; canInstall: boolean }
-  /** Being downloaded or installed right now, which the card behind this is narrating. */
+  /** Being downloaded or installed right now, which the card above the calendar narrates. */
   | { kind: 'working' }
   /** Installed, and the relaunch did not happen by itself. */
   | { kind: 'restart' }
@@ -45,11 +47,16 @@ export type UpdateStatus =
 export interface Updates {
   /** Whether this copy can be told about updates at all: the menu entry hangs off it. */
   supported: boolean
-  /** What the card should be saying, or null for no card. */
+  /**
+   * What the header and the page should be saying, or null for nothing. An offer (see
+   * isOffer) is the pill in the header (#325), while its version has visits left
+   * (lib/updatePill.ts) and Later has not been pressed in this visit. Anything else
+   * narrates an update being taken, in the card above the calendar.
+   */
   notice: UpdateState | null
-  /** What the sheet should be saying. */
+  /** What Settings should be saying. */
   status: UpdateStatus
-  /** The version waiting behind the cross, for the dot. Null when the card has it. */
+  /** The version waiting once the pill is not saying it, for the dot. Null while it is. */
   waiting: string | null
   /** The one action: check, update, go to the downloads page, or restart. */
   act: () => void
@@ -62,19 +69,24 @@ export interface Updates {
    * word next to the version does that.
    */
   check: () => void
-  /** The cross. Later, not no: the dot keeps the offer. */
+  /**
+   * Later, from the sheet the pill opens or the cross on the card: the pill goes for the
+   * rest of this visit and the dot keeps the offer. Later, not no.
+   */
   later: () => void
   /**
-   * The loose APK, which is told in a sheet rather than a card, and keeps the offer on the
+   * The loose APK, which downloads a file rather than installing, and keeps the offer on the
    * three dots and in the menu instead of only in Settings.
    */
   apk: boolean
   /**
-   * On the loose APK, the version out for as long as it is out, whether or not the sheet is
+   * On the loose APK, the version out for as long as it is out, whether or not the pill is
    * up: the dot and the menu entry hang off it. Null everywhere else, where `waiting` is
    * what the gear's dot reads.
    */
   offered: string | null
+  /** The newer version found, whatever is saying it or not: what an open sheet is about. */
+  out: string | null
 }
 
 /** What a check found and what may be done about it. */
@@ -100,11 +112,21 @@ export function useUpdates(): Updates {
   // nothing packaged this copy. Both mean the same thing here: show nothing.
   const [format, setFormat] = useState<InstallFormat | null>(null)
   const [found, setFound] = useState<Found | null>(null)
-  const [showCard, setShowCard] = useState(false)
+  // The version Later was pressed for, and in which visit: the pill stays away for the
+  // rest of that visit only.
+  const [laterIn, setLaterIn] = useState<{ version: string; visit: number } | null>(null)
+  const pillDue = useCalendarStore((s) =>
+    found === null ? false : updatePillDue(found.version, s)
+  )
+  const visit = useCalendarStore((s) => s._visit)
   const [checking, setChecking] = useState(false)
   /** The answer to a question somebody put, which is the only kind that gets an answer. */
   const [answered, setAnswered] = useState<'up-to-date' | 'failed' | null>(null)
   const [taking, setTaking] = useState<TakeStep | null>(null)
+  // The version installed by this copy while it runs, when the relaunch after it did not
+  // happen: what is left to do with it is the restart, whatever says so.
+  const [installed, setInstalled] = useState<string | null>(null)
+  const spendUpdateNotice = useCalendarStore((s) => s.spendUpdateNotice)
 
   const askedAt = useRef(0)
   const busy = useRef(false)
@@ -136,10 +158,6 @@ export function useUpdates(): Updates {
         if (result.kind === 'available') {
           const canInstall = whatWeMayDo(format) === 'install'
           setFound({ version: result.version, update: result.update, canInstall })
-          // Read now rather than while rendering. Showing the card is what marks the
-          // version seen, so a condition that read the store on every render would take
-          // the card away on the frame after it appeared.
-          setShowCard(useCalendarStore.getState().updateNoticeSeenFor !== result.version)
         } else if (result.kind === 'none') {
           setFound(null)
           // Kept even when nobody asked. Nothing appears on screen for it, but it is what
@@ -174,7 +192,7 @@ export function useUpdates(): Updates {
   }, [hasHydrated, enabled, supported, look])
 
   const act = useCallback(() => {
-    if (taking?.step === 'restart') {
+    if (taking?.step === 'restart' || (found !== null && found.version === installed)) {
       void restartApp()
       return
     }
@@ -187,6 +205,8 @@ export function useUpdates(): Updates {
       // one of eight. A phone has only ever had one file, so it is handed that file, named
       // after the version the card has just announced.
       void (format === 'apk' ? openApkFor(found.version) : openDownloads())
+      // Taken: the pill does not come back for this version (#325).
+      spendUpdateNotice(found.version)
       return
     }
     // Belt and braces: canInstall is false wherever update is null, and a path that
@@ -194,39 +214,56 @@ export function useUpdates(): Updates {
     if (found.update === null) return
     if (busy.current) return
     busy.current = true
-    void takeUpdate(found.update, setTaking).finally(() => {
+    const version = found.version
+    void takeUpdate(found.update, (step) => {
+      if (step.step === 'restart') setInstalled(version)
+      setTaking(step)
+    }).finally(() => {
       busy.current = false
     })
-  }, [format, found, look, taking])
+  }, [format, found, installed, look, taking, spendUpdateNotice])
 
   const check = useCallback(() => {
     void look(true)
   }, [look])
 
+  const laterVersion = found?.version ?? null
   const later = useCallback(() => {
-    setShowCard(false)
+    if (laterVersion !== null) {
+      setLaterIn({ version: laterVersion, visit: useCalendarStore.getState()._visit })
+    }
     setTaking(null)
-  }, [])
+  }, [laterVersion])
+
+  const putOff =
+    laterIn !== null &&
+    found !== null &&
+    laterIn.version === found.version &&
+    laterIn.visit === visit
 
   const notice: UpdateState | null =
     taking !== null
       ? asNotice(taking)
-      : showCard && found !== null
-        ? found.canInstall
-          ? { kind: 'available', version: found.version }
-          : format === 'apk'
-            ? { kind: 'download', version: found.version }
-            : { kind: 'elsewhere', version: found.version }
+      : found !== null && pillDue && !putOff
+        ? found.version === installed
+          ? { kind: 'installed', version: found.version }
+          : found.canInstall
+            ? { kind: 'available', version: found.version }
+            : format === 'apk'
+              ? { kind: 'download', version: found.version }
+              : { kind: 'elsewhere', version: found.version }
         : null
 
-  // What the sheet says is the same situation the card says, told to somebody who went
+  // What Settings says is the same situation the header says, told to somebody who went
   // looking for the setting. While an update is being taken, that is what it says: the
-  // card behind the sheet is narrating it, and a second "Update" button over an update
+  // card behind Settings is narrating it, and a second "Update" button over an update
   // already running would be offering to do it twice. The failures are the exception and
   // go back to the offer, because trying again is the whole of what there is to do.
   const working: UpdateStatus | null =
     taking === null
-      ? null
+      ? found !== null && found.version === installed
+        ? { kind: 'restart' }
+        : null
       : taking.step === 'downloading' || taking.step === 'installing'
         ? { kind: 'working' }
         : taking.step === 'restart'
@@ -247,12 +284,13 @@ export function useUpdates(): Updates {
     supported,
     notice,
     status,
-    // Exactly when there is something waiting and the card is not the one saying it.
+    // Exactly when there is something waiting and the pill is not the one saying it.
     waiting: found !== null && notice === null ? found.version : null,
     act,
     check,
     later,
     apk: format === 'apk',
     offered: format === 'apk' && found !== null ? found.version : null,
+    out: found?.version ?? null,
   }
 }
