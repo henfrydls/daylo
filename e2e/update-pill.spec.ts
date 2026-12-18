@@ -155,66 +155,103 @@ const phoneRow = (page: Page) =>
     }
   })
 
-const RUN = 1000
+/**
+ * Whether the pill shows its word, and whether the word would fit: the room the row leaves
+ * it (the row less the run, the corner and the gaps) against the width of the pill with its
+ * word, which the pill keeps measured in a copy nobody sees.
+ */
+const room = (page: Page) =>
+  page.evaluate(() => {
+    const pill = [
+      ...document.querySelectorAll<HTMLElement>(
+        '[data-testid="whats-new-pill"], [data-testid="update-pill"]'
+      ),
+    ].find((e) => e.getClientRects().length > 0)!
+    const row = pill.parentElement!
+    const gap = parseFloat(getComputedStyle(row).columnGap) || 0
+    const others = [...row.children].filter((e) => e !== pill) as HTMLElement[]
+    const free =
+      row.getBoundingClientRect().width -
+      others.reduce((sum, e) => sum + e.getBoundingClientRect().width, 0) -
+      gap * others.length
+    const withWord = pill
+      .querySelector<HTMLElement>('[data-testid="pill-with-word"]')!
+      .getBoundingClientRect().width
+    return { free: Math.round(free), withWord: Math.round(withWord) }
+  })
 
-// 390: the narrowest width at which the words of "What's new" fit beside such a run.
+/**
+ * The word, where the case is settled whatever the font: "Update" and "What's new" beside a
+ * run of 5 days from 360px, and only the icon beside 1000 days at 320px (and "What's new"
+ * at 360px too, measured in DejaVu Sans). The rest is whatever fits, checked against the room.
+ */
+const WORD: Record<string, boolean | undefined> = {
+  'update 5 360': true,
+  'update 5 390': true,
+  'whats-new 5 360': true,
+  'whats-new 5 390': true,
+  'update 1000 320': false,
+  'whats-new 1000 320': false,
+  'whats-new 1000 360': false,
+}
+
 for (const width of [320, 360, 390]) {
-  test.describe(`at ${width}px, with a run of ${RUN} days`, () => {
+  test.describe(`at ${width}px`, () => {
     test.use({ viewport: { width, height: 760 }, isMobile: true, hasTouch: true })
 
     test('the header without a pill, to measure against', async ({ page }) => {
-      await seed(page, { run: RUN })
+      await seed(page, { run: 1000 })
       await page.goto('/')
       await page.addStyleTag({ content: DEJAVU })
-      await expect(page.locator('[data-testid="streak-chip"]:visible')).toContainText(`${RUN}`)
+      await expect(page.locator('[data-testid="streak-chip"]:visible')).toContainText('1000')
       await still(page)
       const row = await phoneRow(page)
       expect(row.pill).toBeNull()
       expect(row.row).toBe(44)
     })
 
-    test('"What\'s new" fits beside the run and the corner, and keeps its name', async ({
-      page,
-    }) => {
-      await seed(page, { run: RUN, lastVersionRan: '0.0.1' })
-      await page.goto('/')
-      await page.addStyleTag({ content: DEJAVU })
-      await expect(page.locator('[data-testid="whats-new-pill"]:visible')).toBeVisible()
-      await expect(page.locator('[data-testid="streak-chip"]:visible')).toContainText(`${RUN}`)
-      await still(page)
+    for (const run of [5, 1000]) {
+      for (const kind of ['update', 'whats-new'] as const) {
+        const word = kind === 'update' ? 'Update' : "What's new"
+        test(`"${word}" beside a run of ${run} days: its word if it fits, else its icon`, async ({
+          page,
+        }) => {
+          if (kind === 'update') {
+            await seed(page, { run })
+            await bridge(page, 'apk', '99.0.0')
+          } else {
+            await seed(page, { run, lastVersionRan: '0.0.1' })
+          }
+          await page.goto('/')
+          await page.addStyleTag({ content: DEJAVU })
+          await expect(page.locator(`[data-testid="${kind}-pill"]:visible`)).toBeVisible()
+          await expect(page.locator('[data-testid="streak-chip"]:visible')).toContainText(
+            `${run} days`
+          )
+          await still(page)
 
-      const row = await phoneRow(page)
-      expect(row).toMatchObject({
-        cut: false,
-        overlaps: [false, false, false],
-        offScreen: false,
-        row: 44,
-      })
-      expect(row.pill!.name).toMatch(/^What's new in \d+\.\d+\.\d+$/)
-      // Its icon alone below 390px, where the words do not fit.
-      expect(row.pill!.text).toBe(width >= 390 ? "What's new" : '')
-      expect(row.chipText).toContain(`${RUN} days`)
-    })
-
-    test('"Update" fits beside the run and the corner, and keeps its name', async ({ page }) => {
-      await seed(page, { run: RUN })
-      await bridge(page, 'apk', '99.0.0')
-      await page.goto('/')
-      await page.addStyleTag({ content: DEJAVU })
-      await expect(page.locator('[data-testid="update-pill"]:visible')).toBeVisible()
-      await still(page)
-
-      const row = await phoneRow(page)
-      expect(row).toMatchObject({
-        cut: false,
-        overlaps: [false, false, false],
-        offScreen: false,
-        row: 44,
-      })
-      expect(row.pill!.name).toBe('Daylo 99.0.0 is out. Update')
-      // Its icon alone below 360px, where the word does not fit.
-      expect(row.pill!.text).toBe(width >= 360 ? 'Update' : '')
-    })
+          const row = await phoneRow(page)
+          const { free, withWord } = await room(page)
+          expect(row).toMatchObject({
+            cut: false,
+            overlaps: [false, false, false],
+            offScreen: false,
+            row: 44,
+          })
+          expect(row.pill!.name).toEqual(
+            kind === 'update'
+              ? 'Daylo 99.0.0 is out. Update'
+              : expect.stringMatching(/^What's new in \d+\.\d+\.\d+$/)
+          )
+          // Its word whenever there is room for it, and only then.
+          const shown = row.pill!.text === word
+          expect(row.pill!.text).toBe(shown ? word : '')
+          expect(shown).toBe(free >= withWord)
+          const settled = WORD[`${kind} ${run} ${width}`]
+          if (settled !== undefined) expect(shown).toBe(settled)
+        })
+      }
+    }
   })
 }
 
