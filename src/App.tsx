@@ -51,10 +51,11 @@ import { onAndroidApp } from './lib/reminders'
 import { BesideContext } from './lib/beside'
 import { UpdateDot } from './components/updates/UpdateDot'
 import { UpdateNotice } from './components/updates/UpdateNotice'
-import { isOffer } from './components/updates/offers'
+import { isNarration, isOffer, type Offer } from './components/updates/offers'
 import { mayPutItself, type Notice } from './lib/notices'
 import { UpdateSheet } from './components/updates/UpdateSheet'
-import { WhatsNew } from './components/updates/WhatsNew'
+import { NoticePill } from './components/updates/NoticePill'
+import { WhatsNewSheet } from './components/updates/WhatsNewSheet'
 import { useWhatsNew } from './hooks/useWhatsNew'
 import { HeaderStreak } from './components/streak/HeaderStreak'
 import { sendComment, sendRating, sendShown } from './lib/feedback'
@@ -176,8 +177,7 @@ function App() {
   }, [])
   // The card that says a write failed (#225), and whether it has come up in this session.
   // It goes in front of everything else that interrupts: while it is up nothing else talks
-  // over it, and after it nothing comes straight after it in the same session, the rule the
-  // update sheet and the question with stars keep between themselves (#300).
+  // over it, and after it nothing comes straight after it in the same session (#300, #326).
   const saveNoticeUp = useSaveNotice((s) => s.up)
   const saveNoticeShown = useSaveNotice((s) => s.shown)
   // The line that opened Import, so focus has somewhere to go back to. Settings passes a
@@ -219,9 +219,10 @@ function App() {
   // question waits for it the way it waits for the day sheet. The reminder's offer does not
   // need this: the sheet counts itself in useOpenDialogs, which is what the offer reads.
   const [streakOpenOn, setStreakOpenOn] = useState<'sheet' | 'panel' | null>(null)
-  // The loose APK's update sheet. When it may open is worked out further down, with the
-  // question with stars, which it has to stay clear of.
+  // The sheets the pills in the header open (#325): a newer version, and what changed.
+  // Only ever opened by a press on their pill.
   const [updateSheetOpen, setUpdateSheetOpen] = useState(false)
+  const [whatsNewOpen, setWhatsNewOpen] = useState(false)
   // Whether DailyReminder has its offer on screen: it decides that itself, and says so.
   const [reminderOfferUp, setReminderOfferUp] = useState(false)
   const streakSheetOpen = streakOpenOn !== null
@@ -261,7 +262,6 @@ function App() {
   const markStoreReviewOffered = useCalendarStore((s) => s.markStoreReviewOffered)
   const offerStoreReview = checkinFields?.source === 'store' && !storeReviewOffered
   const logs = useCalendarStore((state) => state.logs)
-  const hasActivities = useCalendarStore((state) => state.activities.length > 0)
   // Where the way into the activities is below lg, where there is no sidebar (#209): in
   // the top bar, over no day, or the round button in the corner for whoever wants it where
   // it was. One or the other, so there is one data-testid="fab-button" on the page. And
@@ -282,24 +282,15 @@ function App() {
   const checkinId = useCalendarStore((state) => state.checkinId)
   const markFeedbackAsked = useCalendarStore((state) => state.markFeedbackAsked)
   // Everything about a newer version: whether this copy can be told about one at all,
-  // what the card says, what the sheet says, and the one action behind both.
+  // what the pill and the card say, what Settings says, and the one action behind them.
   const updates = useUpdates()
-  // The card that says what changed, on the first launch after an update (#194). In a
-  // session in which it came up, nothing else puts itself: the question with stars, the
-  // APK's update sheet and the reminder offer wait for the next session. See each one.
+  // What changed, in the first visit after an update (#194, #325).
   const whatsNew = useWhatsNew()
   // The one notice nobody asked for that this session has had, if any (#326, and see
   // lib/notices.ts for what a session is). The card that says a write failed outranks
-  // everything. The rest take the session in the store as they come up. The card that says
-  // what changed is also read directly while it is up: it is decided in the render that
-  // hydrates, before its claim can land, and it may still be on screen when a new session
-  // starts. The update card is held to the same by the question's own check, below.
-  const noticeThisSession: Notice | null = saveNoticeShown
-    ? 'save'
-    : (offerThisSession ?? (whatsNew.up ? 'whats-new' : null))
-  useEffect(() => {
-    if (whatsNew.up) claimOffer('whats-new')
-  }, [whatsNew.up, claimOffer])
+  // everything. The rest take the session in the store as they come up. The pills in the
+  // header are not among them (#325): they put nothing in front of anybody.
+  const noticeThisSession: Notice | null = saveNoticeShown ? 'save' : offerThisSession
   // A new session when somebody comes back after half an hour away. The new day starts
   // one too, in startNewDay. Either way the notice still on screen keeps it, in the same
   // set: each takes the session when it opens, and one already open would not take it
@@ -311,25 +302,29 @@ function App() {
     () => onBackAfterAway(() => startNoticeSession(noticeUpNow.current)),
     [startNoticeSession]
   )
-  // An offer to update on a desktop waits too, unspent, in a session another notice has
-  // had: until the next session the gear's dot has it, as it has it behind the cross.
-  const cardOffers = updates.notice !== null && isOffer(updates.notice) && !updates.apk
-  const offerHeldBack = cardOffers && !mayPutItself(noticeThisSession, 'update')
-  const cardOfferUp = cardOffers && !offerHeldBack
+  // The pills in the header (#325). One at a time, and what changed first: a newer version
+  // found in the visit that says what changed waits for the next visit, with the dot. The
+  // update pill is in the header for three visits per version (useUpdates,
+  // lib/updatePill.ts); every visit it is in counts, here, once.
+  const offer = updates.notice !== null && isOffer(updates.notice) ? updates.notice : null
+  const whatsNewPillUp = whatsNew.up && (updates.notice === null || offer !== null)
+  const updatePillUp = offer !== null && !whatsNew.thisVisit
+  const countUpdateNoticeVisit = useCalendarStore((state) => state.countUpdateNoticeVisit)
+  const pillVersion = updatePillUp ? offer.version : null
+  // On the visit too: a pill still up when a new visit starts is in that one as well.
+  const visit = useCalendarStore((state) => state._visit)
   useEffect(() => {
-    if (cardOfferUp) claimOffer('update')
-  }, [cardOfferUp, claimOffer])
-  // The version still waiting once the card is no longer the one saying it, or null. The
-  // cross means later, and this is where later lives.
-  const updateWaiting =
-    updates.waiting ??
-    (offerHeldBack && updates.notice !== null && 'version' in updates.notice
-      ? updates.notice.version
-      : null)
-  // What the dot in the corner of the header says. On a desktop, the version behind the
-  // card's cross, as it always was. On the loose APK, the version out from the moment it is
-  // known: the sheet says it once and the dot and the menu go on saying it.
-  const dotVersion = updates.apk ? updates.offered : updateWaiting
+    if (pillVersion !== null) countUpdateNoticeVisit(pillVersion)
+  }, [pillVersion, visit, countUpdateNoticeVisit])
+  // What the dot in the corner of the header says, whenever the pill is not saying it. On
+  // a desktop, the version waiting: after Later, after its three visits, or behind the pill
+  // that says what changed. On the loose APK, the version out from the moment it is known,
+  // which the menu entry also says.
+  const dotVersion = updatePillUp
+    ? null
+    : updates.apk
+      ? updates.offered
+      : (updates.waiting ?? offer?.version ?? null)
   const feedbackAsked = useCalendarStore((state) => state._feedbackAsked)
   const { showToast } = useToast()
 
@@ -467,14 +462,14 @@ function App() {
   // the line to come back to.
   // The streak sheet is held to the same rule and for the same reason: the question would
   // open over it. It defers too, until the sheet is closed.
-  // Owed, wherever it is: on screen, or waiting for a sheet to get out of its way. The
-  // update sheet stays out of the way of both.
+  // Owed, wherever it is: on screen, or waiting for a sheet to get out of its way.
   const questionDue =
     canCheckIn && !questionClosed && (askedFromMenu || shouldInvite || feedbackAsked)
-  // And the question waits for the update sheet: while it is up, and for the rest of a
-  // session in which it came up, so closing one never opens the other. Somebody who goes
+  // And the question waits for the update sheet while it is open, and for the rest of a
+  // session another notice has had, so closing one never opens another. Somebody who goes
   // to Settings and asks for it is the exception: that is not an interruption, and "Send
-  // feedback" doing nothing would be a button that lies.
+  // feedback" doing nothing would be a button that lies. The pills in the header hold it
+  // back from nothing (#325).
   //
   // When it puts itself, with nobody asking, it also waits for every other surface: the
   // activities panel, Settings, Export, Import, and any dialog that counts itself (the
@@ -499,11 +494,11 @@ function App() {
     selectedDate === null &&
     !streakSheetOpen &&
     !updateSheetOpen &&
+    !whatsNewOpen &&
     (askedFromMenu ||
       questionUp ||
-      // Nor in a session another notice has had (#326), nor beside the update card, which
-      // may still be up from the session before.
-      (mayPutItself(noticeThisSession, 'rating') && !cardOfferUp && nothingElseOpen))
+      // Nor in a session another notice has had (#326).
+      (mayPutItself(noticeThisSession, 'rating') && nothingElseOpen))
   // Up, it has the session, whether it put itself or somebody asked for it: nothing that
   // puts itself follows it. Asked for, it opens whoever has the session (see above), so
   // it is never the one held back.
@@ -520,14 +515,6 @@ function App() {
     }
   }
 
-  // Whether the question would be on screen now if nothing were in its way: owed, and
-  // either asked for, already up, or free to put itself in this session. What the update
-  // sheet stays clear of, so a question held back for the session does not hold the
-  // sheet back with it.
-  const questionMayOpen =
-    questionDue &&
-    (askedFromMenu || questionUp || (mayPutItself(noticeThisSession, 'rating') && !cardOfferUp))
-
   // Whether it is in the page, which is not the same as whether it is being asked: it goes
   // on standing there with nothing drawn for as long as the leaving takes. See where it is
   // rendered for why this one is not simply mounted and left alone.
@@ -536,71 +523,25 @@ function App() {
     DIALOG_STAYS_FOR + 50
   )
 
-  // When the loose APK's update sheet may come up. It says something nobody asked about, so
-  // it takes a moment when nothing else is in front of the person and nothing else is about
-  // to be:
-  //
-  // - Not over anything: the day sheet, the activities panel, Settings and the open menu,
-  //   which App holds, and every dialog that counts itself where it is drawn (Export,
-  //   Import, the streak sheet and panel, the activity form, a delete confirmation).
-  // - Never beside the question with stars, which is the other thing that interrupts: not
-  //   while it could open, wherever it is waiting, and not at all in a session in which it
-  //   was put, so the two never come one straight after the other. The version waits for
-  //   the next session; the dot and the menu entry have it meanwhile.
-  // - The same for the reminder offer: not while it could open after a tick, which is that
-  //   offer's moment, and not in a session in which it was made.
-  // - Either of them owed but held back for this session does not hold the sheet back: in
-  //   a session the sheet has had, a newer version found later brings it up again.
-  // - Not before the first habit exists: the first day has its own door in the calendar,
-  //   and this would be the first thing Daylo ever said.
-  //
-  // It waits rather than gives up, and nothing is spent while it waits: the version is
-  // marked seen by the sheet coming up, not by the check that found it.
-  const tickedThisSession = useCalendarStore((state) => state._tickedThisSession)
-  const [menuOpen, setMenuOpen] = useState(false)
-  const updateSheetMayOpen =
-    updates.apk &&
-    updates.notice !== null &&
-    hasActivities &&
-    selectedDate === null &&
-    !isBottomSheetOpen &&
-    settings === 'closed' &&
-    !menuOpen &&
-    otherDialogs === 0 &&
-    !questionMayOpen &&
-    !(reminderOfferOwed && tickedThisSession && mayPutItself(noticeThisSession, 'reminder')) &&
-    // Nor in a session another notice has had: the version waits for the next session, and
-    // the dot and the menu entry have it meanwhile (#326).
-    mayPutItself(noticeThisSession, 'update')
-  // Latched, as the reminder offer is: whether it may come up is read to open it, not to
-  // keep it open. Its own dialog counts in useOpenDialogs, which would otherwise close it
-  // the moment it opened. It closes on an answer, and `later` takes the notice away so it
-  // does not come back in this session.
-  if (updateSheetMayOpen && !updateSheetOpen) setUpdateSheetOpen(true)
-  useEffect(() => {
-    if (updateSheetOpen) claimOffer('update')
-  }, [updateSheetOpen, claimOffer])
-  // And let go if the version it was saying is no longer there: a later check that found
-  // nothing newer takes the sheet out of the page, and a flag left on would hold the next
-  // version's sheet open from the moment it was found, past every rule above.
-  if (updateSheetOpen && (!updates.apk || updates.offered === null)) setUpdateSheetOpen(false)
+  // The sheets let go if what they say is no longer there: a later check that found
+  // nothing newer, or an update under way, takes the offer away, and a flag left on would
+  // open the next version's sheet the moment it was found. What changed goes with its
+  // visit.
+  if (updateSheetOpen && offer === null) setUpdateSheetOpen(false)
+  // The offer the update sheet says, kept while it leaves: Update starts the install, and
+  // the offer is gone in the same render that closes the sheet.
+  const [sheetOffer, setSheetOffer] = useState<Offer | null>(null)
+  if (
+    offer !== null &&
+    (sheetOffer === null || sheetOffer.version !== offer.version || sheetOffer.kind !== offer.kind)
+  ) {
+    setSheetOffer(offer)
+  }
+  if (whatsNewOpen && !whatsNew.thisVisit) setWhatsNewOpen(false)
 
   // The notice on screen, for the next session to start with (see noticeUpNow above).
   // The card that says a write failed keeps its own (freeTheSaveNotice in the store).
-  // The desktop update card that nobody closes keeps every session it is still up in, on
-  // purpose (#326): one notice at a time, and the card is one, seen and closed with a tap.
-  // While it stays, neither the question with stars nor the reminder offer comes up. Taking
-  // the update restarts Daylo, so this ends as soon as the person does what the card asks;
-  // better than two notices together, or the card going away by itself.
-  const noticeUp: Notice | null = whatsNew.up
-    ? 'whats-new'
-    : updateSheetOpen || cardOfferUp
-      ? 'update'
-      : questionUp
-        ? 'rating'
-        : reminderOfferUp
-          ? 'reminder'
-          : null
+  const noticeUp: Notice | null = questionUp ? 'rating' : reminderOfferUp ? 'reminder' : null
   useLayoutEffect(() => {
     noticeUpNow.current = noticeUp
   }, [noticeUp])
@@ -609,19 +550,15 @@ function App() {
     setUpdateSheetOpen(false)
     laterForUpdates()
   }, [laterForUpdates])
-  // The download from the menu and from Settings counts as the sheet's answer: the version
-  // is seen, and the sheet waiting for the menu or Settings to close does not then come up
+  // The download from the menu, from Settings and from the sheet, on the loose APK: the
+  // file is handed over, and the pill goes for the rest of the visit rather than go on
   // offering what was just downloaded. Only on the APK: on a desktop `later` would also
   // stop the card narrating the install that has just started.
-  const markUpdateNoticeSeen = useCalendarStore((state) => state.markUpdateNoticeSeen)
   const actForUpdates = updates.act
-  const offeredVersion = updates.offered
   const downloadUpdate = useCallback(() => {
     actForUpdates()
-    if (offeredVersion === null) return
-    markUpdateNoticeSeen(offeredVersion)
     laterForUpdates()
-  }, [actForUpdates, offeredVersion, markUpdateNoticeSeen, laterForUpdates])
+  }, [actForUpdates, laterForUpdates])
 
   // Today's check-in, if the switch is on and today has not been tried. Only when somebody
   // has Daylo in front of them: when it opens, and when the window comes back or takes the
@@ -778,15 +715,36 @@ function App() {
           </span>
         }
         items={menuItems}
-        onOpenChange={setMenuOpen}
         data-testid="more-options"
       />
     )
   }
 
+  // Where the focus goes when a sheet closes and its pill has gone with it: the corner of
+  // the header, which holds the offer from then on, the three dots or the gear.
+  const cornerOfTheHeader = () =>
+    onScreen('[data-testid="more-options"] > button, [data-testid="settings-button"]')
+
+  // What the header says about a version, or nothing (#325): what changed, in the first
+  // visit after an update, or a newer version, in the first three visits after it is found.
+  // A press opens its sheet.
+  const noticePill = whatsNewPillUp ? (
+    <NoticePill
+      kind="whats-new"
+      version={whatsNew.version}
+      // Opened, it has been read: it leaves the header as its sheet comes up.
+      onOpen={() => {
+        setWhatsNewOpen(true)
+        whatsNew.close()
+      }}
+    />
+  ) : updatePillUp ? (
+    <NoticePill kind="update" version={offer.version} onOpen={() => setUpdateSheetOpen(true)} />
+  ) : null
+
   const menuItems: DropdownMenuItem[] = [
     // On the loose APK, first and with a line under it, for as long as a newer version is
-    // out: where the sheet's offer lives once the sheet is closed. It does what the sheet's
+    // out: where the offer lives once the pill has had its visits. It does what the sheet's
     // Download does. Its name is its text; the dot beside it is decoration.
     ...(updates.offered === null
       ? []
@@ -852,7 +810,11 @@ function App() {
                     <div className="flex items-center gap-3">
                       <h1 className="text-lg sm:text-xl font-semibold text-gray-900">
                         Daylo
-                        <span className="hidden md:inline text-sm font-normal text-gray-400 ml-2">
+                        {/* Between 768 and 1024px a pill and the subtitle do not both fit:
+                            the subtitle went to a second line and the bar grew 12px. */}
+                        <span
+                          className={`hidden text-sm font-normal text-gray-400 ml-2 ${noticePill === null ? 'md:inline' : 'lg:inline'}`}
+                        >
                           · Simple Activity Tracking
                         </span>
                       </h1>
@@ -860,7 +822,8 @@ function App() {
                     {/* The run, beside the gear, where it is the same two things in the
                         same order at every width. The gap is what keeps a pill and a gear
                         from reading as one control. */}
-                    <div className="flex items-center gap-2 sm:hidden">
+                    <div className="flex min-w-0 items-center gap-2 sm:hidden">
+                      {noticePill}
                       <HeaderStreak
                         {...streakFacts}
                         surface="sheet"
@@ -872,6 +835,10 @@ function App() {
                     </div>
                   </div>
                   <div className="flex items-center justify-between sm:justify-end gap-3">
+                    {/* Before the toggle, so that nothing in the bar moves when it comes. */}
+                    {noticePill === null ? null : (
+                      <div className="hidden sm:flex">{noticePill}</div>
+                    )}
                     <ViewToggle />
                     {/* #209. In the bar that stays at the top, so it is over no day at any
                         height or scroll. Its name is its text. */}
@@ -927,37 +894,18 @@ function App() {
             className="flex w-full max-w-7xl flex-1 flex-col self-center px-3 sm:px-4 py-4 sm:py-6"
             tabIndex={-1}
           >
-            {/* Under the header and above the calendar: the only place visible on every
-              screen without scrolling, and the same place on a phone and on a desktop. */}
-            {/* Not on the loose APK, which says it in a sheet instead (see UpdateSheet). */}
             {/* The card that says a write failed is drawn at the top of the screen, through
-                a portal (see SaveNotice), and not here. The update's offers (isOffer:
-                Update, the downloads page) wait behind it, and do not come back when it is
-                closed, by the person, by its own ten seconds or by a write that went
-                through: closing a notice
-                never brings up another one behind it in the same session. The offer is back
-                in the next session, and Update in Settings has it meanwhile. Once an update
-                is being taken (downloading, installing, asking for a restart, or saying how
-                it went) the update card stays here in its place: it is narrating something
-                that is happening, and "Daylo will close and open again" hidden would be the
-                app restarting without a word, losing what Export was there to save. */}
+                a portal (see SaveNotice), and not here: nothing under it moves. It covers the
+                header while it is up, pills included, and they are still there when it goes.
+                Under the header and above the calendar, the card that narrates an update
+                somebody asked for, on a desktop: downloading, installing, asking for a
+                restart, or saying how it went. It stays under the card that says a write
+                failed: "Daylo will close and open again" hidden would be the app restarting
+                without a word, losing what Export was there to save. A newer version on
+                offer is not here, but in the header (#325). */}
             {saveNoticeUp ? <SaveNotice onExport={openExport} /> : null}
-            {updates.notice === null || updates.apk || offerHeldBack ? null : (
+            {updates.notice !== null && isNarration(updates.notice) ? (
               <UpdateNotice state={updates.notice} onAct={updates.act} onLater={updates.later} />
-            )}
-            {/* What changed, once, in the update card's own place (#194). Not while an
-                update is being taken, which is what this place is then for: the card
-                narrating it stays, and this one goes. A write that fails while it is up
-                leaves it where it is: the card that says so is pinned over the page so that
-                nothing moves, and taking this one away would move everything under it. A
-                write that failed before it came up keeps it from coming (useWhatsNew). */}
-            {whatsNew.up && (updates.notice === null || isOffer(updates.notice) || updates.apk) ? (
-              <WhatsNew
-                version={whatsNew.version}
-                note={whatsNew.note}
-                drawing={onPhone ? 'line' : 'full'}
-                onClose={whatsNew.close}
-              />
             ) : null}
 
             {/* flex-1 so the grid takes the rest of the column, and the card inside it
@@ -1130,33 +1078,45 @@ function App() {
               !isExportOpen &&
               !isImportOpen &&
               !questionIsOpen &&
-              // Nor in a session another notice has had (#326), nor beside the update card,
-              // which may still be up from the session before.
-              mayPutItself(noticeThisSession, 'reminder') &&
-              !cardOfferUp
+              // Nor in a session another notice has had (#326).
+              mayPutItself(noticeThisSession, 'reminder')
             }
             onOfferUp={setReminderOfferUp}
           />
 
-          {/* The loose APK's update sheet, when nothing else is in the way (see
-              updateSheetMayOpen). Download does what the card's Download did, and closes. */}
-          {updates.apk && updates.offered !== null ? (
+          {/* What the pills in the header open (#325). The update sheet's button does what
+              this copy can do: Download hands the APK over, Update starts the install that
+              the card above the calendar then narrates, and Downloads page opens the page
+              with the files. */}
+          {sheetOffer === null ? null : (
             <UpdateSheet
               isOpen={updateSheetOpen}
-              version={updates.offered}
+              version={sheetOffer.version}
+              action={
+                sheetOffer.kind === 'download'
+                  ? 'Download'
+                  : sheetOffer.kind === 'available'
+                    ? 'Update'
+                    : 'Downloads page'
+              }
               onDownload={() => {
-                updates.act()
-                closeUpdateSheet()
+                setUpdateSheetOpen(false)
+                // An install goes on in the card above the calendar; a file or a page handed
+                // over leaves nothing to narrate, and the pill goes for the visit.
+                if (sheetOffer.kind === 'available') updates.act()
+                else downloadUpdate()
               }}
               onLater={closeUpdateSheet}
-              // Nothing had the focus when it came up by itself, so it goes to the corner
-              // that now holds the offer: the three dots, or the gear before the menu is
-              // known.
-              fallbackFocus={() =>
-                onScreen('[data-testid="more-options"] > button, [data-testid="settings-button"]')
-              }
+              fallbackFocus={cornerOfTheHeader}
             />
-          ) : null}
+          )}
+          <WhatsNewSheet
+            isOpen={whatsNewOpen}
+            version={whatsNew.version}
+            note={whatsNew.note}
+            onClose={() => setWhatsNewOpen(false)}
+            fallbackFocus={cornerOfTheHeader}
+          />
 
           {/* The question, wherever it came from. Behind a Suspense with no fallback: it is
             asked for by a gate that has already waited a week, so a few milliseconds more

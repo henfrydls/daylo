@@ -23,7 +23,7 @@ describe('a version that ships in silence', () => {
     const { result } = renderHook(() => useWhatsNew())
     await act(async () => {})
     expect(result.current.up).toBe(false)
-    expect(result.current.shown).toBe(false)
+    expect(result.current.thisVisit).toBe(false)
     expect(useCalendarStore.getState().lastVersionRan).toBe(__APP_VERSION__)
   })
 })

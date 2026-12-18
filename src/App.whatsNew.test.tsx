@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { act, render, screen, within } from '@testing-library/react'
+import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import App from './App'
 import { useCalendarStore } from './store'
@@ -9,10 +9,10 @@ import { RELEASE_NOTE, THIS_VERSION } from './lib/whatsNew'
 import { useSaveNotice } from './store/saveNotice'
 
 /**
- * The card that says what changed, on the first launch after an update (#194), and its
- * place among everything else that puts itself. Mocked at the platform's door as in
- * App.saveNotice.test.tsx, so the update card and sheet, the question with stars and the
- * reminder offer all decide for real.
+ * The pill that says what changed, in the first visit after an update (#194, #325), and
+ * its place among everything else. Mocked at the platform's door as in
+ * App.saveNotice.test.tsx, so the update pill, the question with stars and the reminder
+ * offer all decide for real.
  */
 
 const NOW = '2026-11-01T00:00:00.000Z'
@@ -105,6 +105,9 @@ beforeEach(() => {
     feedbackInviteSeen: true,
     updatesEnabled: true,
     updateNoticeSeenFor: null,
+    updateNoticeVisits: 0,
+    _updateNoticeCountedIn: null,
+    _visit: 0,
     // The version before this one ran here last: this launch is the first after updating.
     lastVersionRan: '0.9.0',
   })
@@ -112,6 +115,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.restoreAllMocks()
+  setVisibility('visible')
 })
 
 async function settle() {
@@ -131,66 +135,117 @@ const day = (back: number) => {
   return formatDate(d)
 }
 
-const card = () => screen.queryByTestId('whats-new')
+// The header mounts it twice, one for a phone and one for wider screens; jsdom applies no
+// media queries, so the first is as good as the other.
+const pill = () => screen.queryAllByTestId('whats-new-pill')[0] ?? null
+const sheet = () => screen.queryByTestId('whats-new-sheet')
 
-describe('the card that says what changed', () => {
+function setVisibility(state: 'visible' | 'hidden') {
+  Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => state })
+}
+
+/** The window hidden, and back `minutes` later by the clock: past 30, a new visit. */
+async function awayFor(minutes: number) {
+  setVisibility('hidden')
+  await act(async () => {
+    document.dispatchEvent(new Event('visibilitychange'))
+  })
+  const now = Date.now()
+  vi.spyOn(Date, 'now').mockReturnValue(now + minutes * 60 * 1000)
+  setVisibility('visible')
+  await act(async () => {
+    document.dispatchEvent(new Event('visibilitychange'))
+  })
+  await settle()
+}
+
+describe('the pill that says what changed', () => {
   it("has a note to say: the build carries this version's", () => {
     expect(RELEASE_NOTE.length).toBeGreaterThan(0)
   })
 
-  it('comes up once, on the first launch after an update, and the version is written down', async () => {
+  it('comes up in the first launch after an update, and the version is written down', async () => {
     const { unmount } = render(<App />)
     await settle()
-    expect(card()).toHaveTextContent(`Daylo is now ${THIS_VERSION}.`)
+    expect(pill()).toHaveAccessibleName(`What's new in ${THIS_VERSION}`)
+    expect(pill()).toHaveTextContent("What's new")
     expect(useCalendarStore.getState().lastVersionRan).toBe(THIS_VERSION)
+    // Nothing opens by itself.
+    expect(sheet()).not.toBeInTheDocument()
 
-    // The next launch says nothing, closed or not.
+    // The next launch says nothing, opened or not.
     unmount()
+    useCalendarStore.setState({ _visit: 0 })
     render(<App />)
     await settle()
-    expect(card()).not.toBeInTheDocument()
+    expect(pill()).not.toBeInTheDocument()
   })
 
-  // jsdom matches no media query, so this is the phone: one line, the note when asked.
-  it('on a phone says one line, and the note when asked for', async () => {
+  it('opens the note in a sheet when pressed, and leaves the header', async () => {
     render(<App />)
     await settle()
-    expect(card()).not.toHaveTextContent(RELEASE_NOTE)
-    await userEvent.click(within(card()!).getByRole('button', { name: "What's new" }))
-    expect(card()).toHaveTextContent(RELEASE_NOTE)
+
+    await userEvent.click(pill()!)
+
+    const opened = await screen.findByRole('dialog', { name: `What's new in ${THIS_VERSION}` })
+    expect(opened).toHaveTextContent(RELEASE_NOTE)
+    expect(pill()).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Got it' }))
+    await waitFor(() => expect(sheet()).not.toBeInTheDocument())
+    expect(pill()).not.toBeInTheDocument()
   })
 
-  it('on a wide screen says the whole note', async () => {
-    vi.spyOn(window, 'matchMedia').mockImplementation(
-      (query: string) =>
-        ({
-          matches: query.includes('min-width'),
-          media: query,
-          onchange: null,
-          addListener: () => {},
-          removeListener: () => {},
-          addEventListener: () => {},
-          removeEventListener: () => {},
-          dispatchEvent: () => false,
-        }) as MediaQueryList
+  it('leads to the whole list of changes from its sheet', async () => {
+    render(<App />)
+    await settle()
+    await userEvent.click(pill()!)
+
+    await userEvent.click(await screen.findByRole('button', { name: 'All changes' }))
+
+    await waitFor(() =>
+      expect(invoked).toHaveBeenCalledWith('plugin:opener|open_url', {
+        url: 'https://github.com/henfrydls/daylo/blob/main/CHANGELOG.md',
+      })
     )
-    render(<App />)
-    await settle()
-    expect(card()).toHaveTextContent(`Daylo is now ${THIS_VERSION}. ${RELEASE_NOTE}`)
   })
 
-  it('goes with its cross and does not come back in that session', async () => {
+  // The first visit only: coming back after more than half an hour away is the next one.
+  it('goes when the visit ends, opened or not', async () => {
     render(<App />)
     await settle()
-    await userEvent.click(within(card()!).getByRole('button', { name: 'Close' }))
-    expect(card()).not.toBeInTheDocument()
+    expect(pill()).toBeInTheDocument()
+
+    await awayFor(29)
+    expect(pill()).toBeInTheDocument()
+
+    await awayFor(31)
+    expect(pill()).not.toBeInTheDocument()
+  })
+
+  it('goes when the day changes', async () => {
+    render(<App />)
+    await settle()
+    expect(pill()).toBeInTheDocument()
+
+    vi.useFakeTimers({ toFake: ['Date'] })
+    const tomorrow = new Date()
+    tomorrow.setDate(tomorrow.getDate() + 1)
+    tomorrow.setHours(9, 0, 0, 0)
+    vi.setSystemTime(tomorrow)
+    await act(async () => {
+      window.dispatchEvent(new Event('focus'))
+    })
+    await settle()
+    vi.useRealTimers()
+
+    expect(pill()).not.toBeInTheDocument()
   })
 
   it('says nothing to a new installation, and still writes the version down', async () => {
     useCalendarStore.setState({ _checkinStart: 'new', lastVersionRan: null })
     render(<App />)
     await settle()
-    expect(card()).not.toBeInTheDocument()
+    expect(pill()).not.toBeInTheDocument()
     expect(useCalendarStore.getState().lastVersionRan).toBe(THIS_VERSION)
   })
 
@@ -198,22 +253,22 @@ describe('the card that says what changed', () => {
     useCalendarStore.setState({ activities: [] })
     render(<App />)
     await settle()
-    expect(card()).not.toBeInTheDocument()
+    expect(pill()).not.toBeInTheDocument()
   })
 
   it('says nothing when the same version opens again', async () => {
     useCalendarStore.setState({ lastVersionRan: THIS_VERSION })
     render(<App />)
     await settle()
-    expect(card()).not.toBeInTheDocument()
+    expect(pill()).not.toBeInTheDocument()
   })
 
-  // 1.6.4, then 1.6.3 for a while, then 1.6.4 again: the card for 1.6.4 was already said.
+  // 1.6.4, then 1.6.3 for a while, then 1.6.4 again: the news of 1.6.4 was already said.
   it('does not write an older version down over a newer one', async () => {
     useCalendarStore.setState({ lastVersionRan: '99.0.0' })
     render(<App />)
     await settle()
-    expect(card()).not.toBeInTheDocument()
+    expect(pill()).not.toBeInTheDocument()
     expect(useCalendarStore.getState().lastVersionRan).toBe('99.0.0')
   })
 
@@ -221,94 +276,41 @@ describe('the card that says what changed', () => {
     useCalendarStore.setState({ lastVersionRan: null })
     render(<App />)
     await settle()
-    expect(card()).toBeInTheDocument()
+    expect(pill()).toBeInTheDocument()
   })
 })
 
-describe('in front of the rest, and behind the card that says a write failed', () => {
-  // The card that says a write failed is pinned over the page so that nothing moves. This
-  // one is in the page: taking it away then would move everything under it.
+describe('beside the rest', () => {
+  // The card that says a write failed is drawn over the header; the pill stays under it.
   it('stays where it is when a write fails after it came up', async () => {
     render(<App />)
     await settle()
-    expect(card()).toBeInTheDocument()
+    expect(pill()).toBeInTheDocument()
 
     act(() => useSaveNotice.getState().show())
     await settle()
     expect(screen.getByTestId('save-notice')).toBeInTheDocument()
-    expect(card()).toBeInTheDocument()
+    expect(pill()).toBeInTheDocument()
   })
 
   it('does not come up once a write has failed in that session', async () => {
     useSaveNotice.setState({ up: true, shown: true })
     render(<App />)
     await settle()
-    expect(card()).not.toBeInTheDocument()
+    expect(pill()).not.toBeInTheDocument()
   })
 
-  // Still on screen when a new session starts, after half an hour away (#326): it keeps
-  // that one too, or the question would come up beside it.
-  it('keeps the question with stars away while it is still up in a new session', async () => {
-    render(<App />)
-    await settle()
-    expect(card()).toBeInTheDocument()
-
-    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' })
-    await act(async () => {
-      document.dispatchEvent(new Event('visibilitychange'))
-    })
-    const now = Date.now()
-    vi.spyOn(Date, 'now').mockReturnValue(now + 31 * 60 * 1000)
-    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'visible' })
-    await act(async () => {
-      document.dispatchEvent(new Event('visibilitychange'))
-    })
-    await act(async () => useCalendarStore.setState({ _feedbackAsked: true }))
-    await pastTheLeaving()
-
-    expect(card()).toBeInTheDocument()
-    expect(screen.queryByTestId('feedback-rating')).not.toBeInTheDocument()
-  })
-
-  // And closed after that, it does not let the question come up behind it.
-  it('keeps the question with stars away once it is closed in that new session', async () => {
-    render(<App />)
-    await settle()
-    expect(card()).toBeInTheDocument()
-
-    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' })
-    await act(async () => {
-      document.dispatchEvent(new Event('visibilitychange'))
-    })
-    const now = Date.now()
-    vi.spyOn(Date, 'now').mockReturnValue(now + 31 * 60 * 1000)
-    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'visible' })
-    await act(async () => {
-      document.dispatchEvent(new Event('visibilitychange'))
-    })
-    await act(async () => useCalendarStore.setState({ _feedbackAsked: true }))
-    await settle()
-
-    await userEvent.click(within(card()!).getByRole('button', { name: 'Close' }))
-    await pastTheLeaving()
-
-    expect(card()).not.toBeInTheDocument()
-    expect(screen.queryByTestId('feedback-rating')).not.toBeInTheDocument()
-  })
-
-  it('keeps the question with stars from putting itself in that session', async () => {
+  // Not one of the notices of a visit (#325, lib/notices.ts): it holds nothing back.
+  it('lets the question with stars come in the same visit', async () => {
     useCalendarStore.setState({ _feedbackAsked: true })
     render(<App />)
     await settle()
-    expect(card()).toBeInTheDocument()
-    expect(screen.queryByTestId('feedback-rating')).not.toBeInTheDocument()
 
-    await userEvent.click(within(card()!).getByRole('button', { name: 'Close' }))
-    await pastTheLeaving()
-    expect(screen.queryByTestId('feedback-rating')).not.toBeInTheDocument()
+    expect(pill()).toBeInTheDocument()
+    expect(await screen.findByTestId('feedback-rating')).toBeInTheDocument()
   })
 
-  it('keeps the reminder offer for the next session', async () => {
+  it('lets the reminder offer come in the same visit', async () => {
     remindersAvailable.mockResolvedValue(true)
     useCalendarStore.setState({
       reminderOffered: false,
@@ -320,45 +322,57 @@ describe('in front of the rest, and behind the card that says a write failed', (
     })
     render(<App />)
     await settle()
-    await pastTheLeaving()
-    expect(card()).toBeInTheDocument()
-    expect(screen.queryByText('Remind me each evening?')).not.toBeInTheDocument()
+
+    expect(pill()).toBeInTheDocument()
+    expect(await screen.findByText('Remind me each evening?')).toBeInTheDocument()
   })
 
-  it("keeps the APK's update sheet for the next session, without spending it", async () => {
+  // Its sheet was asked for: nothing puts itself over it.
+  it('keeps the question with stars from opening over its sheet', async () => {
+    render(<App />)
+    await settle()
+    await userEvent.click(pill()!)
+    await screen.findByTestId('whats-new-sheet')
+
+    await act(async () => useCalendarStore.setState({ _feedbackAsked: true }))
+    await pastTheLeaving()
+
+    expect(screen.queryByTestId('feedback-rating')).not.toBeInTheDocument()
+  })
+})
+
+describe('with a newer version out as well', () => {
+  // One pill at a time, and what changed first: the newer version waits for the next
+  // visit, unspent, with the dot on the corner meanwhile.
+  it('holds the update pill back for that visit, unspent, with the dot', async () => {
     platform.published = '9.9.9'
     render(<App />)
     await settle()
     await pastTheLeaving()
-    expect(card()).toBeInTheDocument()
-    expect(screen.queryByTestId('update-sheet')).not.toBeInTheDocument()
-    expect(useCalendarStore.getState().updateNoticeSeenFor).toBeNull()
-  })
-})
 
-describe('on a desktop with a newer version out', () => {
-  beforeEach(() => {
-    platform.source = null
-    platform.format = 'appimage'
-    check.mockResolvedValue({ version: '9.9.9', download: vi.fn(), install: vi.fn() })
-  })
-
-  // One card in that place, never two. The offer waits for the next session, unspent, and
-  // the gear's dot has it meanwhile.
-  it('holds the offer back, unspent, with the dot on the gear', async () => {
-    render(<App />)
-    await settle()
-    expect(card()).toBeInTheDocument()
-    expect(screen.queryByTestId('update-notice')).not.toBeInTheDocument()
-    expect(useCalendarStore.getState().updateNoticeSeenFor).toBeNull()
+    expect(pill()).toBeInTheDocument()
+    expect(screen.queryAllByTestId('update-pill')).toEqual([])
+    expect(useCalendarStore.getState().updateNoticeVisits).toBe(0)
     expect(screen.getAllByTestId('settings-button')[0]).toHaveAccessibleName(
       'Settings, update available'
     )
+
+    // Opened in that visit, it still waits: the visit was this pill's.
+    await userEvent.click(pill()!)
+    await userEvent.click(await screen.findByRole('button', { name: 'Got it' }))
+    await pastTheLeaving()
+    expect(screen.queryAllByTestId('update-pill')).toEqual([])
+
+    await awayFor(31)
+    expect(screen.queryAllByTestId('update-pill')).not.toEqual([])
+    expect(useCalendarStore.getState().updateNoticeVisits).toBe(1)
   })
 
-  // Once an update is being taken, the card in that place narrates it, and this one goes:
-  // the two never stand together.
-  it('gives the place to an update being taken', async () => {
+  // Once an update is being taken, the card above the calendar narrates it, and the pill
+  // goes: the two never stand together.
+  it('gives way to an update being taken', async () => {
+    platform.source = null
+    platform.format = 'appimage'
     check.mockResolvedValue({
       version: '9.9.9',
       // Started, and then still going: an update being taken.
@@ -370,13 +384,13 @@ describe('on a desktop with a newer version out', () => {
     })
     render(<App />)
     await settle()
-    expect(card()).toBeInTheDocument()
+    expect(pill()).toBeInTheDocument()
 
     await userEvent.click(screen.getAllByTestId('settings-button')[0])
     await userEvent.click(await screen.findByTestId('settings-update'))
     await settle()
 
     expect(screen.getByTestId('update-notice')).toBeInTheDocument()
-    expect(card()).not.toBeInTheDocument()
+    expect(pill()).not.toBeInTheDocument()
   })
 })

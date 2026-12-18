@@ -1,9 +1,9 @@
 /**
  * The dot that says a new version is still waiting.
  *
- * It exists because the cross on the update card means later, not no. Something has to
- * hold that "later", and a card that came back would be the app ignoring the answer it
- * was given.
+ * It exists because Later means later, not no, and because the pill in the header says a
+ * version for three visits only (#325). Something has to hold the offer after that, and a
+ * pill that never left would be the app saying the same thing at every visit.
  *
  * Only this has one. A dot on everything is a dot that means nothing.
  *
