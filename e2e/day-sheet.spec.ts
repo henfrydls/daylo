@@ -139,3 +139,35 @@ test('a day that has not happened yet cannot be ticked, and says so', async ({ p
   )
   expect(logs).toEqual([])
 })
+
+// Only the line said so: the boxes looked like today's, and invited a press that did
+// nothing. Now they are drawn faded, as a box that cannot be pressed, and the names are
+// left as they are, to be read.
+test("a day that has not happened yet draws its boxes faded, and today's as they were", async ({
+  page,
+}) => {
+  const look = (box: import('@playwright/test').Locator) =>
+    box.evaluate((el) => {
+      const s = getComputedStyle(el)
+      return `${s.borderColor} ${s.backgroundColor}`
+    })
+  const sheet = page.locator(SHEET)
+  const box = sheet.getByTestId('quicklog-activity-checkbox')
+
+  await page.locator('button[aria-label^="2026-11-13,"]').click()
+  await daySheetTakesPresses(page)
+  await expect(box).toBeEnabled()
+  const today = await look(box)
+  const nameToday = await sheet
+    .getByText('Read', { exact: true })
+    .evaluate((el) => getComputedStyle(el).color)
+  await page.getByRole('button', { name: 'Close quick log' }).click()
+
+  await page.locator('button[aria-label^="2026-11-14,"]').click()
+  await daySheetTakesPresses(page)
+  await expect(box).toBeDisabled()
+  expect(await look(box)).not.toBe(today)
+  expect(
+    await sheet.getByText('Read', { exact: true }).evaluate((el) => getComputedStyle(el).color)
+  ).toBe(nameToday)
+})
