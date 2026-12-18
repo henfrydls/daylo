@@ -387,11 +387,7 @@ describe('what it says about a new version', () => {
   // Nothing at all before anybody has asked: a screen that opens knowing nothing should
   // claim nothing, and "up to date" before a check is a claim. And nothing under the label
   // while an update is under way: the second row says that.
-  const silent: UpdateStatus[] = [
-    { kind: 'idle' },
-    { kind: 'working' },
-    { kind: 'restart' },
-  ]
+  const silent: UpdateStatus[] = [{ kind: 'idle' }, { kind: 'working' }, { kind: 'restart' }]
   for (const status of silent) {
     it(`says nothing under the label for ${status.kind}`, () => {
       show({ status })
