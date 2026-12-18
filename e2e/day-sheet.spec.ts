@@ -151,6 +151,21 @@ test("a day that has not happened yet draws its boxes faded, and today's as they
       const s = getComputedStyle(el)
       return `${s.borderColor} ${s.backgroundColor}`
     })
+  /** A border and a fill from the palette, as the page computes them. */
+  const palette = (border: string, fill: string) =>
+    page.evaluate(
+      ([border, fill]) => {
+        const probe = document.createElement('div')
+        probe.style.border = `1px solid var(--color-${border})`
+        probe.style.backgroundColor = `var(--color-${fill})`
+        document.body.append(probe)
+        const s = getComputedStyle(probe)
+        const seen = `${s.borderColor} ${s.backgroundColor}`
+        probe.remove()
+        return seen
+      },
+      [border, fill]
+    )
   const sheet = page.locator(SHEET)
   const box = sheet.getByTestId('quicklog-activity-checkbox')
 
@@ -167,7 +182,44 @@ test("a day that has not happened yet draws its boxes faded, and today's as they
   await daySheetTakesPresses(page)
   await expect(box).toBeDisabled()
   expect(await look(box)).not.toBe(today)
+  expect(await look(box)).toBe(await palette('gray-300', 'gray-100'))
   expect(
     await sheet.getByText('Read', { exact: true }).evaluate((el) => getComputedStyle(el).color)
   ).toBe(nameToday)
+})
+
+// One ticked on that day by an older version keeps its tick, in a lighter green than
+// today's, so it still reads as ticked and as not to be pressed.
+test('a day that has not happened yet keeps a tick from before, in a lighter green', async ({
+  page,
+}) => {
+  // After the seed above, which runs again on the reload.
+  await page.addInitScript(() => {
+    const saved = JSON.parse(localStorage.getItem('simple-calendar-storage')!)
+    saved.state.logs = [
+      { id: 'l1', activityId: 'a1', date: '2026-11-14', completed: true, createdAt: '2026-11-10' },
+    ]
+    localStorage.setItem('simple-calendar-storage', JSON.stringify(saved))
+  })
+  await page.reload()
+  await page.locator('button[aria-label^="2026-11-14,"]').click()
+  await daySheetTakesPresses(page)
+  const box = page.locator(SHEET).getByTestId('quicklog-activity-checkbox')
+  await expect(box).toBeDisabled()
+  await expect(box).toBeChecked()
+  const seen = await box.evaluate((el) => {
+    const s = getComputedStyle(el)
+    return `${s.borderColor} ${s.backgroundColor}`
+  })
+  const lighter = await page.evaluate(() => {
+    const probe = document.createElement('div')
+    probe.style.border = '1px solid var(--color-emerald-400)'
+    probe.style.backgroundColor = 'var(--color-emerald-400)'
+    document.body.append(probe)
+    const s = getComputedStyle(probe)
+    const seen = `${s.borderColor} ${s.backgroundColor}`
+    probe.remove()
+    return seen
+  })
+  expect(seen).toBe(lighter)
 })
