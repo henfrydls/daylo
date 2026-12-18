@@ -75,9 +75,11 @@ function GoneRow({
         // Where there is a touch screen, the room of the pencil it replaces: 44 by 44, not at
         // least 44 (with some fonts the word and its padding are a little wider), and nothing
         // between it and the name, so the name breaks where it did and the two rows are the
-        // same height. Smaller only with a mouse, where the row's buttons are too.
+        // same height. Smaller only with a mouse, where the row's buttons are too: 32 high,
+        // pulled 4 into the padding above and below, so it takes the 24 of the name's line
+        // and the row keeps its 48. At 32 it made the row 56, and everything under it moved.
         aria-label={`Undo deleting ${activity.name}`}
-        className="shrink-0 rounded-lg px-2 touch:px-0 touch:w-11 text-sm font-medium text-emerald-700 underline underline-offset-2 hover:text-emerald-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 min-h-[44px] sm:no-touch:min-h-[32px]"
+        className="shrink-0 rounded-lg px-2 touch:px-0 touch:w-11 text-sm font-medium text-emerald-700 underline underline-offset-2 hover:text-emerald-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 min-h-[44px] sm:no-touch:min-h-[32px] sm:no-touch:-my-1"
         data-testid="activity-undo"
       >
         Undo
