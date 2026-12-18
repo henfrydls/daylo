@@ -470,7 +470,7 @@ export function Settings({
                 <NewVersion status={updates.status} onInstall={updates.install} />
               ) : null}
             </div>
-            {/* What changed in this version, for whoever closed the card without reading
+            {/* What changed in this version, for whoever did not open the pill that said
                 it, and the way to the whole list (#194). There in every version with a note,
                 including one that shipped in silence: nobody is interrupted by a row. */}
             {RELEASE_NOTE === '' ? null : (
@@ -728,7 +728,9 @@ function PlaceDrawing({ place }: { place: ButtonPlace }) {
 /**
  * What sits under "Your version", the way "Off" sits under "Daily reminder". Nothing when
  * nothing is known, because a screen that opens knowing nothing claims nothing, and
- * nothing once there is a newer version, because the row below is the news.
+ * nothing while an update is under way, because the row below says so. With a newer
+ * version out it says so here too: after its three visits the pill has left the header
+ * (#325), and this is where to look, with the button in the row below.
  */
 function quiet(status: UpdateStatus): string | null {
   switch (status.kind) {
@@ -736,6 +738,8 @@ function quiet(status: UpdateStatus): string | null {
       return 'Checking…'
     case 'up-to-date':
       return 'Up to date'
+    case 'available':
+      return 'Update available'
     case 'failed':
       return 'Could not check just now.'
     default:
@@ -760,8 +764,8 @@ function offer(status: UpdateStatus): string | null {
 
 /**
  * The second row, there only while there is a newer version to talk about. It follows the
- * status alone: on a desktop the card above the calendar may still be up and saying the
- * same thing, and Settings offering nothing then was a dead end for whoever came here.
+ * status alone: the pill in the header may still be up and saying the same thing, and
+ * Settings offering nothing then was a dead end for whoever came here.
  */
 function NewVersion({ status, onInstall }: { status: UpdateStatus; onInstall: () => void }) {
   if (status.kind !== 'available' && status.kind !== 'working' && status.kind !== 'restart') {

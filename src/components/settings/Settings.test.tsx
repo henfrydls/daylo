@@ -174,8 +174,8 @@ describe('the new version row', () => {
   })
 
   // Settings used to show the button only when `waiting` said so, and `waiting` is null
-  // while the desktop card is still up. The row now follows the status alone.
-  it('is there whatever the card above the calendar is doing', () => {
+  // while the pill in the header is up. The row now follows the status alone.
+  it('is there whatever the pill in the header is doing', () => {
     show({ status: { kind: 'available', version: '1.5.0', canInstall: true } })
 
     expect(button()).toBeInTheDocument()
@@ -368,6 +368,10 @@ describe('what it says about a new version', () => {
     [{ kind: 'checking' }, 'Checking…'],
     [{ kind: 'up-to-date' }, 'Up to date'],
     [{ kind: 'failed' }, 'Could not check just now.'],
+    // Once the pill has left the header (#325), this is where a newer version is said,
+    // with the button in the row below.
+    [{ kind: 'available', version: '1.5.0', canInstall: true }, 'Update available'],
+    [{ kind: 'available', version: '1.5.0', canInstall: false }, 'Update available'],
   ]
 
   for (const [status, words] of quiet) {
@@ -382,10 +386,9 @@ describe('what it says about a new version', () => {
 
   // Nothing at all before anybody has asked: a screen that opens knowing nothing should
   // claim nothing, and "up to date" before a check is a claim. And nothing under the label
-  // once there is a second row: that row is the news.
+  // while an update is under way: the second row says that.
   const silent: UpdateStatus[] = [
     { kind: 'idle' },
-    { kind: 'available', version: '1.5.0', canInstall: true },
     { kind: 'working' },
     { kind: 'restart' },
   ]
@@ -452,6 +455,7 @@ describe('what a screen reader hears about a new version', () => {
       [{ kind: 'checking' }, 'Checking…'],
       [{ kind: 'up-to-date' }, 'Up to date'],
       [{ kind: 'failed' }, 'Could not check just now.'],
+      [{ kind: 'available', version: '1.5.0', canInstall: true }, 'Update available'],
       [{ kind: 'available', version: '1.5.0', canInstall: true }, 'Update to 1.5.0'],
       [{ kind: 'working' }, 'Updating…'],
       [{ kind: 'restart' }, 'Restart to finish'],
@@ -482,6 +486,7 @@ describe('what a screen reader hears about a new version', () => {
     [{ kind: 'failed' }, 'Could not check just now.'],
     [{ kind: 'available', version: '1.5.0', canInstall: true }, '1.5.0'],
     [{ kind: 'available', version: '1.5.0', canInstall: false }, '1.5.0'],
+    [{ kind: 'available', version: '1.5.0', canInstall: true }, 'Update available'],
     [{ kind: 'working' }, 'Updating…'],
     [{ kind: 'restart' }, 'Restart to finish'],
     [{ kind: 'restart' }, 'New version'],
