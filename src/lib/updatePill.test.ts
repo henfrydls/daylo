@@ -1,5 +1,11 @@
 import { describe, it, expect } from 'vitest'
-import { countVisit, updatePillDue, UPDATE_PILL_VISITS, type PillVisits } from './updatePill'
+import {
+  countVisit,
+  spendVisits,
+  updatePillDue,
+  UPDATE_PILL_VISITS,
+  type PillVisits,
+} from './updatePill'
 
 /** Nothing counted yet, on the first visit of a launch. */
 const fresh: PillVisits = {
@@ -83,5 +89,26 @@ describe('the pill in the header, by visits (#325)', () => {
 
   it('never counts past the third visit', () => {
     expect(countVisit('1.6.5', after('1.6.5', 3, 9))).toEqual({})
+  })
+})
+
+describe('a version taken', () => {
+  // The APK downloaded or the downloads page opened: the pill does not come back for it,
+  // not even in the rest of the visit it was taken in.
+  it.each([
+    ['nothing counted', fresh],
+    [
+      'in its first visit',
+      { ...fresh, updateNoticeSeenFor: '1.6.5', updateNoticeVisits: 1, _updateNoticeCountedIn: 0 },
+    ],
+    [
+      'counting an older version',
+      { ...fresh, updateNoticeSeenFor: '1.6.4', updateNoticeVisits: 1 },
+    ],
+  ])('is seen for good, %s', (_, before) => {
+    const after = { ...before, ...spendVisits('1.6.5') }
+    expect(updatePillDue('1.6.5', after)).toBe(false)
+    expect(updatePillDue('1.6.5', { ...after, _visit: after._visit + 1 })).toBe(false)
+    expect(updatePillDue('1.6.6', after)).toBe(true)
   })
 })

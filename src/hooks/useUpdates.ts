@@ -85,6 +85,8 @@ export interface Updates {
    * what the gear's dot reads.
    */
   offered: string | null
+  /** The newer version found, whatever is saying it or not: what an open sheet is about. */
+  out: string | null
 }
 
 /** What a check found and what may be done about it. */
@@ -121,6 +123,10 @@ export function useUpdates(): Updates {
   /** The answer to a question somebody put, which is the only kind that gets an answer. */
   const [answered, setAnswered] = useState<'up-to-date' | 'failed' | null>(null)
   const [taking, setTaking] = useState<TakeStep | null>(null)
+  // The version installed by this copy while it runs, when the relaunch after it did not
+  // happen: what is left to do with it is the restart, whatever says so.
+  const [installed, setInstalled] = useState<string | null>(null)
+  const spendUpdateNotice = useCalendarStore((s) => s.spendUpdateNotice)
 
   const askedAt = useRef(0)
   const busy = useRef(false)
@@ -186,7 +192,7 @@ export function useUpdates(): Updates {
   }, [hasHydrated, enabled, supported, look])
 
   const act = useCallback(() => {
-    if (taking?.step === 'restart') {
+    if (taking?.step === 'restart' || (found !== null && found.version === installed)) {
       void restartApp()
       return
     }
@@ -199,6 +205,8 @@ export function useUpdates(): Updates {
       // one of eight. A phone has only ever had one file, so it is handed that file, named
       // after the version the card has just announced.
       void (format === 'apk' ? openApkFor(found.version) : openDownloads())
+      // Taken: the pill does not come back for this version (#325).
+      spendUpdateNotice(found.version)
       return
     }
     // Belt and braces: canInstall is false wherever update is null, and a path that
@@ -206,10 +214,14 @@ export function useUpdates(): Updates {
     if (found.update === null) return
     if (busy.current) return
     busy.current = true
-    void takeUpdate(found.update, setTaking).finally(() => {
+    const version = found.version
+    void takeUpdate(found.update, (step) => {
+      if (step.step === 'restart') setInstalled(version)
+      setTaking(step)
+    }).finally(() => {
       busy.current = false
     })
-  }, [format, found, look, taking])
+  }, [format, found, installed, look, taking, spendUpdateNotice])
 
   const check = useCallback(() => {
     void look(true)
@@ -233,11 +245,13 @@ export function useUpdates(): Updates {
     taking !== null
       ? asNotice(taking)
       : found !== null && pillDue && !putOff
-        ? found.canInstall
-          ? { kind: 'available', version: found.version }
-          : format === 'apk'
-            ? { kind: 'download', version: found.version }
-            : { kind: 'elsewhere', version: found.version }
+        ? found.version === installed
+          ? { kind: 'installed', version: found.version }
+          : found.canInstall
+            ? { kind: 'available', version: found.version }
+            : format === 'apk'
+              ? { kind: 'download', version: found.version }
+              : { kind: 'elsewhere', version: found.version }
         : null
 
   // What Settings says is the same situation the header says, told to somebody who went
@@ -247,7 +261,9 @@ export function useUpdates(): Updates {
   // go back to the offer, because trying again is the whole of what there is to do.
   const working: UpdateStatus | null =
     taking === null
-      ? null
+      ? found !== null && found.version === installed
+        ? { kind: 'restart' }
+        : null
       : taking.step === 'downloading' || taking.step === 'installing'
         ? { kind: 'working' }
         : taking.step === 'restart'
@@ -275,5 +291,6 @@ export function useUpdates(): Updates {
     later,
     apk: format === 'apk',
     offered: format === 'apk' && found !== null ? found.version : null,
+    out: found?.version ?? null,
   }
 }

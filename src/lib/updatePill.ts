@@ -36,6 +36,18 @@ export function updatePillDue(version: string, state: PillVisits): boolean {
   )
 }
 
+/**
+ * What to set once `version` has been taken (the APK downloaded, the downloads page
+ * opened): seen, as if its three visits were over, so the pill does not come back for it.
+ */
+export function spendVisits(version: string): Partial<PillVisits> {
+  return {
+    updateNoticeSeenFor: version,
+    updateNoticeVisits: UPDATE_PILL_VISITS,
+    _updateNoticeCountedIn: null,
+  }
+}
+
 /** What to set when the pill for `version` is in the header in this visit; {} for nothing. */
 export function countVisit(version: string, state: PillVisits): Partial<PillVisits> {
   if (state.updateNoticeSeenFor !== version) {

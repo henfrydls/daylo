@@ -383,6 +383,61 @@ describe('taking it', () => {
     })
   })
 
+  // Taken, the version has been seen (#325): the pill does not come back for it, in this
+  // visit or the next. The dot, the menu entry and Settings still say it is out.
+  it('takes the pill away for good once the downloads page is opened', async () => {
+    format = 'deb'
+    check.mockResolvedValue(anUpdate())
+    const { result } = renderHook(() => useUpdates())
+    await waitFor(() => expect(result.current.notice).not.toBeNull())
+
+    await act(async () => result.current.act())
+
+    expect(result.current.notice).toBeNull()
+    expect(result.current.waiting).toBe('1.5.0')
+    act(() => useCalendarStore.getState().startNoticeSession())
+    expect(result.current.notice).toBeNull()
+    expect(useCalendarStore.getState()).toMatchObject({
+      updateNoticeSeenFor: '1.5.0',
+      updateNoticeVisits: 3,
+    })
+  })
+
+  it('takes the pill away for good once the APK is downloaded', async () => {
+    source = 'apk'
+    published = '1.5.0'
+    const { result } = renderHook(() => useUpdates())
+    await waitFor(() => expect(result.current.notice).not.toBeNull())
+
+    act(() => result.current.act())
+
+    expect(result.current.notice).toBeNull()
+    act(() => useCalendarStore.getState().startNoticeSession())
+    expect(result.current.notice).toBeNull()
+    expect(result.current.offered).toBe('1.5.0')
+  })
+
+  // Installed, and the relaunch did not happen: the card that said so was closed. What is
+  // left to do with that version is the restart, not a second install, whatever says it.
+  it('offers the restart, not the install, once the card that asked for it is closed', async () => {
+    const update = anUpdate()
+    check.mockResolvedValue(update)
+    relaunch.mockRejectedValueOnce(new Error('no'))
+    const { result } = renderHook(() => useUpdates())
+    await waitFor(() => expect(result.current.notice).not.toBeNull())
+    await act(async () => result.current.act())
+    await waitFor(() => expect(result.current.notice).toEqual({ kind: 'restart' }))
+
+    act(() => result.current.later())
+    act(() => useCalendarStore.getState().startNoticeSession())
+
+    expect(result.current.notice).toEqual({ kind: 'installed', version: '1.5.0' })
+    expect(result.current.status).toEqual({ kind: 'restart' })
+    await act(async () => result.current.act())
+    await waitFor(() => expect(relaunch).toHaveBeenCalledTimes(2))
+    expect(update.download).toHaveBeenCalledOnce()
+  })
+
   it('does not take the same update twice while it is working', async () => {
     const update = anUpdate()
     check.mockResolvedValue(update)

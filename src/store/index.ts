@@ -2,7 +2,7 @@ import { create } from 'zustand'
 import { persist, createJSONStorage, type StateStorage } from 'zustand/middleware'
 import type { Activity, ActivityLog } from '../types'
 import type { Notice } from '../lib/notices'
-import { countVisit } from '../lib/updatePill'
+import { countVisit, spendVisits } from '../lib/updatePill'
 import { formatDate, generateId, parseDateString } from '../lib/dates'
 import { DEFAULT_DONE_COLOR, firstFreeColor } from '../lib/colors'
 import { activityFault, isPlainObject, logFault } from '../lib/recordShape'
@@ -671,6 +671,8 @@ interface CalendarState {
   markFeedbackAsked: () => void
   /** The update pill for this version is in the header in this visit (#325). */
   countUpdateNoticeVisit: (version: string) => void
+  /** This version was taken from here: the pill does not come back for it (#325). */
+  spendUpdateNotice: (version: string) => void
   /** This version has run here (#194). */
   markVersionRan: (version: string) => void
   setUpdatesEnabled: (enabled: boolean) => void
@@ -869,6 +871,8 @@ export const useCalendarStore = create<CalendarState>()(
       markFeedbackAsked: () => set({ feedbackInviteSeen: true, _feedbackAsked: true }),
 
       countUpdateNoticeVisit: (version) => set((state) => countVisit(version, state)),
+
+      spendUpdateNotice: (version) => set(spendVisits(version)),
       markVersionRan: (version) => set({ lastVersionRan: version }),
 
       setUpdatesEnabled: (enabled) => set({ updatesEnabled: enabled }),
