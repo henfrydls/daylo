@@ -188,9 +188,9 @@ test("a day that has not happened yet draws its boxes faded, and today's as they
   ).toBe(nameToday)
 })
 
-// One ticked on that day by an older version keeps its tick, in a lighter green than
+// One ticked on that day by an older version keeps its tick, in a paler green than
 // today's, so it still reads as ticked and as not to be pressed.
-test('a day that has not happened yet keeps a tick from before, in a lighter green', async ({
+test('a day that has not happened yet keeps a tick from before, in a paler green', async ({
   page,
 }) => {
   // After the seed above, which runs again on the reload.
@@ -213,8 +213,8 @@ test('a day that has not happened yet keeps a tick from before, in a lighter gre
   })
   const lighter = await page.evaluate(() => {
     const probe = document.createElement('div')
-    probe.style.border = '1px solid var(--color-emerald-400)'
-    probe.style.backgroundColor = 'var(--color-emerald-400)'
+    probe.style.border = '1px solid var(--color-emerald-300)'
+    probe.style.backgroundColor = 'var(--color-emerald-300)'
     document.body.append(probe)
     const s = getComputedStyle(probe)
     const seen = `${s.borderColor} ${s.backgroundColor}`
