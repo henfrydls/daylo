@@ -203,12 +203,28 @@
   cursor: pointer;
 }
 
+/* A box that cannot be pressed, as on a day that has not happened yet, looks it: faded,
+   so it does not invite a press, while the name beside it keeps its colour to be read.
+   A disabled control is exempt from the contrast minimum (WCAG 1.4.11); the line under
+   the list says why it cannot be pressed. One ticked there by an older version keeps its
+   tick, in a paler green. */
+.app-checkbox:disabled,
+.app-radio:disabled {
+  border-color: var(--color-gray-300);
+  background-color: var(--color-gray-100);
+}
+.app-checkbox:disabled:checked,
+.app-radio:disabled:checked {
+  border-color: var(--color-emerald-300);
+  background-color: var(--color-emerald-300);
+}
+
 /* Only where a pointer can actually hover. On a touch screen the hover state sticks to
    whatever was tapped last, so without this the border stays emerald after tapping and
    unticking, on a box that is no longer checked. */
 @media (hover: hover) {
-  .app-checkbox:hover:not(:checked),
-  .app-radio:hover:not(:checked) {
+  .app-checkbox:hover:not(:checked):not(:disabled),
+  .app-radio:hover:not(:checked):not(:disabled) {
     border-color: var(--color-emerald-600);
   }
 }

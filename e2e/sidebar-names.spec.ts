@@ -92,6 +92,29 @@ test('with a mouse a long name stays on one line', async ({ page }) => {
   expect(await lines(name)).toBe(1)
 })
 
+// It was 8 pixels taller than the row it replaces: Undo's 32 pixels inside the row's
+// padding, where the name's line is 24. Everything under it, down to "Show less", moved.
+test('with a mouse the struck row is as tall as the row was, and nothing under it moves', async ({
+  page,
+}) => {
+  const below = page.locator('[data-testid="activity-item"]:visible').filter({ hasText: 'Read' })
+  await expect(below).toBeVisible()
+  const was = (await row(page).boundingBox())!.height
+  const belowWas = (await below.boundingBox())!.y
+  await row(page).hover()
+  await row(page)
+    .getByRole('button', { name: `Delete ${NAME}` })
+    .click()
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Delete', exact: true }).click()
+  const gone = page.locator('[data-testid="activity-gone"]:visible')
+  await expect(gone).toContainText(NAME)
+  expect((await gone.boundingBox())!.height).toBe(was)
+  expect((await below.boundingBox())!.y).toBe(belowWas)
+  // Still a target a mouse can find: 32 pixels high, though it takes the name's 24.
+  const undo = gone.getByRole('button', { name: `Undo deleting ${NAME}` })
+  expect((await undo.boundingBox())!.height).toBeGreaterThanOrEqual(32)
+})
+
 /** How many lines a name takes, by its height against its line height. */
 const lines = (name: import('@playwright/test').Locator) =>
   name.evaluate((el) => {
