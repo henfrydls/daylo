@@ -233,8 +233,8 @@ describe('Modal', () => {
       expect(screen.getByRole('button', { name: 'Inside' })).toHaveFocus()
     })
 
-    // The question with stars and the update sheet arrive by themselves and do not take the
-    // focus: they are not made focusable either.
+    // The question with stars arrives by itself and does not take the focus: it is not made
+    // focusable either.
     it('leaves a dialog that does not take the focus out of the focus altogether', () => {
       render(dialog(true))
 

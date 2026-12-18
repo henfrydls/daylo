@@ -640,8 +640,8 @@ describe('DropdownMenu', () => {
     })
   })
 
-  // So something beside the menu can wait for it: the update sheet must not come up over
-  // a menu somebody is in the middle of using.
+  // So something beside the menu can wait for it: nothing should come up over a menu
+  // somebody is in the middle of using.
   describe('Telling whoever asked', () => {
     it('says when it opens and when it closes', async () => {
       const onOpenChange = vi.fn()

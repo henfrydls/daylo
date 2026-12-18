@@ -100,8 +100,8 @@ interface ModalProps {
    * opened, and an Enter pressed a moment too late closed it again. The first Tab goes to
    * the close button. For a dialog somebody opened, who should then be in it (#246): Import,
    * Export, the form that edits an activity (a new one keeps its name field's autoFocus).
-   * Not for one that arrives by itself (the question with stars, the update sheet), which
-   * would take the focus from whatever they were doing, and which is not made focusable.
+   * Not for one that arrives by itself (the question with stars), which would take the
+   * focus from whatever they were doing, and which is not made focusable.
    */
   takeFocus?: boolean
   'data-testid'?: string

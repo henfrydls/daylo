@@ -14,8 +14,8 @@ import { YesterdayLine } from './YesterdayLine'
  * How long a press on the sheet is ignored once a day has opened it. Most desktop
  * calendars open a day on a double click, and the sheet comes up right under the pointer:
  * the second click landed on it and ticked an activity, opened the form to create one, or
- * hit the veil and shut the sheet again (#215). The same moment as the update sheet's: long
- * enough for a second click, short enough that nobody has read the sheet before it ends.
+ * hit the veil and shut the sheet again (#215). Long enough for a second click, short
+ * enough that nobody has read the sheet before it ends.
  */
 export const QUICK_LOG_ARMS_AFTER = 350
 
