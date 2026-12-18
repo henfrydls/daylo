@@ -305,10 +305,13 @@ function App() {
   // The pills in the header (#325). One at a time, and what changed first: a newer version
   // found in the visit that says what changed waits for the next visit, with the dot. The
   // update pill is in the header for three visits per version (useUpdates,
-  // lib/updatePill.ts); every visit it is in counts, here, once.
+  // lib/updatePill.ts); every visit it is in counts, here, once. Not before the first
+  // activity, as what changed: the first day has its own door in the calendar, and a visit
+  // spent on it would be one of the three gone on a screen with no habit on it.
   const offer = updates.notice !== null && isOffer(updates.notice) ? updates.notice : null
+  const hasActivities = useCalendarStore((state) => state.activities.length > 0)
   const whatsNewPillUp = whatsNew.up && (updates.notice === null || offer !== null)
-  const updatePillUp = offer !== null && !whatsNew.thisVisit
+  const updatePillUp = offer !== null && hasActivities && !whatsNew.thisVisit
   const countUpdateNoticeVisit = useCalendarStore((state) => state.countUpdateNoticeVisit)
   const pillVersion = updatePillUp ? offer.version : null
   // On the visit too: a pill still up when a new visit starts is in that one as well.
@@ -523,13 +526,13 @@ function App() {
     DIALOG_STAYS_FOR + 50
   )
 
-  // The sheets let go if what they say is no longer there: a later check that found
-  // nothing newer, or an update under way, takes the offer away, and a flag left on would
-  // open the next version's sheet the moment it was found. What changed goes with its
-  // visit.
-  if (updateSheetOpen && offer === null) setUpdateSheetOpen(false)
-  // The offer the update sheet says, kept while it leaves: Update starts the install, and
-  // the offer is gone in the same render that closes the sheet.
+  // An open sheet is never closed from under somebody: the pill can go when its visits
+  // end, a new day or half an hour away with the sheet open, and the sheet stays until it
+  // is closed. The one exception is the version itself no longer being out (a later check
+  // that found nothing newer, or a newer one), where what the sheet says is no longer true.
+  // What changed stays for the same reason, past the end of its visit.
+  // The offer the update sheet says, kept while it is open and while it leaves: Update
+  // starts the install, and the offer is gone in the same render that closes the sheet.
   const [sheetOffer, setSheetOffer] = useState<Offer | null>(null)
   if (
     offer !== null &&
@@ -537,7 +540,7 @@ function App() {
   ) {
     setSheetOffer(offer)
   }
-  if (whatsNewOpen && !whatsNew.thisVisit) setWhatsNewOpen(false)
+  if (updateSheetOpen && updates.out !== sheetOffer?.version) setUpdateSheetOpen(false)
 
   // The notice on screen, for the next session to start with (see noticeUpNow above).
   // The card that says a write failed keeps its own (freeTheSaveNotice in the store).
@@ -727,20 +730,29 @@ function App() {
 
   // What the header says about a version, or nothing (#325): what changed, in the first
   // visit after an update, or a newer version, in the first three visits after it is found.
-  // A press opens its sheet.
-  const noticePill = whatsNewPillUp ? (
-    <NoticePill
-      kind="whats-new"
-      version={whatsNew.version}
-      // Opened, it has been read: it leaves the header as its sheet comes up.
-      onOpen={() => {
-        setWhatsNewOpen(true)
-        whatsNew.close()
-      }}
-    />
-  ) : updatePillUp ? (
-    <NoticePill kind="update" version={offer.version} onOpen={() => setUpdateSheetOpen(true)} />
-  ) : null
+  // A press opens its sheet. Made for a row: the phone's has to measure whether its word
+  // fits beside the run (NoticePill's `fit`).
+  const pillFor = (fit: boolean) =>
+    whatsNewPillUp ? (
+      <NoticePill
+        kind="whats-new"
+        version={whatsNew.version}
+        fit={fit}
+        // Opened, it has been read: it leaves the header as its sheet comes up.
+        onOpen={() => {
+          setWhatsNewOpen(true)
+          whatsNew.close()
+        }}
+      />
+    ) : updatePillUp ? (
+      <NoticePill
+        kind={offer.kind === 'installed' ? 'restart' : 'update'}
+        version={offer.version}
+        fit={fit}
+        onOpen={() => setUpdateSheetOpen(true)}
+      />
+    ) : null
+  const noticePill = pillFor(false)
 
   const menuItems: DropdownMenuItem[] = [
     // On the loose APK, first and with a line under it, for as long as a newer version is
@@ -822,8 +834,10 @@ function App() {
                     {/* The run, beside the gear, where it is the same two things in the
                         same order at every width. The gap is what keeps a pill and a gear
                         from reading as one control. */}
-                    <div className="flex min-w-0 items-center gap-2 sm:hidden">
-                      {noticePill}
+                    {/* flex-1: its width is the room the title leaves, whatever the pill
+                        shows, which the pill measures its word against. */}
+                    <div className="flex min-w-0 flex-1 items-center justify-end gap-2 sm:hidden">
+                      {pillFor(true)}
                       <HeaderStreak
                         {...streakFacts}
                         surface="sheet"
@@ -1097,14 +1111,18 @@ function App() {
                   ? 'Download'
                   : sheetOffer.kind === 'available'
                     ? 'Update'
-                    : 'Downloads page'
+                    : sheetOffer.kind === 'installed'
+                      ? 'Restart'
+                      : 'Downloads page'
               }
               onDownload={() => {
                 setUpdateSheetOpen(false)
-                // An install goes on in the card above the calendar; a file or a page handed
-                // over leaves nothing to narrate, and the pill goes for the visit.
-                if (sheetOffer.kind === 'available') updates.act()
-                else downloadUpdate()
+                // An install goes on in the card above the calendar, and a restart ends
+                // this copy; a file or a page handed over leaves nothing to narrate, and
+                // the version is seen (useUpdates).
+                if (sheetOffer.kind === 'available' || sheetOffer.kind === 'installed') {
+                  updates.act()
+                } else downloadUpdate()
               }}
               onLater={closeUpdateSheet}
               fallbackFocus={cornerOfTheHeader}

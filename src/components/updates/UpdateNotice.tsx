@@ -20,6 +20,11 @@ export type UpdateState =
   | { kind: 'downloading'; percent: number | null }
   | { kind: 'installing' }
   | { kind: 'restart' }
+  /**
+   * Installed by this copy, and the relaunch did not happen; the card that said so was
+   * closed. An offer like the others (#325): the pill and its sheet offer the restart.
+   */
+  | { kind: 'installed'; version: string }
   /** A format the updater cannot replace in place, so it points at the downloads page. */
   | { kind: 'elsewhere'; version: string }
   /**

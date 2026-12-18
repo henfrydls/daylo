@@ -30,6 +30,7 @@ const platform = vi.hoisted(() => ({
 const remindersAvailable = vi.hoisted(() => vi.fn())
 const checkinFields = vi.hoisted(() => vi.fn())
 const check = vi.hoisted(() => vi.fn())
+const restartApp = vi.hoisted(() => vi.fn())
 
 vi.mock('@tauri-apps/api/core', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@tauri-apps/api/core')>()),
@@ -54,6 +55,7 @@ vi.mock('@tauri-apps/api/core', async (importOriginal) => ({
 }))
 vi.mock('@tauri-apps/api/app', () => ({ getVersion: () => Promise.resolve('1.6.1') }))
 vi.mock('@tauri-apps/plugin-updater', () => ({ check: () => check() }))
+vi.mock('@tauri-apps/plugin-process', () => ({ relaunch: () => restartApp() }))
 
 vi.mock('./lib/feedback', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./lib/feedback')>()),
@@ -89,6 +91,7 @@ beforeEach(() => {
   platform.format = null
   platform.published = '1.6.2'
   platform.held = null
+  restartApp.mockReset().mockResolvedValue(undefined)
   remindersAvailable.mockReset().mockResolvedValue(true)
   checkinFields.mockReset().mockResolvedValue({ version: '1.6.1', os: 'android', source: 'apk' })
   useOpenDialogs.setState({ open: 0 })
@@ -319,6 +322,91 @@ describe('on the loose APK, with a newer version out', BUDGET, () => {
   })
 })
 
+describe('before the first activity', BUDGET, () => {
+  // The first day has its own door in the calendar, and nothing else to say: the visit
+  // is not spent on a screen with no habit on it.
+  it('waits for the first activity, and spends no visit before it', async () => {
+    useCalendarStore.setState({ activities: [] })
+    render(<App />)
+    await pastTheLeaving()
+
+    expect(pills()).toEqual([])
+    expect(useCalendarStore.getState()).toMatchObject({
+      updateNoticeSeenFor: null,
+      updateNoticeVisits: 0,
+    })
+
+    await act(async () => useCalendarStore.setState({ activities: [anActivity] }))
+
+    expect(await screen.findAllByTestId('update-pill')).not.toEqual([])
+    expect(useCalendarStore.getState().updateNoticeVisits).toBe(1)
+  })
+})
+
+describe('taken, the version is seen', BUDGET, () => {
+  it('does not bring the pill back once Download was pressed', async () => {
+    const { unmount } = render(<App />)
+    await openTheSheet()
+    await userEvent.click(screen.getByRole('button', { name: 'Download' }))
+    await waitFor(() => expect(openedUrls()).toEqual([{ url: APK_URL }]))
+    relaunch(unmount)
+
+    render(<App />)
+    await pastTheLeaving()
+
+    expect(pills()).toEqual([])
+    // Still out, for as long as it is: the dot and the menu entry say so.
+    expect(menuButton()).toHaveAccessibleName('More options, update available')
+  })
+
+  it('does not bring the pill back once the downloads page was opened', async () => {
+    onADesktop('deb')
+    const { unmount } = render(<App />)
+    await openTheSheet()
+    await userEvent.click(screen.getByRole('button', { name: 'Downloads page' }))
+    await waitFor(() => expect(openedUrls()).toHaveLength(1))
+    relaunch(unmount)
+
+    render(<App />)
+    await pastTheLeaving()
+
+    expect(pills()).toEqual([])
+    expect(gear()).toHaveAccessibleName('Settings, update available')
+  })
+})
+
+describe('an open sheet', BUDGET, () => {
+  // The pill's visits can end under it: a new day, or half an hour away with the sheet
+  // open. The pill goes; the sheet stays until it is closed.
+  it('stays open when the last visit of the pill ends under it', async () => {
+    useCalendarStore.setState({ updateNoticeSeenFor: '1.6.2', updateNoticeVisits: 2 })
+    render(<App />)
+    await openTheSheet()
+    expect(useCalendarStore.getState().updateNoticeVisits).toBe(3)
+
+    await awayFor(31)
+    await pastTheLeaving()
+
+    expect(pills()).toEqual([])
+    expect(sheet()).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Download' }))
+    await waitFor(() => expect(openedUrls()).toEqual([{ url: APK_URL }]))
+    await waitFor(() => expect(sheet()).not.toBeInTheDocument())
+  })
+
+  it('stays open when the day changes under it', async () => {
+    useCalendarStore.setState({ updateNoticeSeenFor: '1.6.2', updateNoticeVisits: 2 })
+    render(<App />)
+    await openTheSheet()
+
+    await theNextDay()
+    await pastTheLeaving()
+
+    expect(pills()).toEqual([])
+    expect(sheet()).toBeInTheDocument()
+  })
+})
+
 describe('copies that something else keeps up to date', BUDGET, () => {
   // The Microsoft Store, Play and the snap store update their own copies: no pill, no dot,
   // no question asked at all.
@@ -498,6 +586,38 @@ describe('on a desktop', BUDGET, () => {
 
     await waitFor(() => expect(gear()).toHaveAccessibleName('Settings, update available'))
     expect(pills()).toEqual([])
+  })
+
+  // Installed, the relaunch did not happen, and the card that said so was closed. In the
+  // next visit what the pill offers is the restart, and nothing is downloaded again.
+  it('offers the restart in the next visit when the relaunch did not happen', async () => {
+    // The app stays open on the old version.
+    restartApp.mockRejectedValue(new Error('no'))
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const download = vi.fn(async (onEvent: (progress: unknown) => void) => {
+      onEvent({ event: 'Started', data: { contentLength: 100 } })
+    })
+    onADesktop('appimage', download)
+    render(<App />)
+    await openTheSheet()
+    await userEvent.click(screen.getByRole('button', { name: 'Update' }))
+    const card = await screen.findByTestId('update-notice')
+    await waitFor(() => expect(card).toHaveTextContent('Restart Daylo to finish'))
+    await userEvent.click(within(card).getByRole('button', { name: 'Later' }))
+    await waitFor(() => expect(screen.queryByTestId('update-notice')).not.toBeInTheDocument())
+
+    await awayFor(31)
+
+    expect(await screen.findAllByTestId('update-pill')).not.toEqual([])
+    expect(pill()).toHaveAccessibleName('Daylo 1.6.2 is ready. Restart')
+    expect(pill()).toHaveTextContent('Restart')
+    const opened = await openTheSheet()
+    expect(opened).toHaveAccessibleName('Daylo 1.6.2 is ready')
+    expect(restartApp).toHaveBeenCalledOnce()
+    await userEvent.click(within(opened).getByRole('button', { name: 'Restart' }))
+
+    await waitFor(() => expect(restartApp).toHaveBeenCalledTimes(2))
+    expect(download).toHaveBeenCalledOnce()
   })
 
   // The row under "Your version" says so, and the button below it takes it.

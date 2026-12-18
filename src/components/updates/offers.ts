@@ -11,7 +11,12 @@ export type Offer = Extract<UpdateState, { version: string }>
  * "Daylo will close and open again" would be the app restarting without a word.
  */
 export function isOffer(state: UpdateState): state is Offer {
-  return state.kind === 'available' || state.kind === 'elsewhere' || state.kind === 'download'
+  return (
+    state.kind === 'available' ||
+    state.kind === 'elsewhere' ||
+    state.kind === 'download' ||
+    state.kind === 'installed'
+  )
 }
 
 /** The narration, when `state` is not an offer. */

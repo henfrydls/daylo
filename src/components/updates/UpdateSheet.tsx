@@ -8,14 +8,15 @@ import { Button, Modal } from '../ui'
  * Asked for, so it takes the focus, as Export does. Its button does what this copy can do
  * with the version: Download on the APK, which hands over the file; Update on a desktop
  * that replaces itself, where the card above the calendar then narrates the install; and
- * Downloads page on a format that cannot, such as a .deb.
+ * Downloads page on a format that cannot, such as a .deb. Restart when this copy installed
+ * it and the relaunch did not happen: the version is ready, and only needs Daylo again.
  */
 
 interface UpdateSheetProps {
   isOpen: boolean
   version: string
   /** The word on the button. */
-  action?: 'Download' | 'Update' | 'Downloads page'
+  action?: 'Download' | 'Update' | 'Downloads page' | 'Restart'
   /** Takes the version, whichever way this copy can. */
   onDownload: () => void
   /** Later, the cross, the backdrop, Escape and Android's back. Later, not no. */
@@ -38,7 +39,7 @@ export function UpdateSheet({
     <Modal
       isOpen={isOpen}
       onClose={onLater}
-      title={`Daylo ${version} is out`}
+      title={action === 'Restart' ? `Daylo ${version} is ready` : `Daylo ${version} is out`}
       describedBy={BODY_ID}
       takeFocus
       fallbackFocus={fallbackFocus}

@@ -222,6 +222,22 @@ describe('the pill that says what changed', () => {
     expect(pill()).not.toBeInTheDocument()
   })
 
+  // Opened, it stays open until it is closed, whatever the visit does under it.
+  it('leaves its sheet open when the visit ends under it', async () => {
+    render(<App />)
+    await settle()
+    await userEvent.click(pill()!)
+    await screen.findByTestId('whats-new-sheet')
+
+    await awayFor(31)
+    await pastTheLeaving()
+
+    expect(sheet()).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Got it' }))
+    await pastTheLeaving()
+    expect(sheet()).not.toBeInTheDocument()
+  })
+
   it('goes when the day changes', async () => {
     render(<App />)
     await settle()
