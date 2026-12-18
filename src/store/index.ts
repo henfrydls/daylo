@@ -2,6 +2,7 @@ import { create } from 'zustand'
 import { persist, createJSONStorage, type StateStorage } from 'zustand/middleware'
 import type { Activity, ActivityLog } from '../types'
 import type { Notice } from '../lib/notices'
+import { countVisit } from '../lib/updatePill'
 import { formatDate, generateId, parseDateString } from '../lib/dates'
 import { DEFAULT_DONE_COLOR, firstFreeColor } from '../lib/colors'
 import { activityFault, isPlainObject, logFault } from '../lib/recordShape'
@@ -132,6 +133,7 @@ function wrongField(stored: Record<string, unknown>): string | null {
     checkinEnabled: 'boolean',
     checkinId: 'string or null',
     updateNoticeSeenFor: 'string or null',
+    updateNoticeVisits: 'number',
     lastVersionRan: 'string or null',
     updatesEnabled: 'boolean',
   }
@@ -547,6 +549,18 @@ interface CalendarState {
    */
   _offerThisSession: Notice | null
   /**
+   * Which visit of this launch it is, counted from 0: a new day or coming back after half
+   * an hour away starts the next one, the same moments that start a session of notices.
+   * Not persisted, because a launch is a new visit. What the update pill and the pill
+   * that says what changed count their visits by (#325).
+   */
+  _visit: number
+  /**
+   * The visit the update pill's count last went up in, or null. Not persisted: see
+   * lib/updatePill.ts.
+   */
+  _updateNoticeCountedIn: number | null
+  /**
    * What the stored state says about the check-in, decided once while hydrating and not
    * persisted:
    *
@@ -567,14 +581,13 @@ interface CalendarState {
    */
   _feedbackAsked: boolean
   /**
-   * The version whose update card has already been shown, or null. Persisted, and by
-   * version rather than as a flag: the card is put once per release, so dismissing 1.5.0
-   * must not also dismiss 1.5.1.
-   *
-   * Showing it is what spends it. The X means "later", and later is the dot on the menu,
-   * not the card coming back.
+   * The version the update pill in the header has been said for, or null (#325). Persisted,
+   * and by version: the pill is in the header for three visits per version, so a newer
+   * version starts again at the first. See lib/updatePill.ts.
    */
   updateNoticeSeenFor: string | null
+  /** The visits the pill has been in the header for that version. Persisted. */
+  updateNoticeVisits: number
   /**
    * The version of Daylo that last ran here, or null for a copy that has only ever run
    * versions from before this was kept (1.6.2 and older). Persisted. It is what tells a
@@ -656,8 +669,8 @@ interface CalendarState {
   markStoreReviewOffered: () => void
   /** The question was put. Spends it for good and keeps it open for this session. */
   markFeedbackAsked: () => void
-  /** The update card for this version has been put. */
-  markUpdateNoticeSeen: (version: string) => void
+  /** The update pill for this version is in the header in this visit (#325). */
+  countUpdateNoticeVisit: (version: string) => void
   /** This version has run here (#194). */
   markVersionRan: (version: string) => void
   setUpdatesEnabled: (enabled: boolean) => void
@@ -733,9 +746,13 @@ export const WHERE_SOMEBODY_IS = [
  * notice still on screen, if one is, in the same set, and nothing has been ticked in it,
  * so the reminder offer waits for the next tick.
  */
-const aNewSessionOfNotices = (stillUp: Notice | null): Partial<CalendarState> => ({
+const aNewSessionOfNotices = (
+  stillUp: Notice | null,
+  state: CalendarState
+): Partial<CalendarState> => ({
   _offerThisSession: stillUp,
   _tickedThisSession: false,
+  _visit: state._visit + 1,
 })
 
 /**
@@ -804,11 +821,14 @@ export const useCalendarStore = create<CalendarState>()(
       _reminderOfferClosed: false,
       _openTodayAsked: false,
       _offerThisSession: null,
+      _visit: 0,
+      _updateNoticeCountedIn: null,
       // Nothing stored is what a new installation looks like: merge is only called when
       // there is something to merge.
       _checkinStart: 'new',
       _feedbackAsked: false,
       updateNoticeSeenFor: null,
+      updateNoticeVisits: 0,
       lastVersionRan: null,
       updatesEnabled: true,
 
@@ -848,7 +868,7 @@ export const useCalendarStore = create<CalendarState>()(
 
       markFeedbackAsked: () => set({ feedbackInviteSeen: true, _feedbackAsked: true }),
 
-      markUpdateNoticeSeen: (version) => set({ updateNoticeSeenFor: version }),
+      countUpdateNoticeVisit: (version) => set((state) => countVisit(version, state)),
       markVersionRan: (version) => set({ lastVersionRan: version }),
 
       setUpdatesEnabled: (enabled) => set({ updatesEnabled: enabled }),
@@ -857,7 +877,7 @@ export const useCalendarStore = create<CalendarState>()(
         set((state) => (state._offerThisSession === null ? { _offerThisSession: kind } : {})),
 
       startNoticeSession: (stillUp = null) => {
-        set(aNewSessionOfNotices(stillUp))
+        set((state) => aNewSessionOfNotices(stillUp, state))
         freeTheSaveNotice()
       },
 
@@ -1057,7 +1077,7 @@ export const useCalendarStore = create<CalendarState>()(
       // which pair with nothing.
       startNewDay: (day, stillUp = null) => {
         const date = parseDateString(day)
-        set({
+        set((state) => ({
           selectedYear: date.getFullYear(),
           selectedMonth: date.getMonth(),
           selectedDate: null,
@@ -1068,8 +1088,8 @@ export const useCalendarStore = create<CalendarState>()(
           // reminderOfferDismissedOn still keeps it off for the rest of that day.
           _reminderOfferClosed: false,
           // A new day is a new session of notices (lib/notices.ts, #326).
-          ...aNewSessionOfNotices(stillUp),
-        })
+          ...aNewSessionOfNotices(stillUp, state),
+        }))
         freeTheSaveNotice()
       },
 
@@ -1130,6 +1150,7 @@ export const useCalendarStore = create<CalendarState>()(
         checkinId: state.checkinId,
         checkinLastAttempt: state.checkinLastAttempt,
         updateNoticeSeenFor: state.updateNoticeSeenFor,
+        updateNoticeVisits: state.updateNoticeVisits,
         lastVersionRan: state.lastVersionRan,
         updatesEnabled: state.updatesEnabled,
       }),
