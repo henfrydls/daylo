@@ -3,6 +3,72 @@
 What changed in each release, for the people who use Daylo. Earlier versions are not
 listed: this file starts at 1.1.2, when the first change worth warning about arrived.
 
+## 1.6.4
+
+**A setting that cannot be read no longer keeps you from your data.** When the color of
+completed days or the place of the Activities button could not be read, Daylo now opens
+with the default instead of the "could not open your
+data" screen. And if a newer version saved a color this one does not know, pressing Green
+in Settings now makes it green.
+
+**A busy day in the month fits its square on a phone.** With twelve or more activities
+done on one day, the count beside the dots could run past the edge of the day on a narrow
+phone. Now the day shows one dot and the count of the rest, so it fits and still
+adds up.
+
+**The notice that Daylo could not save is shorter and leaves the Activities button free.**
+On a phone or tablet it used to cover the button at the top until it was closed. Now it is
+one sentence, "Daylo could not save your last changes", with "Export a backup" right after
+it. It also goes away by itself after 10 seconds, and a ring
+around its close button shows how long is left. It waits while your pointer, your finger or
+the keyboard focus is on it, and if Daylo still cannot save five minutes later, it comes back.
+
+**A day that has not happened yet can no longer be ticked by mistake.** Before, you could open
+tomorrow or any later day and tick its activities, and nothing told you. Now its activities
+are shown but cannot be ticked, and one line says "This day hasn't happened yet." When that
+day comes, it opens as usual. Anything you ticked on a future day with an earlier version
+stays as it was until that day comes.
+
+**When Daylo cannot open your data, you can now start again once your copy is saved.**
+Before, the screen that says "Daylo could not open your data" let you save a copy and
+write to us, and then it came back every time you opened Daylo until someone answered.
+Now, once the copy is saved, a second button starts again with an empty Daylo, so you can
+keep using it meanwhile. When the copy was downloaded rather than saved through a save
+window, you first tick "I have the saved file", because a download can fail without Daylo
+knowing. The copy you saved stays where you put it, and you can import it later if it can
+be repaired. Starting again keeps the anonymous check-in off if you had turned it off, and
+keeps your daily reminder only if it was on. In the app on your computer or phone, the
+message for when Daylo cannot reach its storage no longer talks about private windows and
+site data, which only a browser has: it says to close Daylo and open it again, and gives
+our address.
+
+**When something goes wrong, Daylo says your data is safe and offers a copy.** The screen
+used to say "Something went wrong" and asked you to reload the page, which an app does not
+have. Now it says "Daylo ran into a problem", that your data is still on this device, and
+offers "Open again" and "Save a copy", with our address to send it to, so you can send us
+your data even if the problem keeps coming back.
+
+**Activity names in the sidebar have more room.** On a computer without a touch screen,
+the edit and delete buttons, which only show when you point at an activity, used to keep their space
+even while hidden, and names were cut after about fourteen characters. Now a name has the
+whole row, and pointing at one that is still too long shows it in full.
+
+On a phone, a tablet or a computer with a touch screen, each activity now shows one button,
+the pencil. Deleting is inside it, with the same question and the same Undo. A long name
+now takes up to two lines before it is cut.
+
+**Daylo now shows you at most one thing per visit that you did not ask for.** Before,
+closing one message could bring up another right behind it. On Android, closing the
+rating question you opened from "Send feedback" could be followed by the offer of a daily
+reminder, and the new version sheet and the reminder offer could both come up the same
+day. Now the rating question, the reminder offer, the new version message and the note
+about what changed take turns: once one of them has come up, the others wait for your next
+visit, and none of them comes up over something else you have open. If Daylo could not save your
+changes, that notice comes first, and the others wait until saving works again. A new
+visit starts each time you open Daylo, on a new day, or when you come back to it after
+more than half an hour out of sight (minimized, or on a phone, in another app). Asking for
+the rating question yourself still opens it right away.
+
 ## 1.6.3
 
 **Deleting an activity says which one and how many days go with it, and can be undone.**
