@@ -1,1 +1,1 @@
-Completed days now show in a soft color you can change in Settings, a deleted activity can be undone, and on a phone the Activities button is at the top, where it covers no day.
+Activity names have more room, a day that has not come yet can no longer be ticked by mistake, and Daylo shows at most one notice per visit that you did not ask for.

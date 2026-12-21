@@ -39,6 +39,12 @@
   </branding>
   <content_rating type="oars-1.1" />
   <releases>
+    <release version="1.6.4" date="2026-12-21">
+      <url>https://github.com/henfrydls/daylo/releases/tag/v1.6.4</url>
+      <description>
+        <p>Activity names in the sidebar have more room: on a computer the edit and delete buttons no longer keep their space while hidden, and on a touch screen each activity shows only the pencil, with Delete inside it and long names on up to two lines. A day that has not come yet shows its activities but cannot be ticked. Daylo shows at most one thing per visit that you did not ask for, and none over something you have open. The notice that Daylo could not save is one short sentence that leaves the Activities button free and goes away by itself after 10 seconds. On a phone, a busy day in the month shows one dot and the count of the rest. When Daylo cannot open your data, you can start again once your copy is saved, and a setting that cannot be read no longer stops it from opening.</p>
+      </description>
+    </release>
     <release version="1.6.3" date="2026-12-14">
       <url>https://github.com/henfrydls/daylo/releases/tag/v1.6.3</url>
       <description>
