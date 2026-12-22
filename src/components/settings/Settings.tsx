@@ -572,11 +572,10 @@ function DoneColorRow() {
       </div>
       {/* Seven days as the month draws them, two of them with nothing done. The fills are
           pale enough that a swatch alone does not say what the month will look like, and
-          on a phone this panel covers the month. A picture, not a control. Its days are
-          measured as the month's are, so large text on a small phone fits them the same
-          way (see DAY_CIRCLE). */}
+          on a phone this panel covers the month. A picture, not a control. Its numbers sit
+          in the month's circle, which grows with the phone's text (see DAY_CIRCLE). */}
       <div
-        className="@container mt-4 grid grid-cols-7 overflow-hidden rounded-lg border border-gray-200"
+        className="mt-4 grid grid-cols-7 overflow-hidden rounded-lg border border-gray-200"
         aria-hidden="true"
         data-testid="done-color-sample"
       >
@@ -585,7 +584,7 @@ function DoneColorRow() {
           return (
             <div
               key={day}
-              className={`min-h-[52px] p-1.5 @max-[13.5em]:p-0.5 ${at < 6 ? 'border-r border-gray-200' : ''}`}
+              className={`min-h-[52px] p-1.5 ${at < 6 ? 'border-r border-gray-200' : ''}`}
               style={{ backgroundColor: isDone ? chosen.fill : '#fff' }}
             >
               <span className={`${DAY_CIRCLE} text-gray-900`}>{day}</span>
