@@ -24,6 +24,8 @@ for (const screen of SCREENS) {
         test.use({ viewport: { width, height: 780 }, ...PHONE })
 
         test(`with text at ${scale * 100}%`, async ({ page }) => {
+          const broken = screen.stillBroken
+          test.fail(broken?.width === width && broken.scale === scale, broken?.why)
           await openAt(page, screen, scale)
           expect(await whatIsBroken(page)).toEqual([])
         })

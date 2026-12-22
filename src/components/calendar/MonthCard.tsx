@@ -96,7 +96,7 @@ export const MonthCard = memo(function MonthCard({
     >
       {/* Header: Month name + stats */}
       <div
-        className="flex items-center justify-between gap-1 mb-2 w-full"
+        className="flex flex-wrap items-center justify-between gap-x-1 mb-2 w-full"
         data-testid="month-card-header"
       >
         <span className="text-sm font-semibold text-gray-800" data-testid="month-card-name">
@@ -106,7 +106,10 @@ export const MonthCard = memo(function MonthCard({
             does not fit beside the month name, so it used to wrap into it. The count is
             dropped at that width rather than shrunk: the percentage is the part somebody
             reads at a glance, and the grid below already shows the days. Nothing is lost
-            to a screen reader, which gets the full figures from the card's aria-label. */}
+            to a screen reader, which gets the full figures from the card's aria-label.
+            With the phone's text at 200% even the percentage does not fit beside the name,
+            and the row wraps: the figure goes under the name, whole, rather than over the
+            edge of the card. */}
         <span className="text-xs text-gray-500 whitespace-nowrap" data-testid="month-card-stats">
           {/* A month that has not begun has no figure, the same dash as the year's row. */}
           {figure ? (

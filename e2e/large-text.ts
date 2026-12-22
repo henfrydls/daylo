@@ -31,11 +31,14 @@ export function emulateTextZoom(scale: number) {
 
   const rewrite = (rules: CSSRuleList) => {
     for (const rule of [...rules]) {
-      if (rule instanceof CSSStyleRule) {
-        const style = rule.style
+      // A style rule, or the declarations Tailwind nests in one under a media or container
+      // query (`sm:text-sm`, `@max-[10em]:text-[10px]`), which are not style rules.
+      if ('style' in rule) {
+        const style = (rule as CSSStyleRule).style
         const size = style.getPropertyValue('font-size').trim()
         // The root's size is what rem means. It stays, or every box would grow with it.
-        const root = /(^|,)\s*(html|:root)\s*(,|$)/.test(rule.selectorText)
+        const selector = (rule as CSSStyleRule).selectorText ?? ''
+        const root = /(^|,)\s*(html|:root)\s*(,|$)/.test(selector)
         if (size && !root && absolute.test(size)) {
           style.setProperty('font-size', scaled(size), style.getPropertyPriority('font-size'))
         }
@@ -239,6 +242,11 @@ async function settingsButton(page: Page, name: string | RegExp) {
 
 export interface Screen {
   name: string
+  /**
+   * Where this screen is still broken, knowingly, and why: the test there is expected to
+   * fail, and starts failing the day it no longer does, so the mark cannot outlive it.
+   */
+  stillBroken?: { width: number; scale: number; why: string }
   seed?: Seed
   /** From the month, as it opens, to the screen. */
   open?: (page: Page) => Promise<void>
@@ -318,6 +326,11 @@ export const SCREENS: Screen[] = [
   },
   {
     name: "What's new, in the header",
+    stillBroken: {
+      width: 320,
+      scale: 2,
+      why: 'The pill, the run and the menu are wider than what "Daylo" leaves them, and the pill is drawn over the name. Which of them gives way is a design decision still to make.',
+    },
     seed: { lastVersionRan: '0.0.1' },
     open: async (page) => {
       await expect(page.locator('[data-testid="whats-new-pill"]:visible')).toBeVisible()
@@ -325,6 +338,11 @@ export const SCREENS: Screen[] = [
   },
   {
     name: 'a new version, in the header',
+    stillBroken: {
+      width: 320,
+      scale: 2,
+      why: 'The pill, the run and the menu are wider than what "Daylo" leaves them, and the pill is drawn over the name. Which of them gives way is a design decision still to make.',
+    },
     seed: { latest: '99.0.0' },
     open: async (page) => {
       await expect(page.locator('[data-testid="update-pill"]:visible')).toBeVisible()

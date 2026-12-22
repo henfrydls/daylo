@@ -135,8 +135,10 @@ export function ExportModal({ isOpen, onClose }: ExportModalProps) {
               onChange={() => setFormat('json')}
               className="app-radio mt-0.5"
             />
-            <div className="flex-1">
-              <div className="flex items-center gap-2">
+            <div className="min-w-0 flex-1">
+              {/* flex-wrap: with the phone's text at 200%, "Recommended" goes under JSON
+                  instead of past the edge of the dialog. */}
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                 <span className="font-medium text-gray-900">JSON</span>
                 <span className="text-xs bg-emerald-100 text-emerald-700 px-2 py-0.5 rounded-full">
                   Recommended
@@ -157,7 +159,7 @@ export function ExportModal({ isOpen, onClose }: ExportModalProps) {
               onChange={() => setFormat('csv')}
               className="app-radio mt-0.5"
             />
-            <div className="flex-1">
+            <div className="min-w-0 flex-1">
               <span className="font-medium text-gray-900">CSV</span>
               <p className="text-sm text-gray-500 mt-0.5">
                 For Excel or Google Sheets. Cannot be imported back into Daylo.
