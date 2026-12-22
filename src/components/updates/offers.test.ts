@@ -2,9 +2,8 @@ import { describe, it, expect } from 'vitest'
 import { isOffer } from './offers'
 
 /**
- * Which of the card's states are an offer, which is what waits behind the card that says a
- * write failed (#225). The rest narrate something under way or how it went, and stay.
- * `download` is the loose APK's, which App never draws as a card, so it is pinned here.
+ * Which states are an offer, which is the pill in the header (#325). The rest narrate
+ * something under way or how it went, in the card above the calendar.
  */
 describe('isOffer', () => {
   it('is an offer for Update, the downloads page and the APK download', () => {

@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { useCalendarStore, STORAGE_KEY } from './index'
 import { useSaveNotice } from './saveNotice'
+import { useRescueStore } from './rescue'
 import { personFirstDay } from '../lib/firstDay'
 import { renderHook } from '@testing-library/react'
 import { useToday } from '../lib/today'
@@ -498,12 +499,23 @@ describe('starting a new day', () => {
   it('gives the new session to the notice still on screen', () => {
     useCalendarStore.setState({ _offerThisSession: 'reminder', _tickedThisSession: true })
 
-    useCalendarStore.getState().startNewDay('2026-12-01', 'whats-new')
-    expect(useCalendarStore.getState()._offerThisSession).toBe('whats-new')
+    useCalendarStore.getState().startNewDay('2026-12-01', 'reminder')
+    expect(useCalendarStore.getState()._offerThisSession).toBe('reminder')
     expect(useCalendarStore.getState()._tickedThisSession).toBe(false)
 
     useCalendarStore.getState().startNoticeSession('rating')
     expect(useCalendarStore.getState()._offerThisSession).toBe('rating')
+  })
+
+  // The visits the update pill counts (#325) are these sessions, and a launch is one too.
+  it('starts a new visit on a new day and on coming back after half an hour away', () => {
+    useCalendarStore.setState({ _visit: 4 })
+
+    useCalendarStore.getState().startNewDay('2026-12-01')
+    expect(useCalendarStore.getState()._visit).toBe(5)
+
+    useCalendarStore.getState().startNoticeSession()
+    expect(useCalendarStore.getState()._visit).toBe(6)
   })
 
   it('leaves the session to the card that says a write failed while it is up', () => {
@@ -594,6 +606,80 @@ describe('what the store remembers about how long somebody has been here', () =>
     expect(persisted).toHaveProperty('feedbackInviteSeen')
     expect(persisted).not.toHaveProperty('_loggedThisSession')
     expect(persisted).not.toHaveProperty('_offerThisSession')
+  })
+})
+
+// The update pill's count (#325, lib/updatePill.ts): the version and its visits survive a
+// restart, so reopening Daylo is the next visit; which visit was counted does not.
+describe('the visits a newer version is said in the header', () => {
+  beforeEach(() => {
+    useCalendarStore.setState({
+      updateNoticeSeenFor: null,
+      updateNoticeVisits: 0,
+      _updateNoticeCountedIn: null,
+      _visit: 0,
+    })
+  })
+
+  it('counts each visit once, three at most, and starts again for a newer version', () => {
+    const { countUpdateNoticeVisit, startNoticeSession } = useCalendarStore.getState()
+    countUpdateNoticeVisit('1.6.5')
+    countUpdateNoticeVisit('1.6.5')
+    expect(useCalendarStore.getState().updateNoticeVisits).toBe(1)
+
+    startNoticeSession()
+    countUpdateNoticeVisit('1.6.5')
+    startNoticeSession()
+    countUpdateNoticeVisit('1.6.5')
+    startNoticeSession()
+    countUpdateNoticeVisit('1.6.5')
+    expect(useCalendarStore.getState()).toMatchObject({
+      updateNoticeSeenFor: '1.6.5',
+      updateNoticeVisits: 3,
+    })
+
+    countUpdateNoticeVisit('1.6.6')
+    expect(useCalendarStore.getState()).toMatchObject({
+      updateNoticeSeenFor: '1.6.6',
+      updateNoticeVisits: 1,
+    })
+  })
+
+  it('writes the version and the count to disk, and not the visit', () => {
+    const persisted = useCalendarStore.persist.getOptions().partialize!(useCalendarStore.getState())
+
+    expect(persisted).toHaveProperty('updateNoticeSeenFor')
+    expect(persisted).toHaveProperty('updateNoticeVisits')
+    expect(persisted).not.toHaveProperty('_visit')
+    expect(persisted).not.toHaveProperty('_updateNoticeCountedIn')
+  })
+
+  it('opens a copy from before the count, with the count at nothing', async () => {
+    window.dispatchEvent(new Event('pagehide'))
+    localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({ state: { updateNoticeSeenFor: '1.6.4' }, version: 0 })
+    )
+    await useCalendarStore.persist.rehydrate()
+
+    expect(useRescueStore.getState().failure).toBeNull()
+    expect(useCalendarStore.getState()).toMatchObject({
+      updateNoticeSeenFor: '1.6.4',
+      updateNoticeVisits: 0,
+    })
+  })
+
+  it('sends a count that is not a number to the rescue screen', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    window.dispatchEvent(new Event('pagehide'))
+    localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({ state: { updateNoticeVisits: 'two' }, version: 0 })
+    )
+    await useCalendarStore.persist.rehydrate()
+
+    expect(useRescueStore.getState().failure).not.toBeNull()
+    useRescueStore.setState({ failure: null })
   })
 })
 

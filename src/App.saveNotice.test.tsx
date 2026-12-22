@@ -10,8 +10,8 @@ import { COULD_NOT_SAVE } from './store'
 
 /**
  * The card that says a write failed, and its place in front of everything else that
- * interrupts (#225). Mocked at the platform's door as in App.updateSheet.test.tsx, so the
- * update sheet, the card above the calendar, the question with stars and the reminder
+ * interrupts (#225). Mocked at the platform's door as in App.updatePill.test.tsx, so the
+ * update pill, the card that narrates an update, the question with stars and the reminder
  * offer all decide for real.
  */
 
@@ -90,8 +90,8 @@ beforeEach(() => {
   useOpenDialogs.setState({ open: 0 })
   useSaveNotice.setState({ up: false, shown: false })
   useCalendarStore.setState({
-    // This version has run here before: the card that says what changed (#194) is
-    // App.whatsNew.test.tsx's, and would hold back what these tests are about.
+    // This version has run here before: the pill that says what changed (#194) is
+    // App.whatsNew.test.tsx's.
     lastVersionRan: __APP_VERSION__,
     _hasHydrated: true,
     _checkinStart: 'decided',
@@ -108,6 +108,9 @@ beforeEach(() => {
     feedbackInviteSeen: true,
     updatesEnabled: true,
     updateNoticeSeenFor: null,
+    updateNoticeVisits: 0,
+    _updateNoticeCountedIn: null,
+    _visit: 0,
   })
 })
 
@@ -561,7 +564,10 @@ describe('the focus, when it is closed', () => {
 })
 
 describe('in front of everything else that interrupts', () => {
-  it('keeps the update sheet down while it is up, and for the rest of the session', async () => {
+  // The pill in the header is not a notice (#325): the card is drawn over the header while
+  // it is up, and the pill is under it, where it was, and still there when the card goes.
+  // Nothing opens by itself.
+  it('leaves the update pill where it is, under it, and opens no sheet', async () => {
     const release = holdTheManifest()
     render(<App />)
     await settle()
@@ -569,14 +575,14 @@ describe('in front of everything else that interrupts', () => {
     await release()
 
     expect(card()).toBeInTheDocument()
+    expect(screen.getAllByTestId('update-pill')).not.toEqual([])
     expect(sheet()).not.toBeInTheDocument()
 
     await userEvent.click(within(card()!).getByRole('button', { name: 'Dismiss' }))
     await pastTheLeaving()
 
+    expect(screen.getAllByTestId('update-pill')).not.toEqual([])
     expect(sheet()).not.toBeInTheDocument()
-    expect(menuButton()).toHaveAccessibleName('More options, update available')
-    expect(useCalendarStore.getState().updateNoticeSeenFor).toBeNull()
   })
 
   it('keeps the question with stars from opening, and from following it', async () => {
@@ -642,7 +648,7 @@ describe('in front of everything else that interrupts', () => {
   })
 })
 
-describe('on a desktop, with the update card up', () => {
+describe('on a desktop, with a newer version out', () => {
   beforeEach(() => {
     platform.source = null
     platform.format = 'appimage'
@@ -654,63 +660,26 @@ describe('on a desktop, with the update card up', () => {
     })
   })
 
-  // Closing a notice does not bring up another one behind it in the same session: the offer
-  // that waited behind the save card stays down until the next launch. Settings still has
-  // it. Absence is read only after the card is gone and the leaving is over, so it is not
-  // read in the same tick as the click, before anything could have come back.
-  it('takes the place of the update card while it is up, and does not give it back in that session', async () => {
+  // The offer used to be a card in the page that the save card took down: everything
+  // under it went up 86 pixels. It is a pill in the header now (#325), and stays.
+  it('takes nothing out of the page, and leaves the pill in the header', async () => {
     render(<App />)
-    await screen.findByTestId('update-notice')
+    await screen.findAllByTestId('update-pill')
     writeFailed()
 
     expect(await screen.findByTestId('save-notice')).toBeInTheDocument()
-    expect(screen.queryByTestId('update-notice')).not.toBeInTheDocument()
+    expect(screen.getAllByTestId('update-pill')).not.toEqual([])
 
     await userEvent.click(within(card()!).getByRole('button', { name: 'Dismiss' }))
     await waitFor(() => expect(card()).not.toBeInTheDocument())
     await pastTheLeaving()
 
+    expect(screen.getAllByTestId('update-pill')).not.toEqual([])
     expect(screen.queryByTestId('update-notice')).not.toBeInTheDocument()
   })
 
-  // A copy the updater will not replace (here a .deb) is offered the downloads page instead.
-  // That is an offer too, and waits behind the save card like "Update" does, and does not
-  // come back once it is closed.
-  it('keeps the offer of the downloads page behind it, and does not give it back in that session', async () => {
-    platform.format = 'deb'
-    render(<App />)
-    expect(await screen.findByTestId('update-notice')).toHaveTextContent(
-      'Get it from the downloads page'
-    )
-    writeFailed()
-
-    expect(await screen.findByTestId('save-notice')).toBeInTheDocument()
-    expect(screen.queryByTestId('update-notice')).not.toBeInTheDocument()
-
-    await userEvent.click(within(card()!).getByRole('button', { name: 'Dismiss' }))
-    await waitFor(() => expect(card()).not.toBeInTheDocument())
-    await pastTheLeaving()
-
-    expect(screen.queryByTestId('update-notice')).not.toBeInTheDocument()
-  })
-
-  // The other way the card goes: a write that went through takes it down by itself. That
-  // is a notice closing too, and the offer stays down the same way.
-  it('does not give the offer back when the card goes by itself either', async () => {
-    render(<App />)
-    await screen.findByTestId('update-notice')
-    writeFailed()
-    expect(await screen.findByTestId('save-notice')).toBeInTheDocument()
-
-    act(() => useSaveNotice.getState().close())
-    await waitFor(() => expect(card()).not.toBeInTheDocument())
-    await pastTheLeaving()
-
-    expect(screen.queryByTestId('update-notice')).not.toBeInTheDocument()
-  })
-
-  // What stays down is the card's offer, not the update: Update in Settings still takes it,
-  // and the card comes up to say how it goes, because that is narrating, not offering.
+  // Update in Settings takes it under the card too, and the narrating card comes up to say
+  // how it goes.
   it('still lets the update be taken from Settings once the card is closed', async () => {
     check.mockResolvedValue({
       version: '1.6.2',
@@ -721,7 +690,7 @@ describe('on a desktop, with the update card up', () => {
       install: vi.fn(),
     })
     render(<App />)
-    await screen.findByTestId('update-notice')
+    await screen.findAllByTestId('update-pill')
     writeFailed()
     await userEvent.click(
       within(await screen.findByTestId('save-notice')).getByRole('button', { name: 'Dismiss' })
@@ -738,10 +707,10 @@ describe('on a desktop, with the update card up', () => {
     )
   })
 
-  // Only the offer waits behind it. Once an update is being taken the card is narrating
-  // something that is happening, and "Daylo will close and open again" hidden behind it
-  // would be the app restarting without a word, losing what Export was there to save.
-  it('stands beside the update card while the update downloads, installs and asks to restart', async () => {
+  // Once an update is being taken the card above the calendar is narrating something that
+  // is happening, and "Daylo will close and open again" hidden behind the save card would
+  // be the app restarting without a word, losing what Export was there to save.
+  it('stands beside the card that narrates the update as it downloads, installs and asks to restart', async () => {
     let downloaded = () => {}
     let installed = () => {}
     check.mockResolvedValue({
@@ -753,13 +722,13 @@ describe('on a desktop, with the update card up', () => {
       install: () => new Promise<void>((resolve) => (installed = resolve)),
     })
     render(<App />)
-    await screen.findByTestId('update-notice')
+    await screen.findAllByTestId('update-pill')
     writeFailed()
     expect(await screen.findByTestId('save-notice')).toBeInTheDocument()
     expect(screen.queryByTestId('update-notice')).not.toBeInTheDocument()
 
-    // The card's Update is behind the save card, so it is taken from Settings, which
-    // closes to show the progress.
+    // The pill is under the save card, so it is taken from Settings, which closes to show
+    // the progress.
     await userEvent.click(screen.getAllByTestId('settings-button')[0])
     await userEvent.click(await screen.findByTestId('settings-update'))
 

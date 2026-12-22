@@ -495,8 +495,8 @@ test.describe('the check-in, with nothing on the screen about it', () => {
     // Somebody who has used Daylo for three weeks, from a version before the check-in:
     // nothing stored about it at all. Past the invitation's week, and already asked about
     // the reminder, so nothing else is owed ahead of it. And not on the first launch of a
-    // new version, whose card that says what changed (#194) would hold the invitation for
-    // the next launch: that rule is App.whatsNew.test.tsx's, and this test is the check-in's.
+    // new version, whose pill that says what changed (#194) is App.whatsNew.test.tsx's:
+    // this test is the check-in's.
     await page.addInitScript((lastVersionRan) => {
       if (sessionStorage.getItem('seeded')) return
       sessionStorage.setItem('seeded', '1')

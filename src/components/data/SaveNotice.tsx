@@ -213,8 +213,9 @@ export function SaveNotice({ onExport }: SaveNoticeProps) {
         className="pointer-events-auto mx-auto max-w-md rounded-xl border border-amber-200 bg-amber-50 px-2 py-2 shadow-lg sm:px-5 sm:py-4 sm:max-lg:mx-0 sm:max-lg:max-w-xs"
       >
         <div className="flex min-h-7 items-start gap-2 sm:gap-3">
-          {/* It looks like the update card, so it tells itself apart by the shape of its
-              icon and by its colour: a warning triangle on amber, not a white card. */}
+          {/* It looks like the card that narrates an update, so it tells itself apart by the
+              shape of its icon and by its colour: a warning triangle on amber, not a white
+              card. */}
           <WarningIcon className="h-5 w-5 shrink-0 text-amber-700" aria-hidden="true" />
           <p className="min-w-0 flex-1 text-sm text-gray-600">
             <span id="save-notice-text" className="font-medium text-gray-900">

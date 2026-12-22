@@ -9,14 +9,13 @@ export const THIS_VERSION: string = JSON.parse(readFileSync('package.json', 'utf
 /**
  * Playwright's `test`, with this version written down as having run already.
  *
- * Since 1.6.3 the first launch of a new version says what changed (#194), and while that
- * card is up nothing else puts itself: no question with stars, no reminder offer, no APK
- * sheet. Data seeded without `lastVersionRan` reads as a copy from 1.6.2 or older, so every
- * test that seeds would be that first launch, and the surfaces it is about would wait for
- * a next launch that never comes.
+ * Since 1.6.3 the first launch of a new version says what changed (#194), in a pill in the
+ * header since #325. Data seeded without `lastVersionRan` reads as a copy from 1.6.2 or
+ * older, so every test that seeds would be that first launch, with a pill in the header
+ * that the test is not about.
  *
  * So a seeded state with no `lastVersionRan` gets this version, as it is written. A seed
- * that names one (the card's own tests, or one that wants the card) is left as it is, and
+ * that names one (the pill's own tests, or one that wants the pill) is left as it is, and
  * so is everything the app writes, which always carries the field once it has run.
  */
 export const test = base.extend<{ thisVersionRan: void }>({
