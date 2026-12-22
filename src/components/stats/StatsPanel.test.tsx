@@ -74,7 +74,8 @@ describe('what the panel no longer says', () => {
     show(['2026-03-04'])
 
     const card = screen.getByText('Longest Streak').parentElement
-    expect(card?.className).toContain('col-span-2')
+    // col-span-full: all two columns, and the one column a tight panel falls to.
+    expect(card?.className).toContain('col-span-full')
   })
 })
 
