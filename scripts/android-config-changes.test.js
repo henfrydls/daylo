@@ -7,8 +7,8 @@ import { fileURLToPath } from 'url'
  * Daylo's Rust side does not survive Android recreating the activity: the process aborts
  * on a destroyed mutex. So every setting a person can change with Daylo open has to be in
  * the activity's configChanges, which tells Android the activity handles it in place.
- * Changing the screen size (density) and the text size (fontScale) were missing, and either
- * one closed Daylo (seen on a Galaxy S24+ on 2026-12-22, density 420 to 480).
+ * The screen size (density) was missing, and changing it closed Daylo (seen on a Galaxy
+ * S24+ on 2026-12-22, density 420 to 480). The text size (fontScale) was missing too.
  */
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 const read = (path) => readFileSync(join(root, path), 'utf8')

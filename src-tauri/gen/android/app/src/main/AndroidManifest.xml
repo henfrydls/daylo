@@ -28,8 +28,9 @@
         android:usesCleartextTraffic="${usesCleartextTraffic}">
         <!-- Every change listed here is handled in place instead of by recreating the
              activity. Daylo's Rust side does not survive a recreated activity: the process
-             aborts on a destroyed mutex. density and fontScale were missing, so changing the
-             screen size or the text size in Android's settings with Daylo open closed it.
+             aborts on a destroyed mutex. density was missing, so changing the screen size in
+             Android's settings with Daylo open closed it. fontScale (the text size) was
+             missing too and is a change of the same kind.
              The new text size is passed to the WebView in MainActivity.onConfigurationChanged,
              since the WebView reads it only when it is created. -->
         <activity
