@@ -1,5 +1,6 @@
 package com.daylo.app
 
+import android.content.res.Configuration
 import android.os.Bundle
 import android.webkit.JavascriptInterface
 import android.webkit.WebView
@@ -12,6 +13,9 @@ class MainActivity : TauriActivity() {
   // in a WebView at device width): top, bottom, left, right. Written on the UI thread, read
   // on the JavaBridge thread, so the array is replaced, never changed in place.
   @Volatile private var covered = floatArrayOf(0f, 0f, 0f, 0f)
+
+  // The page, for the text size. Set and read on the UI thread only.
+  private var page: WebView? = null
 
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
@@ -41,6 +45,7 @@ class MainActivity : TauriActivity() {
   // The insets are passed on untouched, which is how a newer WebView still fills env().
   override fun onWebViewCreate(webView: WebView) {
     super.onWebViewCreate(webView)
+    page = webView
     webView.addJavascriptInterface(SystemBars(), "DayloSystemBars")
     ViewCompat.setOnApplyWindowInsetsListener(webView) { view, insets ->
       val density = resources.displayMetrics.density
@@ -66,6 +71,17 @@ class MainActivity : TauriActivity() {
       ViewCompat.onApplyWindowInsets(view, insets)
     }
     ViewCompat.requestApplyInsets(webView)
+  }
+
+  // fontScale is in the manifest's configChanges, so the activity is not recreated when the
+  // text size changes in Android's settings (recreating it closes Daylo). The WebView takes
+  // the text size from the system only when it is created, as its text zoom, so without this
+  // the page would keep the old size until Daylo was opened again. This is the same number
+  // the WebView would have started with, so nothing is counted twice.
+  override fun onConfigurationChanged(newConfig: Configuration) {
+    super.onConfigurationChanged(newConfig)
+    val zoom = Math.round(newConfig.fontScale * 100)
+    page?.let { if (it.settings.textZoom != zoom) it.settings.textZoom = zoom }
   }
 
   /** Four numbers and nothing else: nothing on this object takes an argument or acts. */

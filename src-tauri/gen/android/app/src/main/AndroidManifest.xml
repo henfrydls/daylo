@@ -26,8 +26,14 @@
         android:label="@string/app_name"
         android:theme="@style/Theme.activity_tracker"
         android:usesCleartextTraffic="${usesCleartextTraffic}">
+        <!-- Every change listed here is handled in place instead of by recreating the
+             activity. Daylo's Rust side does not survive a recreated activity: the process
+             aborts on a destroyed mutex. density and fontScale were missing, so changing the
+             screen size or the text size in Android's settings with Daylo open closed it.
+             The new text size is passed to the WebView in MainActivity.onConfigurationChanged,
+             since the WebView reads it only when it is created. -->
         <activity
-            android:configChanges="orientation|keyboardHidden|keyboard|screenSize|locale|smallestScreenSize|screenLayout|uiMode"
+            android:configChanges="orientation|keyboardHidden|keyboard|screenSize|locale|smallestScreenSize|screenLayout|uiMode|density|fontScale"
             android:launchMode="singleTask"
             android:label="@string/main_activity_title"
             android:name=".MainActivity"
