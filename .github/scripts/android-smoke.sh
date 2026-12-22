@@ -193,6 +193,14 @@ echo "::group::Install"
 adb install -r "$APK"
 echo "::endgroup::"
 
+# Which change made Android recreate the activity, if one did. The window manager says it
+# in a line that starts "Checking to restart" and names changed={...} and not-handles={...},
+# but only with this logging turned on. A run on 2026-12-22 relaunched Daylo's activity
+# right after the start and stayed blank, and the log could not say why. Images where the
+# command does not exist go on without it.
+adb shell wm logging enable-text WM_DEBUG_CONFIGURATION >/dev/null 2>&1 \
+  || echo "::notice::This image cannot log why an activity is recreated."
+
 # From here on, everything in the log belongs to this run.
 adb logcat -c
 # The phone's own clock, not the runner's: the exit records below are stamped by the
