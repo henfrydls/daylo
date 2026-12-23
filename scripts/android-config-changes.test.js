@@ -72,6 +72,7 @@ describe('the main activity is not recreated by a change in Android settings', (
     'fontScale',
     'fontWeightAdjustment',
     'layoutDirection',
+    'assetsPaths',
     'orientation',
     'screenSize',
     'uiMode',
