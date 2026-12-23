@@ -117,10 +117,10 @@ You can check by hand, or stop the automatic check, from the menu under **Check 
 
 The desktop installers are not code-signed yet, so your operating system will warn you the first time you open Daylo. **The Microsoft Store version does not: Microsoft signs it, so Windows installs it without a warning.** If you use the installer instead:
 
-- **Windows** shows "Windows protected your PC". Click **More info**, then **Run anyway**. On a work-managed PC that button can be hidden by policy; ask your administrator.
+- **Windows** may block or remove the installer version. We recommend getting Daylo from the [Microsoft Store](https://apps.microsoft.com/detail/9NJM37WMMC5Z) instead.
 - **macOS** will say it could not verify the app the first time. Click **Done** (not Move to Trash), then go to **System Settings → Privacy & Security**, scroll down and click **Open Anyway** next to Daylo, then enter your password. The button appears for about an hour after your first attempt to open the app; if it's gone, try opening Daylo again first. On macOS 15 and later, right-click → Open no longer bypasses this.
 
-The warning means "unknown publisher", not "unsafe". Every release is built by GitHub Actions from this repository; the [Actions](../../actions) tab shows the run that produced it, and `SHA256SUMS.txt` lets you confirm the file you downloaded is the one it built.
+On macOS, the warning means "unknown publisher", not "unsafe". Every release is built by GitHub Actions from this repository; the [Actions](../../actions) tab shows the run that produced it, and `SHA256SUMS.txt` lets you confirm the file you downloaded is the one it built.
 
 ### Android App
 
