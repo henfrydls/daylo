@@ -472,11 +472,12 @@ still_there() {
     echo "::error::After $what a tap on Today did not open the day sheet."
     exit 1
   fi
-  # Back closes the sheet. Asked again a few times: on a slow emulator the first press
-  # can arrive while the sheet is still coming up.
+  # A tap on the shade above the sheet closes it. Not Back: on Android, Back leaves Daylo
+  # for the home screen even with a sheet open. Asked again a few times, since on a slow
+  # emulator the first tap can arrive while the sheet is still coming up.
   local closed=""
   for _ in 1 2 3; do
-    adb shell input keyevent KEYCODE_BACK
+    adb shell input tap 540 250
     sleep 2
     adb shell screencap -p /data/local/tmp/touch.png
     adb pull /data/local/tmp/touch.png "$TOUCH_AFTER" > /dev/null
@@ -486,7 +487,7 @@ still_there() {
     fi
   done
   if [ -z "$closed" ]; then
-    echo "::error::After $what the day sheet opened but Back did not close it."
+    echo "::error::After $what the day sheet opened but a tap on its shade did not close it."
     exit 1
   fi
 }
