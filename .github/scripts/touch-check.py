@@ -5,7 +5,7 @@ android-smoke.sh.
   touch-check.py where <shot.png>        prints "x y", the middle of the Today bar, and
                                          fails if there is none, or if it runs off the
                                          right edge (the page is wider than the screen)
-  touch-check.py moved <before> <after>  exits 0 if the screen changed below the status bar
+  touch-check.py shaded <shot.png>       exits 0 if a sheet's shade is over the page
 
 The Today bar is found by its fill, emerald-50, which nothing else on the first day uses
 in a block that size. Tapping it opens the day sheet, which changes most of the screen,
@@ -48,6 +48,18 @@ def where(path: str) -> int:
     return 0
 
 
+def shaded(path: str) -> int:
+    """The header under the status bar is white; under a sheet's shade it is grey."""
+    image = Image.open(path).convert("L")
+    width, _ = image.size
+    band = image.crop((0, STATUS_BAR + 20, width, STATUS_BAR + 120))
+    histogram = band.histogram()
+    total = sum(histogram)
+    mean = sum(value * count for value, count in enumerate(histogram)) / total
+    print(f"header brightness {mean:.0f}")
+    return 0 if mean < 200 else 1
+
+
 def moved(before: str, after: str) -> int:
     a = Image.open(before).convert("RGB")
     b = Image.open(after).convert("RGB")
@@ -65,6 +77,8 @@ def moved(before: str, after: str) -> int:
 if __name__ == "__main__":
     if sys.argv[1] == "where":
         sys.exit(where(sys.argv[2]))
+    if sys.argv[1] == "shaded":
+        sys.exit(shaded(sys.argv[2]))
     if sys.argv[1] == "moved":
         sys.exit(moved(sys.argv[2], sys.argv[3]))
     sys.exit(2)

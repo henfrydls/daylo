@@ -460,15 +460,15 @@ still_there() {
     exit 1
   fi
   cp "$SHOT" "$TOUCH_BEFORE"
-  # The tap has to open the day sheet, whose shade dims the Today bar: the bar's own fill
-  # is no longer on the screen. A frozen page, or one laid out for another width so the
-  # tap lands elsewhere, leaves it there.
+  # The tap has to open the day sheet, whose shade greys the header. A frozen page, one
+  # laid out for another width so that the tap lands elsewhere, or one laid out for another
+  # height so that the sheet opens below the screen, leaves the header white.
   # shellcheck disable=SC2086
   adb shell input tap $xy
   sleep 3
   adb shell screencap -p /data/local/tmp/touch.png
   adb pull /data/local/tmp/touch.png "$TOUCH_AFTER" > /dev/null
-  if python3 .github/scripts/touch-check.py where "$TOUCH_AFTER" > /dev/null; then
+  if ! python3 .github/scripts/touch-check.py shaded "$TOUCH_AFTER" > /dev/null; then
     echo "::error::After $what a tap on Today did not open the day sheet."
     exit 1
   fi
@@ -481,7 +481,7 @@ still_there() {
     sleep 2
     adb shell screencap -p /data/local/tmp/touch.png
     adb pull /data/local/tmp/touch.png "$TOUCH_AFTER" > /dev/null
-    if python3 .github/scripts/touch-check.py where "$TOUCH_AFTER" > /dev/null; then
+    if ! python3 .github/scripts/touch-check.py shaded "$TOUCH_AFTER" > /dev/null; then
       closed=yes
       break
     fi
@@ -490,7 +490,12 @@ still_there() {
     echo "::error::After $what the day sheet opened but a tap on its shade did not close it."
     exit 1
   fi
+  # The page can be left scrolled down when the sheet closes. Back to the top, where the
+  # next check looks for Today.
+  adb shell input swipe 540 700 540 1700 200
+  sleep 2
 }
+
 setting_change() {
   local name="$1" make="$2" undo="$3" pid
   pid=$(adb shell pidof "$PKG" | tr -d '\r')
