@@ -60,11 +60,15 @@ export function StatsPanel() {
 
   return (
     <div
-      className="bg-white rounded-xl border border-gray-200 p-3 sm:p-4"
+      className="@container bg-white rounded-xl border border-gray-200 p-3 sm:p-4"
       data-testid="stats-panel"
     >
       <h2 className="text-base sm:text-lg font-semibold text-gray-900 mb-3 sm:mb-4">Statistics</h2>
-      <div className="grid grid-cols-2 gap-2 sm:gap-4">
+      {/* Two columns, and one when the grid is under 9.5 times the text size across:
+          with the phone's text at 200% on a 320px screen "completion" was wider than its
+          card. At normal size the grid is wider than that everywhere, the sidebar of a
+          1024px window included. */}
+      <div className="grid grid-cols-2 @max-[9.5em]:grid-cols-1 gap-2 sm:gap-4">
         {/* Each card says what period it covers, and now the layout says it too: the two
             that follow the year on screen sit together on the first row, and the one about
             the person takes the width below them. The current run left for the header in
@@ -91,7 +95,7 @@ export function StatsPanel() {
           label="Longest Streak"
           value={stats.longestStreak}
           subtitle="all time"
-          className="col-span-2"
+          className="col-span-full"
         />
       </div>
     </div>

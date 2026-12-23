@@ -193,6 +193,14 @@ echo "::group::Install"
 adb install -r "$APK"
 echo "::endgroup::"
 
+# Which change made Android recreate the activity, if one did. The window manager says it
+# in a line that starts "Checking to restart" and names changed={...} and not-handles={...},
+# but only with this logging turned on. A run on 2026-12-22 relaunched Daylo's activity
+# right after the start and stayed blank, and the log could not say why. Images where the
+# command does not exist go on without it.
+adb shell wm logging enable-text WM_DEBUG_CONFIGURATION >/dev/null 2>&1 \
+  || echo "::notice::This image cannot log why an activity is recreated."
+
 # From here on, everything in the log belongs to this run.
 adb logcat -c
 # The phone's own clock, not the runner's: the exit records below are stamped by the
@@ -418,3 +426,94 @@ while :; do
 done
 
 echo "Daylo installed, started, stayed up, and painted its own colours."
+
+# Settings a person can change with Daylo open. Android recreates the activity for any
+# change it is not told the activity handles (android:configChanges in the manifest), and
+# Daylo's Rust side does not survive that: the process aborts on a destroyed mutex. On
+# 2026-12-22 the screen size, bold text, the app's language and another system font each
+# closed Daylo this way, on a Galaxy S24+ or on this emulator (run 51199961211). Each change
+# here is made and undone with Daylo open, and after each one Daylo has to be the same
+# process, still painted, laid out no wider than the screen, and still opening the day sheet
+# when its Today bar is tapped. Staying alive is not enough: a page left blank or frozen is
+# the same failure seen from outside.
+#
+# The system font comes as a resource overlay (CONFIG_ASSETS_PATHS), which assetsPaths in
+# the manifest covers. Checked on this API 34 image only.
+TOUCH_BEFORE="touch-before.png"
+TOUCH_AFTER="touch-after.png"
+still_there() {
+  local what="$1" pid="$2" now xy
+  now=$(adb shell pidof "$PKG" | tr -d '\r' || true)
+  if [ "$now" != "$pid" ]; then
+    capture
+    echo "::error::Daylo was process ${pid:-none} before $what and is ${now:-gone} after it."
+    grep -E "Checking to restart|FORTIFY|Fatal signal" "$LOG" | head -5 || true
+    exit 1
+  fi
+  capture
+  if ! python3 .github/scripts/screen-check.py "$SHOT" > /dev/null; then
+    echo "::error::Daylo is still running after $what, but its page is not painted."
+    exit 1
+  fi
+  if ! xy=$(python3 .github/scripts/touch-check.py where "$SHOT"); then
+    echo "::error::After $what Daylo is painted but not laid out right: $xy"
+    exit 1
+  fi
+  cp "$SHOT" "$TOUCH_BEFORE"
+  # The tap has to open the day sheet, whose shade greys the header. A frozen page, one
+  # laid out for another width so that the tap lands elsewhere, or one laid out for another
+  # height so that the sheet opens below the screen, leaves the header white.
+  # shellcheck disable=SC2086
+  adb shell input tap $xy
+  sleep 3
+  adb shell screencap -p /data/local/tmp/touch.png
+  adb pull /data/local/tmp/touch.png "$TOUCH_AFTER" > /dev/null
+  if ! python3 .github/scripts/touch-check.py shaded "$TOUCH_AFTER" > /dev/null; then
+    echo "::error::After $what a tap on Today did not open the day sheet."
+    exit 1
+  fi
+  # A tap on the shade above the sheet closes it. Not Back: on Android, Back leaves Daylo
+  # for the home screen even with a sheet open. Asked again a few times, since on a slow
+  # emulator the first tap can arrive while the sheet is still coming up.
+  local closed=""
+  for _ in 1 2 3; do
+    adb shell input tap 540 250
+    sleep 2
+    adb shell screencap -p /data/local/tmp/touch.png
+    adb pull /data/local/tmp/touch.png "$TOUCH_AFTER" > /dev/null
+    if ! python3 .github/scripts/touch-check.py shaded "$TOUCH_AFTER" > /dev/null; then
+      closed=yes
+      break
+    fi
+  done
+  if [ -z "$closed" ]; then
+    echo "::error::After $what the day sheet opened but a tap on its shade did not close it."
+    exit 1
+  fi
+  # The page can be left scrolled down when the sheet closes. Back to the top, where the
+  # next check looks for Today.
+  adb shell input swipe 540 700 540 1700 200
+  sleep 2
+}
+
+setting_change() {
+  local name="$1" make="$2" undo="$3" pid
+  pid=$(adb shell pidof "$PKG" | tr -d '\r')
+  echo "::group::$name with Daylo open"
+  adb shell "$make"
+  sleep 8
+  still_there "$name" "$pid"
+  adb shell "$undo"
+  sleep 8
+  still_there "$name, undone" "$pid"
+  echo "$name: same process ($pid), painted, and it took a tap, both ways."
+  echo "::endgroup::"
+}
+setting_change "screen size" "wm density 480" "wm density reset"
+setting_change "font size" "settings put system font_scale 1.3" "settings put system font_scale 1.0"
+setting_change "bold text" "settings put secure font_weight_adjustment 300" "settings put secure font_weight_adjustment 0"
+setting_change "app language" "cmd locale set-app-locales $PKG --locales es-ES" "cmd locale set-app-locales $PKG --locales en-US"
+# Another system font comes as a resource overlay. The emulator image has this one.
+setting_change "system font" "cmd overlay enable com.android.theme.font.notoserifsource" "cmd overlay disable com.android.theme.font.notoserifsource"
+setting_change "dark theme" "cmd uimode night yes" "cmd uimode night no"
+echo "Daylo stayed open through every settings change it says it handles."
