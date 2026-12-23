@@ -130,7 +130,10 @@ export function emulateTextZoom(scale: number) {
   body.textContent = `:root { --webview-zoom: ${scale}; } body { font-size: calc(1rem * var(--webview-zoom)); }`
   new MutationObserver(() => {
     if (!body.isConnected && document.head) document.head.prepend(body)
-    if (document.documentElement && !document.documentElement.style.getPropertyValue('--webview-zoom')) {
+    if (
+      document.documentElement &&
+      !document.documentElement.style.getPropertyValue('--webview-zoom')
+    ) {
       document.documentElement.style.setProperty('--webview-zoom', String(webviewZoom))
     }
     sweep()
@@ -814,6 +817,13 @@ export async function zoomText(page: Page, scale: number) {
     scale
   )
   await settle(page)
+  // The text is at that size, whoever applies it: the WebView, or the page once it has
+  // taken over. A page that took over and did not multiply its sizes would draw text at
+  // 100% and pass every check below without having been tested at all.
+  expect(
+    await page.evaluate(() => parseFloat(getComputedStyle(document.body).fontSize)),
+    `the body's text at ${scale * 100}%`
+  ).toBeCloseTo(16 * scale, 1)
 }
 
 export async function openAt(page: Page, screen: Screen, scale: number) {

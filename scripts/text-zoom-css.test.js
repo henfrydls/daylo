@@ -7,9 +7,7 @@ const run = (css) => postcss([textZoom()]).process(css, { from: undefined }).css
 describe('the text size, applied by the page', () => {
   it('multiplies a font size given in px, rem or pt', () => {
     expect(run('.a{font-size:10px}')).toBe('.a{font-size:calc(10px * var(--text-zoom, 1))}')
-    expect(run('.a{font-size:.875rem}')).toBe(
-      '.a{font-size:calc(.875rem * var(--text-zoom, 1))}'
-    )
+    expect(run('.a{font-size:.875rem}')).toBe('.a{font-size:calc(.875rem * var(--text-zoom, 1))}')
     expect(run('.a{font-size:12pt}')).toBe('.a{font-size:calc(12pt * var(--text-zoom, 1))}')
   })
 
@@ -25,7 +23,11 @@ describe('the text size, applied by the page', () => {
   })
 
   it('leaves the size of the root, which is what rem means', () => {
-    for (const css of ['html{font-size:16px}', ':root{font-size:16px}', 'html,:host{font-size:16px}']) {
+    for (const css of [
+      'html{font-size:16px}',
+      ':root{font-size:16px}',
+      'html,:host{font-size:16px}',
+    ]) {
       expect(run(css)).toBe(css)
     }
   })
