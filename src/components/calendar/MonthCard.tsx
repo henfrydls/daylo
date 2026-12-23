@@ -86,7 +86,7 @@ export const MonthCard = memo(function MonthCard({
     <button
       type="button"
       onClick={() => onSelect(month)}
-      className="flex flex-col p-3 rounded-xl bg-white border border-gray-200 hover:border-emerald-300 hover:shadow-sm transition-all active:scale-[0.98] min-h-[44px] text-left w-full"
+      className="@container flex flex-col p-3 rounded-xl bg-white border border-gray-200 hover:border-emerald-300 hover:shadow-sm transition-all active:scale-[0.98] min-h-[44px] text-left w-full"
       aria-label={
         figure
           ? `${MONTHS[month]} ${year}: ${figure.daysDone} of ${figure.daysCounted} days active, ${figure.percentage}%. Tap to view month.`
@@ -96,7 +96,7 @@ export const MonthCard = memo(function MonthCard({
     >
       {/* Header: Month name + stats */}
       <div
-        className="flex items-center justify-between gap-1 mb-2 w-full"
+        className="flex @max-[3em]:flex-wrap items-center justify-between gap-x-1 mb-2 w-full"
         data-testid="month-card-header"
       >
         <span className="text-sm font-semibold text-gray-800" data-testid="month-card-name">
@@ -106,7 +106,12 @@ export const MonthCard = memo(function MonthCard({
             does not fit beside the month name, so it used to wrap into it. The count is
             dropped at that width rather than shrunk: the percentage is the part somebody
             reads at a glance, and the grid below already shows the days. Nothing is lost
-            to a screen reader, which gets the full figures from the card's aria-label. */}
+            to a screen reader, which gets the full figures from the card's aria-label.
+            With the phone's text at 200% even the percentage does not fit beside the name,
+            and the row wraps: the figure goes under the name, whole, rather than over the
+            edge of the card. Only in a card under 3 times its text size across, which no
+            phone has at normal size: wrapping at every size broke a full month's line at
+            360px in DejaVu Sans, the font CI draws with. */}
         <span className="text-xs text-gray-500 whitespace-nowrap" data-testid="month-card-stats">
           {/* A month that has not begun has no figure, the same dash as the year's row. */}
           {figure ? (

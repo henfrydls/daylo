@@ -819,7 +819,9 @@ function App() {
                     className="flex items-center justify-between sm:justify-start gap-3"
                     data-testid="app-header"
                   >
-                    <div className="flex items-center gap-3">
+                    {/* shrink-0: the name stays whole; the pill and then the run give way
+                        beside it (NoticePill's and StreakChip's `fit`). */}
+                    <div className="flex shrink-0 items-center gap-3">
                       <h1 className="text-lg sm:text-xl font-semibold text-gray-900">
                         Daylo
                         {/* Between 768 and 1024px a pill and the subtitle do not both fit:
@@ -848,7 +850,10 @@ function App() {
                       {headerControl('p-2.5')}
                     </div>
                   </div>
-                  <div className="flex items-center justify-between sm:justify-end gap-3">
+                  {/* flex-wrap: with the phone's text at 200% on a 320px screen, Year,
+                      Month and Activities are wider than the row, and Activities was cut at
+                      the right edge. Now it goes under them, still at the right. */}
+                  <div className="flex flex-wrap items-center justify-between sm:justify-end gap-3">
                     {/* Before the toggle, so that nothing in the bar moves when it comes. */}
                     {noticePill === null ? null : (
                       <div className="hidden sm:flex">{noticePill}</div>
@@ -860,7 +865,7 @@ function App() {
                       <button
                         type="button"
                         onClick={() => setIsBottomSheetOpen(true)}
-                        className="lg:hidden inline-flex items-center gap-2 rounded-lg px-3 min-h-[44px] text-sm font-medium transition-colors border border-gray-200 bg-white text-gray-700 hover:bg-gray-50 active:bg-gray-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-1"
+                        className="max-sm:ml-auto lg:hidden inline-flex items-center gap-2 rounded-lg px-3 min-h-[44px] text-sm font-medium transition-colors border border-gray-200 bg-white text-gray-700 hover:bg-gray-50 active:bg-gray-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-1"
                         aria-haspopup="dialog"
                         aria-expanded={isBottomSheetOpen}
                         data-testid="fab-button"

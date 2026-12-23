@@ -228,8 +228,10 @@ export const YearView = memo(function YearView({ onImport }: YearViewProps) {
   if (isMobile) {
     return (
       <div className="p-4 w-full">
-        {/* Year Navigation */}
-        <div className="flex items-center justify-between mb-4">
+        {/* Year Navigation. flex-wrap: with the phone's text at 200% on a 320px screen
+            Today does not fit beside the year and its arrows, and was cut at the edge. It
+            goes under them then, still at the right. */}
+        <div className="flex flex-wrap items-center justify-between gap-y-2 mb-4">
           <div className="flex items-center gap-3">
             {/* Focusable by script only: where the focus goes after an import from the
                 first day's door, which takes the door and its line away. */}
@@ -285,7 +287,7 @@ export const YearView = memo(function YearView({ onImport }: YearViewProps) {
           </div>
           <button
             onClick={handleToday}
-            className="min-h-[44px] px-4 text-sm font-medium text-gray-600 hover:bg-gray-100 hover:text-gray-800 rounded-lg transition-colors border border-gray-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-1"
+            className="ml-auto min-h-[44px] px-4 text-sm font-medium text-gray-600 hover:bg-gray-100 hover:text-gray-800 rounded-lg transition-colors border border-gray-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-1"
             aria-label="Go to today"
             hidden={doorIsToday}
           >

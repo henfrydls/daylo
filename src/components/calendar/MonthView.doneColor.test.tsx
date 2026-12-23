@@ -163,9 +163,28 @@ describe('the dots', () => {
   it('keep two dots on a phone up to eleven, with "+9"', () => {
     many(11)
     render(<MonthView />)
-    expect(dots()[1].className).not.toContain('hidden')
+    expect(dots()[1].className).not.toMatch(/(^|\s)hidden(\s|$)/)
     expect(phone()).toHaveTextContent('+9')
     expect(wider()).toHaveTextContent('+8')
+  })
+
+  // With the phone's text large enough to make the grid tight (e2e/large-text.spec.ts
+  // measures it), the second dot goes from four, and the figure after the one dot is
+  // everything else: "+3" beside two dots was cut at 320px with text at 130%.
+  it('keep one dot in a tight grid from four, with the exact rest', () => {
+    many(4)
+    render(<MonthView />)
+    expect(dots()[1].className).toContain('@max-[13.5em]:hidden')
+    expect(phone()!.className).toContain('@max-[13.5em]:hidden')
+    const tight = cell(TENTH).querySelector('.text-gray-600 .hidden.\\@max-\\[13\\.5em\\]\\:inline')
+    expect(tight).toHaveTextContent(/^\+3$/)
+  })
+
+  it('leave the tight grid alone from twelve, where one dot is already the rule', () => {
+    many(12)
+    render(<MonthView />)
+    expect(dots()[1].className).not.toContain('@max-[13.5em]')
+    expect(cell(TENTH).querySelectorAll('.text-gray-600 .sm\\:hidden')).toHaveLength(1)
   })
 
   it('keep one dot on a phone from twelve, with the exact rest', () => {

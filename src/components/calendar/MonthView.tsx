@@ -10,7 +10,7 @@ import { format, subDays } from 'date-fns'
 import type { Activity, ActivityLog } from '../../types'
 import { useShallow } from 'zustand/react/shallow'
 import { count, plural } from '../../lib/plural'
-import { TODAY_RING, YESTERDAY_RING } from './rings'
+import { DAY_CIRCLE, TODAY_RING, YESTERDAY_RING } from './rings'
 import { YesterdayRow } from './YesterdayRow'
 import { FirstDayDoor } from './FirstDayDoor'
 import { TodayBarShell } from './TodayBarShell'
@@ -307,14 +307,23 @@ export const MonthView = memo(function MonthView({ onImport }: MonthViewProps) {
         data-testid="month-nav"
       >
         {/* The title's box is a column of its own, so a short line can go under the title
-            on the phone, and beside it from 640px, without moving the arrows. */}
+            on the phone, and beside it from 640px, without moving the arrows.
+
+            It takes the room the arrows leave and is measured as a container, so the title
+            can follow the size of the phone's text: with large text a row holds fewer
+            letters, and the title steps down a size, then another, before it has to break.
+            "September 2026", the longest, is 9.6 times the body's text size across in
+            text-xl and 8.6 in text-lg, so each step comes just before its size stops
+            fitting, and a month at normal size on a 320px phone keeps text-xl. When even
+            the smallest step breaks, its lines start at the left, under the line below
+            the title, and not centered over it. */}
         <div
-          className="flex min-w-0 flex-col items-start sm:flex-row sm:items-baseline sm:gap-4"
+          className="@container flex min-w-0 flex-1 flex-col items-start sm:flex-row sm:items-baseline sm:gap-4"
           data-testid="month-title-box"
         >
           <button
             onClick={() => (travel ? travel.toYear() : setCurrentView('year', 'drill-up'))}
-            className="text-xl sm:text-2xl font-bold text-gray-900 hover:text-emerald-600 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-1 rounded-lg px-1 -mx-1"
+            className="text-left text-xl @max-[9.75em]:text-lg @max-[8.75em]:text-base sm:text-2xl font-bold text-gray-900 hover:text-emerald-600 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-1 rounded-lg px-1 -mx-1"
             aria-label={`Switch to year view for ${selectedYear}`}
             data-testid="month-title-button"
           >
@@ -477,9 +486,18 @@ export const MonthView = memo(function MonthView({ onImport }: MonthViewProps) {
             ))}
           </div>
 
-          {/* Days Grid */}
+          {/* Days Grid. A container, so the days can tell how many letters of the phone's
+              text fit across them: with large text on a small phone, under 13.5 times the
+              body's text size across the grid, a day keeps 2px of padding instead of 6px
+              and shows one dot before its figure instead of two; under 10, its number is
+              10px instead of 12px before the phone enlarges it. At normal size on a 320px
+              phone the grid is 16.75 across, and none of it applies.
+
+              A day is also at least 2.5 times that size tall: 60px as before until the text
+              is past 150%, and then taller, so the figure after the dots, which the phone
+              enlarges with the rest, is not cut at the foot of the day. */}
           <div
-            className="grid grid-cols-7"
+            className="@container grid grid-cols-7"
             style={{ '--done': done.fill, '--done-over': done.over } as CSSProperties}
           >
             {enrichedDays.map((day, index) => {
@@ -497,7 +515,7 @@ export const MonthView = memo(function MonthView({ onImport }: MonthViewProps) {
                   onClick={() => handleDayClick(day.dateStr)}
                   data-done={isDone ? 'true' : undefined}
                   className={`
-                    ripple-container relative min-h-[60px] sm:min-h-[80px] p-1.5 sm:p-2 text-left transition-colors
+                    ripple-container relative min-h-[max(60px,2.5em)] sm:min-h-[80px] p-1.5 @max-[13.5em]:p-0.5 sm:p-2 text-left transition-colors
                     focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-emerald-700
                     ${!isLastRow ? 'border-b border-gray-200' : ''}
                     ${!isLastColumn ? 'border-r border-gray-200' : ''}
@@ -532,7 +550,7 @@ export const MonthView = memo(function MonthView({ onImport }: MonthViewProps) {
                       only filled once there is something in the day. */}
                   <span
                     className={`
-                      inline-flex items-center justify-center w-6 h-6 sm:w-7 sm:h-7 text-xs sm:text-sm font-medium rounded-full
+                      ${DAY_CIRCLE} sm:size-[max(1.75rem,calc(1.45em_+_4px))] sm:text-sm
                       ${tone(day, yesterdayStr, yesterdayIsOpen)}
                     `}
                   >
@@ -566,12 +584,16 @@ export const MonthView = memo(function MonthView({ onImport }: MonthViewProps) {
                             //
                             // And from twelve activities the second dot goes too (#324):
                             // "+10" does not fit beside two dots in a cell 44px wide, and
-                            // one dot and "+11" does.
+                            // one dot and "+11" does. So it does from four in a grid the
+                            // phone's large text has made tight (see the grid above): at
+                            // 320px with text at 130%, "+3" beside two dots was cut.
                             className={`w-2 h-2 shrink-0 rounded-full forced-color-adjust-none ${
                               (at === 2 && day.logs.length > 3) ||
                               (at === 1 && day.logs.length > 11)
                                 ? 'hidden sm:inline-block'
-                                : ''
+                                : at === 1 && day.logs.length > 3
+                                  ? '@max-[13.5em]:hidden'
+                                  : ''
                             }`}
                             style={{
                               backgroundColor: activity?.color || '#10B981',
@@ -591,13 +613,19 @@ export const MonthView = memo(function MonthView({ onImport }: MonthViewProps) {
                             className={
                               day.logs.length > 11
                                 ? 'sm:hidden text-[9px] tracking-tight'
-                                : 'sm:hidden'
+                                : 'sm:hidden @max-[13.5em]:hidden'
                             }
                           >
                             {day.logs.length > 100
                               ? '99+'
                               : `+${day.logs.length - (day.logs.length > 11 ? 1 : 2)}`}
                           </span>
+                          {/* After the one dot of a tight grid: everything but that dot. */}
+                          {day.logs.length <= 11 && (
+                            <span className="hidden @max-[13.5em]:inline sm:hidden">
+                              +{day.logs.length - 1}
+                            </span>
+                          )}
                           <span className="hidden sm:inline">+{day.logs.length - 3}</span>
                         </span>
                       )}

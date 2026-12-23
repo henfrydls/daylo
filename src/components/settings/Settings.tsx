@@ -21,6 +21,7 @@ import type { UpdateStatus } from '../../hooks/useUpdates'
 import { count } from '../../lib/plural'
 import { focusAsDriven } from '../../lib/quietFocus'
 import { DONE_COLORS, doneColor } from '../../lib/colors'
+import { DAY_CIRCLE } from '../calendar/rings'
 
 /** How long the panel takes to arrive and to leave. */
 const TAKES = 250
@@ -571,7 +572,8 @@ function DoneColorRow() {
       </div>
       {/* Seven days as the month draws them, two of them with nothing done. The fills are
           pale enough that a swatch alone does not say what the month will look like, and
-          on a phone this panel covers the month. A picture, not a control. */}
+          on a phone this panel covers the month. A picture, not a control. Its numbers sit
+          in the month's circle, which grows with the phone's text (see DAY_CIRCLE). */}
       <div
         className="mt-4 grid grid-cols-7 overflow-hidden rounded-lg border border-gray-200"
         aria-hidden="true"
@@ -585,9 +587,7 @@ function DoneColorRow() {
               className={`min-h-[52px] p-1.5 ${at < 6 ? 'border-r border-gray-200' : ''}`}
               style={{ backgroundColor: isDone ? chosen.fill : '#fff' }}
             >
-              <span className="inline-flex h-6 w-6 items-center justify-center text-xs font-medium text-gray-900">
-                {day}
-              </span>
+              <span className={`${DAY_CIRCLE} text-gray-900`}>{day}</span>
               {isDone ? (
                 <div className="mt-1 flex h-2 items-center gap-0.5">
                   {(dots.length > 0 ? dots : ['#10B981'])
