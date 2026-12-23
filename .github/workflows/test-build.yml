@@ -588,6 +588,8 @@ jobs:
           path: |
             smoke-screenshot.png
             smoke-logcat.txt
+            touch-before.png
+            touch-after.png
           retention-days: 7
           if-no-files-found: warn
 
