@@ -96,7 +96,7 @@ export const MonthCard = memo(function MonthCard({
     >
       {/* Header: Month name + stats */}
       <div
-        className="flex @max-[4.5em]:flex-wrap items-center justify-between gap-x-1 mb-2 w-full"
+        className="flex @max-[3em]:flex-wrap items-center justify-between gap-x-1 mb-2 w-full"
         data-testid="month-card-header"
       >
         <span className="text-sm font-semibold text-gray-800" data-testid="month-card-name">
@@ -109,7 +109,7 @@ export const MonthCard = memo(function MonthCard({
             to a screen reader, which gets the full figures from the card's aria-label.
             With the phone's text at 200% even the percentage does not fit beside the name,
             and the row wraps: the figure goes under the name, whole, rather than over the
-            edge of the card. Only in a card under 4.5 times its text size across, which no
+            edge of the card. Only in a card under 3 times its text size across, which no
             phone has at normal size: wrapping at every size broke a full month's line at
             360px in DejaVu Sans, the font CI draws with. */}
         <span className="text-xs text-gray-500 whitespace-nowrap" data-testid="month-card-stats">
