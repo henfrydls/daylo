@@ -1,5 +1,5 @@
 import { test, expect } from './test'
-import { PHONE, SCREENS, openAt, whatIsBroken } from './large-text'
+import { PHONE, SCREENS, openAt, whatIsBroken, zoomText } from './large-text'
 
 /**
  * Daylo with large text on a small phone.
@@ -17,19 +17,33 @@ import { PHONE, SCREENS, openAt, whatIsBroken } from './large-text'
  * each other, and a day's number out of its circle.
  */
 
+/** The text sizes, checked one after another on the same screen. */
+const SCALES = [1, 1.3, 2]
+
 for (const screen of SCREENS) {
   for (const width of [320, 360, 411]) {
-    for (const scale of [1, 1.3, 2]) {
-      test.describe(`${screen.name} at ${width}px`, () => {
-        test.use({ viewport: { width, height: 780 }, ...PHONE })
+    test.describe(screen.name, () => {
+      test.use({ viewport: { width, height: 780 }, ...PHONE })
 
-        test(`with text at ${scale * 100}%`, async ({ page }) => {
-          const broken = screen.stillBroken
-          test.fail(broken?.width === width && broken.scale === scale, broken?.why)
-          await openAt(page, screen, scale)
-          expect(await whatIsBroken(page)).toEqual([])
-        })
+      // One page per screen and width, and the text size changed on it: loading the page and
+      // opening the screen again for each size took the whole suite past CI's ten minutes.
+      test(`at ${width}px, with text at ${SCALES.map((s) => `${s * 100}%`).join(', ')}`, async ({
+        page,
+      }) => {
+        await openAt(page, screen, SCALES[0])
+        const found: Record<string, string[]> = {}
+        for (const scale of SCALES) {
+          await zoomText(page, scale)
+          found[`${scale * 100}%`] = await whatIsBroken(page)
+        }
+        const broken = screen.stillBroken
+        if (broken?.width === width) {
+          const at = `${broken.scale * 100}%`
+          expect(found[at], `still broken, and expected to be: ${broken.why}`).not.toEqual([])
+          delete found[at]
+        }
+        expect(found).toEqual(Object.fromEntries(Object.keys(found).map((scale) => [scale, []])))
       })
-    }
+    })
   }
 }

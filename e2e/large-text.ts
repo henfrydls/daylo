@@ -21,13 +21,14 @@ import { expect, THIS_VERSION, type Page } from './test'
  *
  * The sheets are rewritten as they arrive: the dev server adds them to the page as style
  * elements after the first script runs, so a MutationObserver catches each one, and a sheet
- * is never rewritten twice.
+ * is never rewritten twice. Each size is multiplied by `--text-zoom` on the root, and not
+ * by a number, so `zoomText` can change the scale on a page already open, as a phone does
+ * when its text size changes, without loading the page and opening the screen again.
  */
 export function emulateTextZoom(scale: number) {
-  if (scale === 1) return
   const done = new WeakSet<CSSStyleSheet>()
   const absolute = /^-?[\d.]+(px|rem|pt)$/
-  const scaled = (value: string) => `calc(${value} * ${scale})`
+  const scaled = (value: string) => `calc(${value} * var(--text-zoom))`
 
   const rewrite = (rules: CSSRuleList) => {
     for (const rule of [...rules]) {
@@ -67,9 +68,10 @@ export function emulateTextZoom(scale: number) {
     }
   }
 
-  // What has no font size of its own inherits the body's, which inherits the root's.
+  // What has no font size of its own inherits the body's, which inherits the root's. The
+  // scale is set here and not on the root element, which does not exist yet when this runs.
   const body = document.createElement('style')
-  body.textContent = `body { font-size: ${scaled('1rem')}; }`
+  body.textContent = `:root { --text-zoom: ${scale}; } body { font-size: ${scaled('1rem')}; }`
   new MutationObserver(() => {
     if (!body.isConnected && document.head) document.head.prepend(body)
     sweep()
@@ -711,6 +713,15 @@ export const PHONE = {
 }
 
 /** Daylo opened on today, with text at `scale`, and taken to `screen`. */
+/** The phone's text size changed to `scale`, on the page as it is, and everything settled. */
+export async function zoomText(page: Page, scale: number) {
+  await page.evaluate(
+    (to) => document.documentElement.style.setProperty('--text-zoom', String(to)),
+    scale
+  )
+  await settle(page)
+}
+
 export async function openAt(page: Page, screen: Screen, scale: number) {
   await page.clock.install({ time: new Date(TODAY) })
   await page.addInitScript(emulateTextZoom, scale)
