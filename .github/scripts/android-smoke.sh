@@ -430,15 +430,15 @@ echo "Daylo installed, started, stayed up, and painted its own colours."
 # Settings a person can change with Daylo open. Android recreates the activity for any
 # change it is not told the activity handles (android:configChanges in the manifest), and
 # Daylo's Rust side does not survive that: the process aborts on a destroyed mutex. On
-# 2026-12-22 the screen size, bold text and the app's language each closed Daylo this way,
-# on a Galaxy S24+ and on this emulator (run 51199961211). Each change here is made and
-# undone with Daylo open, and after each one Daylo has to be the same process, still
-# painted, and still opening the day sheet when its Today bar is tapped. Staying alive is
-# not enough: a page left blank or frozen is the same failure seen from outside.
+# 2026-12-22 the screen size, bold text, the app's language and another system font each
+# closed Daylo this way, on a Galaxy S24+ or on this emulator (run 51199961211). Each change
+# here is made and undone with Daylo open, and after each one Daylo has to be the same
+# process, still painted, laid out no wider than the screen, and still opening the day sheet
+# when its Today bar is tapped. Staying alive is not enough: a page left blank or frozen is
+# the same failure seen from outside.
 #
-# Fonts and themes change Android's resource overlays (CONFIG_ASSETS_PATHS), which no
-# configChanges value covers below Android 15, so they are not here: on this API 34 image
-# they close Daylo, and that is known and not what this checks.
+# The system font comes as a resource overlay (CONFIG_ASSETS_PATHS), which assetsPaths in
+# the manifest covers. Checked on this API 34 image only.
 TOUCH_BEFORE="touch-before.png"
 TOUCH_AFTER="touch-after.png"
 still_there() {

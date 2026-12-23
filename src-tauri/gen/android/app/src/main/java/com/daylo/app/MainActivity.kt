@@ -91,7 +91,9 @@ class MainActivity : TauriActivity() {
   // out for the new size. The width and not the height: a change of height alone is read
   // as the keyboard or a toolbar coming and going, and on the emulator it brought the width
   // back but left the page's height at the old one, so the day sheet, which sits at the
-  // foot of the page, opened below the screen.
+  // foot of the page, opened below the screen. The bars are measured again too: what they
+  // cover is kept in dp, divided by the density, and Android need not apply the insets again
+  // when the density changes, which would leave the page's margins at the old measure.
   override fun onConfigurationChanged(newConfig: Configuration) {
     super.onConfigurationChanged(newConfig)
     val zoom = Math.round(newConfig.fontScale * 100)
@@ -102,6 +104,7 @@ class MainActivity : TauriActivity() {
         view.post {
           view.layout(view.left, view.top, view.right - 1, view.bottom)
           view.requestLayout()
+          ViewCompat.requestApplyInsets(view)
         }
       }
     }

@@ -86,6 +86,7 @@ describe('the main activity is not recreated by a change in Android settings', (
     expect(handler).not.toBeNull()
     expect(handler[0]).toMatch(/densityDpi/)
     expect(handler[0]).toMatch(/requestLayout\(\)/)
+    expect(handler[0]).toMatch(/requestApplyInsets\(view\)/)
   })
 
   it('hands a new text size to the page, which reads it only when it is created', () => {
