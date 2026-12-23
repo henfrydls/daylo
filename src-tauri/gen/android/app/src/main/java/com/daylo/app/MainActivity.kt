@@ -87,8 +87,11 @@ class MainActivity : TauriActivity() {
   // everything is drawn larger or smaller, but it lays the page out again only when its own
   // size changes, which a new density does not do: on the smoke test's emulator the page
   // kept the old width in CSS pixels and was cut off at the right until Daylo was opened
-  // again. So its size is changed by a pixel and given back, which has it lay the page out
-  // for the new width.
+  // again. So its width is changed by a pixel and given back, which has it lay the page
+  // out for the new size. The width and not the height: a change of height alone is read
+  // as the keyboard or a toolbar coming and going, and on the emulator it brought the width
+  // back but left the page's height at the old one, so the day sheet, which sits at the
+  // foot of the page, opened below the screen.
   override fun onConfigurationChanged(newConfig: Configuration) {
     super.onConfigurationChanged(newConfig)
     val zoom = Math.round(newConfig.fontScale * 100)
@@ -97,7 +100,7 @@ class MainActivity : TauriActivity() {
       densityDpi = newConfig.densityDpi
       page?.let { view ->
         view.post {
-          view.layout(view.left, view.top, view.right, view.bottom - 1)
+          view.layout(view.left, view.top, view.right - 1, view.bottom)
           view.requestLayout()
         }
       }
