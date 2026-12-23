@@ -1,5 +1,6 @@
 package com.daylo.app
 
+import android.content.res.Configuration
 import android.os.Bundle
 import android.webkit.JavascriptInterface
 import android.webkit.WebView
@@ -13,8 +14,15 @@ class MainActivity : TauriActivity() {
   // on the JavaBridge thread, so the array is replaced, never changed in place.
   @Volatile private var covered = floatArrayOf(0f, 0f, 0f, 0f)
 
+  // The page, for the text size and the screen size. Set and read on the UI thread only.
+  private var page: WebView? = null
+
+  // The screen density the page was last laid out for.
+  private var densityDpi = 0
+
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
+    densityDpi = resources.configuration.densityDpi
 
     // Dark icons on light status bar background (like Instagram)
     val controller = WindowInsetsControllerCompat(window, window.decorView)
@@ -41,6 +49,7 @@ class MainActivity : TauriActivity() {
   // The insets are passed on untouched, which is how a newer WebView still fills env().
   override fun onWebViewCreate(webView: WebView) {
     super.onWebViewCreate(webView)
+    page = webView
     webView.addJavascriptInterface(SystemBars(), "DayloSystemBars")
     ViewCompat.setOnApplyWindowInsetsListener(webView) { view, insets ->
       val density = resources.displayMetrics.density
@@ -66,6 +75,39 @@ class MainActivity : TauriActivity() {
       ViewCompat.onApplyWindowInsets(view, insets)
     }
     ViewCompat.requestApplyInsets(webView)
+  }
+
+  // fontScale is in the manifest's configChanges, so the activity is not recreated when the
+  // text size changes in Android's settings (recreating it closes Daylo). The WebView takes
+  // the text size from the system only when it is created, as its text zoom, so without this
+  // the page would keep the old size until Daylo was opened again. This is the same number
+  // the WebView would have started with, so nothing is counted twice.
+  //
+  // density is in configChanges for the same reason. The WebView takes the new density, so
+  // everything is drawn larger or smaller, but it lays the page out again only when its own
+  // size changes, which a new density does not do: on the smoke test's emulator the page
+  // kept the old width in CSS pixels and was cut off at the right until Daylo was opened
+  // again. So its width is changed by a pixel and given back, which has it lay the page
+  // out for the new size. The width and not the height: a change of height alone is read
+  // as the keyboard or a toolbar coming and going, and on the emulator it brought the width
+  // back but left the page's height at the old one, so the day sheet, which sits at the
+  // foot of the page, opened below the screen. The bars are measured again too: what they
+  // cover is kept in dp, divided by the density, and Android need not apply the insets again
+  // when the density changes, which would leave the page's margins at the old measure.
+  override fun onConfigurationChanged(newConfig: Configuration) {
+    super.onConfigurationChanged(newConfig)
+    val zoom = Math.round(newConfig.fontScale * 100)
+    page?.let { if (it.settings.textZoom != zoom) it.settings.textZoom = zoom }
+    if (newConfig.densityDpi != densityDpi) {
+      densityDpi = newConfig.densityDpi
+      page?.let { view ->
+        view.post {
+          view.layout(view.left, view.top, view.right - 1, view.bottom)
+          view.requestLayout()
+          ViewCompat.requestApplyInsets(view)
+        }
+      }
+    }
   }
 
   /** Four numbers and nothing else: nothing on this object takes an argument or acts. */

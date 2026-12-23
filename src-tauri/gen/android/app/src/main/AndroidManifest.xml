@@ -26,8 +26,19 @@
         android:label="@string/app_name"
         android:theme="@style/Theme.activity_tracker"
         android:usesCleartextTraffic="${usesCleartextTraffic}">
+        <!-- Every change listed here is handled in place instead of by recreating the
+             activity. Daylo's Rust side does not survive a recreated activity: the process
+             aborts on a destroyed mutex. density, fontWeightAdjustment and layoutDirection were
+             missing, so changing the screen size, bold text or the app's language with Daylo
+             open closed it (seen on 2026-12-22; android-smoke.sh now makes each change with
+             Daylo open). fontScale (the text size) was missing too. assetsPaths covers a
+             change of Android's resource overlays, such as another system font: it closed
+             Daylo on Android 14 and does not with it. resourcesUnused was tried for the same
+             on Android 15 and did not stop it.
+             The new text size is passed to the WebView in MainActivity.onConfigurationChanged,
+             since the WebView reads it only when it is created. -->
         <activity
-            android:configChanges="orientation|keyboardHidden|keyboard|screenSize|locale|smallestScreenSize|screenLayout|uiMode"
+            android:configChanges="orientation|keyboardHidden|keyboard|screenSize|locale|smallestScreenSize|screenLayout|uiMode|density|fontScale|fontWeightAdjustment|layoutDirection|assetsPaths"
             android:launchMode="singleTask"
             android:label="@string/main_activity_title"
             android:name=".MainActivity"
