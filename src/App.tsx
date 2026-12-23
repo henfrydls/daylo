@@ -819,7 +819,9 @@ function App() {
                     className="flex items-center justify-between sm:justify-start gap-3"
                     data-testid="app-header"
                   >
-                    <div className="flex items-center gap-3">
+                    {/* shrink-0: the name stays whole; the pill and then the run give way
+                        beside it (NoticePill's and StreakChip's `fit`). */}
+                    <div className="flex shrink-0 items-center gap-3">
                       <h1 className="text-lg sm:text-xl font-semibold text-gray-900">
                         Daylo
                         {/* Between 768 and 1024px a pill and the subtitle do not both fit:

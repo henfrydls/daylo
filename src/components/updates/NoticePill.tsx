@@ -125,6 +125,18 @@ export function NoticePill({ kind, version, onOpen, fit = false }: NoticePillPro
           {says.word}
         </span>
       ) : null}
+      {/* And as it is at its narrowest, its icon alone: what the run in the same row
+          measures against, so that the run gives way only when the pill has given all it
+          can (StreakChip's `fit`). */}
+      {fit ? (
+        <span
+          aria-hidden="true"
+          className={`${PILL} pointer-events-none invisible absolute top-0 left-0 px-2.5`}
+          data-pill-narrowest=""
+        >
+          <Icon className="block h-4 w-4 shrink-0" aria-hidden="true" />
+        </span>
+      ) : null}
     </button>
   )
 }

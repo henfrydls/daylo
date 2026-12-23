@@ -83,6 +83,7 @@ export function HeaderStreak({
         todayDone={details.todayDone}
         onOpen={() => onOpenChange(!open)}
         expanded={open}
+        fit={surface === 'sheet'}
       />
       {surface === 'panel' && open ? <StreakPanel {...details} onClose={close} /> : null}
       {surface === 'sheet' ? (

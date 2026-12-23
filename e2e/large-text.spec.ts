@@ -36,12 +36,6 @@ for (const screen of SCREENS) {
           await zoomText(page, scale)
           found[`${scale * 100}%`] = await whatIsBroken(page)
         }
-        const broken = screen.stillBroken
-        if (broken?.width === width) {
-          const at = `${broken.scale * 100}%`
-          expect(found[at], `still broken, and expected to be: ${broken.why}`).not.toEqual([])
-          delete found[at]
-        }
         expect(found).toEqual(Object.fromEntries(Object.keys(found).map((scale) => [scale, []])))
       })
     })

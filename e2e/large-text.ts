@@ -99,6 +99,8 @@ export interface Seed {
   latest?: string
   /** Whether this copy can send the check-in, which makes "Send feedback" ask the question. */
   checkin?: boolean
+  /** Days in a row up to yesterday, for a run longer than the three the data has. */
+  run?: number
 }
 
 /**
@@ -181,8 +183,10 @@ export async function asTheAndroidApp(page: Page, seed: Seed) {
       }))
       // Yesterday and the two days before, with everything; scattered days before that.
       const logs = []
-      for (let back = 1; back <= 21; back++) {
-        const many = back <= 3 ? 5 : back % 3 === 0 ? 2 : back % 5 === 0 ? 1 : 0
+      const run = s.run ?? 3
+      for (let back = 1; back <= Math.max(21, run); back++) {
+        const scattered = back % 3 === 0 ? 2 : back % 5 === 0 ? 1 : 0
+        const many = back <= 3 ? 5 : back <= run ? Math.max(1, scattered) : scattered
         for (let i = 0; i < many; i++) {
           logs.push({
             id: `l${back}-${i}`,
@@ -244,11 +248,6 @@ async function settingsButton(page: Page, name: string | RegExp) {
 
 export interface Screen {
   name: string
-  /**
-   * Where this screen is still broken, knowingly, and why: the test there is expected to
-   * fail, and starts failing the day it no longer does, so the mark cannot outlive it.
-   */
-  stillBroken?: { width: number; scale: number; why: string }
   seed?: Seed
   /** From the month, as it opens, to the screen. */
   open?: (page: Page) => Promise<void>
@@ -328,11 +327,6 @@ export const SCREENS: Screen[] = [
   },
   {
     name: "What's new, in the header",
-    stillBroken: {
-      width: 320,
-      scale: 2,
-      why: 'The pill, the run and the menu are wider than what "Daylo" leaves them, and the pill is drawn over the name. Which of them gives way is a design decision still to make.',
-    },
     seed: { lastVersionRan: '0.0.1' },
     open: async (page) => {
       await expect(page.locator('[data-testid="whats-new-pill"]:visible')).toBeVisible()
@@ -340,14 +334,29 @@ export const SCREENS: Screen[] = [
   },
   {
     name: 'a new version, in the header',
-    stillBroken: {
-      width: 320,
-      scale: 2,
-      why: 'The pill, the run and the menu are wider than what "Daylo" leaves them, and the pill is drawn over the name. Which of them gives way is a design decision still to make.',
-    },
     seed: { latest: '99.0.0' },
     open: async (page) => {
       await expect(page.locator('[data-testid="update-pill"]:visible')).toBeVisible()
+    },
+  },
+  {
+    name: "What's new, in the header, beside a run of 128 days",
+    seed: { lastVersionRan: '0.0.1', run: 128 },
+    open: async (page) => {
+      await expect(page.locator('[data-testid="whats-new-pill"]:visible')).toBeVisible()
+      await expect(page.locator('[data-testid="streak-chip"]:visible')).toHaveAccessibleName(
+        /^128 days in a row/
+      )
+    },
+  },
+  {
+    name: 'a new version, in the header, beside a run of 128 days',
+    seed: { latest: '99.0.0', run: 128 },
+    open: async (page) => {
+      await expect(page.locator('[data-testid="update-pill"]:visible')).toBeVisible()
+      await expect(page.locator('[data-testid="streak-chip"]:visible')).toHaveAccessibleName(
+        /^128 days in a row/
+      )
     },
   },
   {
