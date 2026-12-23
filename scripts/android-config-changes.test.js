@@ -7,8 +7,10 @@ import { fileURLToPath } from 'url'
  * Daylo's Rust side does not survive Android recreating the activity: the process aborts
  * on a destroyed mutex. So every setting a person can change with Daylo open has to be in
  * the activity's configChanges, which tells Android the activity handles it in place.
- * The screen size (density) was missing, and changing it closed Daylo (seen on a Galaxy
- * S24+ on 2026-12-22, density 420 to 480). The text size (fontScale) was missing too.
+ * The screen size (density), bold text (fontWeightAdjust) and the app's language, which
+ * also changes the layout direction (layoutDirection), were missing, and changing any of
+ * them closed Daylo (seen on 2026-12-22 on a Galaxy S24+ and on the smoke test's
+ * emulator). The text size (fontScale) was missing too.
  */
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 const read = (path) => readFileSync(join(root, path), 'utf8')
@@ -32,12 +34,18 @@ describe('the main activity is not recreated by a change in Android settings', (
     expect(handled).not.toBeNull()
   })
 
-  it.each(['density', 'fontScale', 'orientation', 'screenSize', 'uiMode', 'locale'])(
-    'handles %s in place',
-    (change) => {
-      expect(handled).toContain(change)
-    }
-  )
+  it.each([
+    'density',
+    'fontScale',
+    'fontWeightAdjust',
+    'layoutDirection',
+    'orientation',
+    'screenSize',
+    'uiMode',
+    'locale',
+  ])('handles %s in place', (change) => {
+    expect(handled).toContain(change)
+  })
 
   it('hands a new text size to the page, which reads it only when it is created', () => {
     const handler = /override fun onConfigurationChanged\([\s\S]*?\n  \}/.exec(ACTIVITY)

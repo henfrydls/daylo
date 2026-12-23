@@ -426,3 +426,67 @@ while :; do
 done
 
 echo "Daylo installed, started, stayed up, and painted its own colours."
+
+# Settings a person can change with Daylo open. Android recreates the activity for any
+# change it is not told the activity handles (android:configChanges in the manifest), and
+# Daylo's Rust side does not survive that: the process aborts on a destroyed mutex. On
+# 2026-12-22 the screen size, bold text and the app's language each closed Daylo this way,
+# on a Galaxy S24+ and on this emulator (run 51199961211). Each change here is made and
+# undone with Daylo open, and after each one Daylo has to be the same process, still
+# painted, and still opening the day sheet when its Today bar is tapped. Staying alive is
+# not enough: a page left blank or frozen is the same failure seen from outside.
+#
+# Fonts and themes change Android's resource overlays (CONFIG_ASSETS_PATHS), which no
+# configChanges value covers below Android 15, so they are not here: on this API 34 image
+# they close Daylo, and that is known and not what this checks.
+TOUCH_BEFORE="touch-before.png"
+TOUCH_AFTER="touch-after.png"
+still_there() {
+  local what="$1" pid="$2" now xy
+  now=$(adb shell pidof "$PKG" | tr -d '\r' || true)
+  if [ "$now" != "$pid" ]; then
+    capture
+    echo "::error::Daylo was process ${pid:-none} before $what and is ${now:-gone} after it."
+    grep -E "Checking to restart|FORTIFY|Fatal signal" "$LOG" | head -5 || true
+    exit 1
+  fi
+  capture
+  if ! python3 .github/scripts/screen-check.py "$SHOT" > /dev/null; then
+    echo "::error::Daylo is still running after $what, but its page is not painted."
+    exit 1
+  fi
+  if ! xy=$(python3 .github/scripts/touch-check.py where "$SHOT"); then
+    echo "::error::After $what there is no Today bar to tap."
+    exit 1
+  fi
+  cp "$SHOT" "$TOUCH_BEFORE"
+  # shellcheck disable=SC2086
+  adb shell input tap $xy
+  sleep 3
+  adb shell screencap -p /data/local/tmp/touch.png
+  adb pull /data/local/tmp/touch.png "$TOUCH_AFTER" > /dev/null
+  if ! python3 .github/scripts/touch-check.py moved "$TOUCH_BEFORE" "$TOUCH_AFTER"; then
+    echo "::error::After $what Daylo is painted but a tap on Today did not open anything."
+    exit 1
+  fi
+  adb shell input keyevent KEYCODE_BACK
+  sleep 2
+}
+setting_change() {
+  local name="$1" make="$2" undo="$3" pid
+  pid=$(adb shell pidof "$PKG" | tr -d '\r')
+  echo "::group::$name with Daylo open"
+  adb shell "$make"
+  sleep 8
+  still_there "$name" "$pid"
+  adb shell "$undo"
+  sleep 8
+  still_there "$name, undone" "$pid"
+  echo "$name: same process ($pid), painted, and it took a tap, both ways."
+  echo "::endgroup::"
+}
+setting_change "screen size" "wm density 480" "wm density reset"
+setting_change "font size" "settings put system font_scale 1.3" "settings put system font_scale 1.0"
+setting_change "bold text" "settings put secure font_weight_adjustment 300" "settings put secure font_weight_adjustment 0"
+setting_change "app language" "cmd locale set-app-locales $PKG --locales es-ES" "cmd locale set-app-locales $PKG --locales en-US"
+echo "Daylo stayed open through every settings change it says it handles."
