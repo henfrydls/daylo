@@ -465,7 +465,11 @@ html:has([data-backdrop='dim'][data-shown='true']) {
   }
 }
 
+/* The body's size is the root's, written out so that it is multiplied by the phone's text
+   size (scripts/text-zoom-css.js) and everything without a size of its own inherits that.
+   The root's own size is not: it is what rem means, and every box is in rem. */
 body {
+  font-size: 1rem;
   margin: 0;
   min-height: 100dvh;
   background-color: var(--bg-primary);

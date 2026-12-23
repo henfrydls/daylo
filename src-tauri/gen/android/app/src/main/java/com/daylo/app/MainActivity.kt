@@ -20,9 +20,15 @@ class MainActivity : TauriActivity() {
   // The screen density the page was last laid out for.
   private var densityDpi = 0
 
+  // The system's text size, and whether the page applies it itself (TextSize below). Read
+  // on the JavaBridge thread, so both are volatile.
+  @Volatile private var fontScale = 1f
+  @Volatile private var pageSizesText = false
+
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
     densityDpi = resources.configuration.densityDpi
+    fontScale = resources.configuration.fontScale
 
     // Dark icons on light status bar background (like Instagram)
     val controller = WindowInsetsControllerCompat(window, window.decorView)
@@ -51,6 +57,7 @@ class MainActivity : TauriActivity() {
     super.onWebViewCreate(webView)
     page = webView
     webView.addJavascriptInterface(SystemBars(), "DayloSystemBars")
+    webView.addJavascriptInterface(TextSize(), "DayloTextZoom")
     ViewCompat.setOnApplyWindowInsetsListener(webView) { view, insets ->
       val density = resources.displayMetrics.density
       val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
@@ -78,10 +85,12 @@ class MainActivity : TauriActivity() {
   }
 
   // fontScale is in the manifest's configChanges, so the activity is not recreated when the
-  // text size changes in Android's settings (recreating it closes Daylo). The WebView takes
-  // the text size from the system only when it is created, as its text zoom, so without this
-  // the page would keep the old size until Daylo was opened again. This is the same number
-  // the WebView would have started with, so nothing is counted twice.
+  // text size changes in Android's settings (recreating it closes Daylo). A page that
+  // applies the text size itself (TextSize below) is told, and reads it again. Otherwise
+  // the WebView's text zoom is set: the WebView takes the text size from the system only
+  // when it is created, so without this the page would keep the old size until Daylo was
+  // opened again. This is the same number the WebView would have started with, so nothing
+  // is counted twice.
   //
   // density is in configChanges for the same reason. The WebView takes the new density, so
   // everything is drawn larger or smaller, but it lays the page out again only when its own
@@ -96,8 +105,18 @@ class MainActivity : TauriActivity() {
   // when the density changes, which would leave the page's margins at the old measure.
   override fun onConfigurationChanged(newConfig: Configuration) {
     super.onConfigurationChanged(newConfig)
-    val zoom = Math.round(newConfig.fontScale * 100)
-    page?.let { if (it.settings.textZoom != zoom) it.settings.textZoom = zoom }
+    val scaleChanged = newConfig.fontScale != fontScale
+    fontScale = newConfig.fontScale
+    page?.let {
+      if (pageSizesText) {
+        if (scaleChanged) {
+          it.evaluateJavascript("window.dispatchEvent(new Event('daylo-text-zoom'))", null)
+        }
+      } else {
+        val zoom = Math.round(fontScale * 100)
+        if (it.settings.textZoom != zoom) it.settings.textZoom = zoom
+      }
+    }
     if (newConfig.densityDpi != densityDpi) {
       densityDpi = newConfig.densityDpi
       page?.let { view ->
@@ -108,6 +127,26 @@ class MainActivity : TauriActivity() {
         }
       }
     }
+  }
+
+  // The WebView applies the text size as a text zoom, which enlarges every computed font
+  // size and leaves em at the size before it: on WebView 113 and 124 with text at 200%,
+  // text computed to 32px where 16px was declared and a box 1em wide measured 16px, and a
+  // container query in em was read at the old size. What Daylo sizes in em to make room for
+  // large text (the day's circle, the month's title, the statistics) did not move. So the
+  // page asks for the zoom, sets it on itself and multiplies its own font sizes by it
+  // (src/lib/textSize.ts, scripts/text-zoom-css.js), and the WebView's goes to 100%.
+  //
+  // Asked for by the page and not set here when the WebView is made: a page that never asks,
+  // one that failed to load, keeps the WebView's zoom and stays readable.
+  inner class TextSize {
+    @JavascriptInterface fun takeOver(): Float {
+      pageSizesText = true
+      runOnUiThread { page?.let { if (it.settings.textZoom != 100) it.settings.textZoom = 100 } }
+      return fontScale
+    }
+
+    @JavascriptInterface fun scale(): Float = fontScale
   }
 
   /** Four numbers and nothing else: nothing on this object takes an argument or acts. */

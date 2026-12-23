@@ -95,4 +95,21 @@ describe('the main activity is not recreated by a change in Android settings', (
     expect(handler[0]).toMatch(/fontScale/)
     expect(handler[0]).toMatch(/textZoom\s*=/)
   })
+
+  // The WebView's text zoom enlarges what is drawn but not em, which is still the size
+  // before it: on WebView 113 and 124, with text at 200%, 1em measured 16px where the text
+  // computed to 32px. So the page takes the size over and applies it in its own style
+  // sheets (scripts/text-zoom-css.js), where em follows it.
+  it('lets the page apply the text size itself, with the WebView at 100%', () => {
+    expect(ACTIVITY).toMatch(/addJavascriptInterface\(TextSize\(\), "DayloTextZoom"\)/)
+    const takeOver = /fun takeOver\(\)[\s\S]*?\n    \}/.exec(ACTIVITY)
+    expect(takeOver).not.toBeNull()
+    expect(takeOver[0]).toMatch(/textZoom = 100/)
+    expect(takeOver[0]).toMatch(/fontScale/)
+  })
+
+  it('tells a page that applies the text size itself when it changes', () => {
+    const handler = /override fun onConfigurationChanged\([\s\S]*?\n  \}/.exec(ACTIVITY)
+    expect(handler[0]).toMatch(/daylo-text-zoom/)
+  })
 })
