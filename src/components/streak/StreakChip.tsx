@@ -246,13 +246,30 @@ function useRoomForDays(fit: boolean) {
     }
     measure()
     if (typeof ResizeObserver === 'undefined') return
-    // The row (the screen turning, the text size), and the copy with "days" (the run
-    // growing a digit, the font arriving). Not the others: the pill changes its width
-    // because of this chip, and its narrowest copy, the one counted, does not.
-    const observer = new ResizeObserver(measure)
-    observer.observe(row)
-    observer.observe(withDays)
-    return () => observer.disconnect()
+    // The row (the screen turning, the text size), the copy with "days" (the run growing a
+    // digit, the font arriving), and the others in the row, a pill by its narrowest copy:
+    // the pill's own width changes because of this chip, its narrowest does not.
+    const resized = new ResizeObserver(measure)
+    const watch = () => {
+      resized.disconnect()
+      resized.observe(row)
+      resized.observe(withDays)
+      for (const other of row.children)
+        if (other !== box) resized.observe(other.querySelector('[data-pill-narrowest]') ?? other)
+    }
+    watch()
+    // And something coming into the row or leaving it, which changes nothing about the
+    // row's own width: the pill, when the answer about a new version comes after the header
+    // is drawn, or when What's new is opened and leaves.
+    const changed = new MutationObserver(() => {
+      watch()
+      measure()
+    })
+    changed.observe(row, { childList: true })
+    return () => {
+      resized.disconnect()
+      changed.disconnect()
+    }
   }, [fit])
 
   return [room || !fit, withDaysRef] as const

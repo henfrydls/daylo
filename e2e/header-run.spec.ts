@@ -49,3 +49,30 @@ for (const c of CASES) {
     })
   }
 }
+
+// The pill can come or go after the run has measured itself, with the text already large:
+// on a phone the answer about a new version comes after the header is drawn, and What's new
+// leaves the header once it is opened. Nothing about the row's width changes either way, so
+// the run has to notice the pill itself.
+test.describe('the run in the header, at 320px with text at 200% from the start', () => {
+  test.use({ viewport: { width: 320, height: 780 }, ...PHONE })
+
+  test('gives way when the Update pill arrives after it', async ({ page }) => {
+    await openAt(page, { name: 'late update', seed: { latest: '99.0.0', holdLatest: true } }, 2)
+    expect(await said(page)).toBe('3 days')
+    await page.evaluate(() => (window as unknown as { answerLatest: () => void }).answerLatest())
+    await expect(page.locator('[data-testid="update-pill"]:visible')).toBeVisible()
+    await expect.poll(() => said(page)).toBe('3')
+  })
+
+  test('takes "days" back when the What\'s new pill leaves', async ({ page }) => {
+    await openAt(page, { name: 'whats new goes', seed: { lastVersionRan: '0.0.1' } }, 2)
+    expect(await said(page)).toBe('3')
+    await page.locator('[data-testid="whats-new-pill"]:visible').click()
+    await expect(page.getByTestId('whats-new-sheet')).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(page.getByTestId('whats-new-sheet')).toBeHidden()
+    await expect(page.locator('[data-testid="whats-new-pill"]:visible')).toHaveCount(0)
+    await expect.poll(() => said(page)).toBe('3 days')
+  })
+})

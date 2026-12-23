@@ -101,6 +101,11 @@ export interface Seed {
   checkin?: boolean
   /** Days in a row up to yesterday, for a run longer than the three the data has. */
   run?: number
+  /**
+   * Whether the answer about the newest version waits until the test calls
+   * `window.answerLatest()`, as it can on a phone, where it comes after the header is drawn.
+   */
+  holdLatest?: boolean
 }
 
 /**
@@ -111,7 +116,10 @@ export interface Seed {
 export async function asTheAndroidApp(page: Page, seed: Seed) {
   await page.route(/checkin\.henfrydls\.com/, (route) => route.abort())
   await page.addInitScript(
-    ([version, latest, checkin]) => {
+    ([version, latest, checkin, holdLatest]) => {
+      let answerLatest = () => {}
+      const latestAnswered = new Promise<void>((done) => (answerLatest = done))
+      Object.assign(window, { answerLatest })
       let next = 1
       Object.assign(window, {
         isTauri: true,
@@ -133,7 +141,7 @@ export async function asTheAndroidApp(page: Page, seed: Seed) {
               case 'install_source':
                 return Promise.resolve('apk')
               case 'latest_version':
-                return Promise.resolve(latest)
+                return holdLatest ? latestAnswered.then(() => latest) : Promise.resolve(latest)
               case 'plugin:app|version':
                 return Promise.resolve(version)
               case 'reminders_available':
@@ -154,7 +162,7 @@ export async function asTheAndroidApp(page: Page, seed: Seed) {
         value: { permission: 'granted' },
       })
     },
-    [THIS_VERSION, seed.latest ?? THIS_VERSION, seed.checkin ?? false] as const
+    [THIS_VERSION, seed.latest ?? THIS_VERSION, seed.checkin ?? false, !!seed.holdLatest] as const
   )
   await page.addInitScript(
     ([today, s]) => {
