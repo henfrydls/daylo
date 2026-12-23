@@ -28,14 +28,14 @@
         android:usesCleartextTraffic="${usesCleartextTraffic}">
         <!-- Every change listed here is handled in place instead of by recreating the
              activity. Daylo's Rust side does not survive a recreated activity: the process
-             aborts on a destroyed mutex. density, fontWeightAdjust and layoutDirection were
+             aborts on a destroyed mutex. density, fontWeightAdjustment and layoutDirection were
              missing, so changing the screen size, bold text or the app's language with Daylo
              open closed it (seen on 2026-12-22; android-smoke.sh now makes each change with
              Daylo open). fontScale (the text size) was missing too.
              The new text size is passed to the WebView in MainActivity.onConfigurationChanged,
              since the WebView reads it only when it is created. -->
         <activity
-            android:configChanges="orientation|keyboardHidden|keyboard|screenSize|locale|smallestScreenSize|screenLayout|uiMode|density|fontScale|fontWeightAdjust|layoutDirection"
+            android:configChanges="orientation|keyboardHidden|keyboard|screenSize|locale|smallestScreenSize|screenLayout|uiMode|density|fontScale|fontWeightAdjustment|layoutDirection"
             android:launchMode="singleTask"
             android:label="@string/main_activity_title"
             android:name=".MainActivity"
