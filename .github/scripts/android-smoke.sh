@@ -456,21 +456,39 @@ still_there() {
     exit 1
   fi
   if ! xy=$(python3 .github/scripts/touch-check.py where "$SHOT"); then
-    echo "::error::After $what there is no Today bar to tap."
+    echo "::error::After $what Daylo is painted but not laid out right: $xy"
     exit 1
   fi
   cp "$SHOT" "$TOUCH_BEFORE"
+  # The tap has to open the day sheet, whose shade dims the Today bar: the bar's own fill
+  # is no longer on the screen. A frozen page, or one laid out for another width so the
+  # tap lands elsewhere, leaves it there.
   # shellcheck disable=SC2086
   adb shell input tap $xy
   sleep 3
   adb shell screencap -p /data/local/tmp/touch.png
   adb pull /data/local/tmp/touch.png "$TOUCH_AFTER" > /dev/null
-  if ! python3 .github/scripts/touch-check.py moved "$TOUCH_BEFORE" "$TOUCH_AFTER"; then
-    echo "::error::After $what Daylo is painted but a tap on Today did not open anything."
+  if python3 .github/scripts/touch-check.py where "$TOUCH_AFTER" > /dev/null; then
+    echo "::error::After $what a tap on Today did not open the day sheet."
     exit 1
   fi
-  adb shell input keyevent KEYCODE_BACK
-  sleep 2
+  # Back closes the sheet. Asked again a few times: on a slow emulator the first press
+  # can arrive while the sheet is still coming up.
+  local closed=""
+  for _ in 1 2 3; do
+    adb shell input keyevent KEYCODE_BACK
+    sleep 2
+    adb shell screencap -p /data/local/tmp/touch.png
+    adb pull /data/local/tmp/touch.png "$TOUCH_AFTER" > /dev/null
+    if python3 .github/scripts/touch-check.py where "$TOUCH_AFTER" > /dev/null; then
+      closed=yes
+      break
+    fi
+  done
+  if [ -z "$closed" ]; then
+    echo "::error::After $what the day sheet opened but Back did not close it."
+    exit 1
+  fi
 }
 setting_change() {
   local name="$1" make="$2" undo="$3" pid

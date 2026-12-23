@@ -14,11 +14,15 @@ class MainActivity : TauriActivity() {
   // on the JavaBridge thread, so the array is replaced, never changed in place.
   @Volatile private var covered = floatArrayOf(0f, 0f, 0f, 0f)
 
-  // The page, for the text size. Set and read on the UI thread only.
+  // The page, for the text size and the screen size. Set and read on the UI thread only.
   private var page: WebView? = null
+
+  // The screen density the page was last laid out for.
+  private var densityDpi = 0
 
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
+    densityDpi = resources.configuration.densityDpi
 
     // Dark icons on light status bar background (like Instagram)
     val controller = WindowInsetsControllerCompat(window, window.decorView)
@@ -78,10 +82,26 @@ class MainActivity : TauriActivity() {
   // the text size from the system only when it is created, as its text zoom, so without this
   // the page would keep the old size until Daylo was opened again. This is the same number
   // the WebView would have started with, so nothing is counted twice.
+  //
+  // density is in configChanges for the same reason. The WebView takes the new density, so
+  // everything is drawn larger or smaller, but it lays the page out again only when its own
+  // size changes, which a new density does not do: on the smoke test's emulator the page
+  // kept the old width in CSS pixels and was cut off at the right until Daylo was opened
+  // again. So its size is changed by a pixel and given back, which has it lay the page out
+  // for the new width.
   override fun onConfigurationChanged(newConfig: Configuration) {
     super.onConfigurationChanged(newConfig)
     val zoom = Math.round(newConfig.fontScale * 100)
     page?.let { if (it.settings.textZoom != zoom) it.settings.textZoom = zoom }
+    if (newConfig.densityDpi != densityDpi) {
+      densityDpi = newConfig.densityDpi
+      page?.let { view ->
+        view.post {
+          view.layout(view.left, view.top, view.right, view.bottom - 1)
+          view.requestLayout()
+        }
+      }
+    }
   }
 
   /** Four numbers and nothing else: nothing on this object takes an argument or acts. */

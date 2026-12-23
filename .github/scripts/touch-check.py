@@ -2,7 +2,9 @@
 Two small questions about the smoke test's screenshots, for the settings check in
 android-smoke.sh.
 
-  touch-check.py where <shot.png>        prints "x y", the middle of the Today bar
+  touch-check.py where <shot.png>        prints "x y", the middle of the Today bar, and
+                                         fails if there is none, or if it runs off the
+                                         right edge (the page is wider than the screen)
   touch-check.py moved <before> <after>  exits 0 if the screen changed below the status bar
 
 The Today bar is found by its fill, emerald-50, which nothing else on the first day uses
@@ -33,7 +35,12 @@ def where(path: str) -> int:
                 xs.append(x)
                 ys.append(y)
     if len(xs) < 200:
-        print("::error::No Today bar on the screen to tap.")
+        print("no Today bar on the screen")
+        return 1
+    # The bar sits inside the month's card with a margin on both sides. Running to the
+    # last column means the page is laid out wider than the screen and cut off.
+    if max(xs) >= width - 8:
+        print(f"the Today bar runs off the right edge at x={max(xs)} of {width}: the page is wider than the screen")
         return 1
     xs.sort()
     ys.sort()

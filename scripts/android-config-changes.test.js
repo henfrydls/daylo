@@ -80,6 +80,13 @@ describe('the main activity is not recreated by a change in Android settings', (
     expect(handled).toContain(change)
   })
 
+  it('lays the page out again for a new screen size, which the WebView does not do by itself', () => {
+    const handler = /override fun onConfigurationChanged\([\s\S]*?\n  \}/.exec(ACTIVITY)
+    expect(handler).not.toBeNull()
+    expect(handler[0]).toMatch(/densityDpi/)
+    expect(handler[0]).toMatch(/requestLayout\(\)/)
+  })
+
   it('hands a new text size to the page, which reads it only when it is created', () => {
     const handler = /override fun onConfigurationChanged\([\s\S]*?\n  \}/.exec(ACTIVITY)
     expect(handler).not.toBeNull()
