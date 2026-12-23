@@ -750,10 +750,11 @@ jobs:
           path: ~/.cache/ms-playwright
           key: ${{ steps.keys.outputs.browsers }}
 
-      # About four minutes on every run so far; ten is room for a slow runner, not for a
-      # hang.
+      # About nine minutes since the large-text guard and the header's run checks came in
+      # with #343 (9m06s on its last run); fifteen is room for a slow runner, not for a hang.
+      # Splitting the job is in the backlog.
       - name: Run the suite
-        timeout-minutes: 10
+        timeout-minutes: 15
         run: npx playwright test
 
       - name: Keep the report when something fails
