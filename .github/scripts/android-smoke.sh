@@ -513,4 +513,7 @@ setting_change "screen size" "wm density 480" "wm density reset"
 setting_change "font size" "settings put system font_scale 1.3" "settings put system font_scale 1.0"
 setting_change "bold text" "settings put secure font_weight_adjustment 300" "settings put secure font_weight_adjustment 0"
 setting_change "app language" "cmd locale set-app-locales $PKG --locales es-ES" "cmd locale set-app-locales $PKG --locales en-US"
+# Another system font comes as a resource overlay. The emulator image has this one.
+setting_change "system font" "cmd overlay enable com.android.theme.font.notoserifsource" "cmd overlay disable com.android.theme.font.notoserifsource"
+setting_change "dark theme" "cmd uimode night yes" "cmd uimode night no"
 echo "Daylo stayed open through every settings change it says it handles."
