@@ -3,6 +3,41 @@
 What changed in each release, for the people who use Daylo. Earlier versions are not
 listed: this file starts at 1.1.2, when the first change worth warning about arrived.
 
+## 1.6.5
+
+**News about Daylo now waits in a small green button at the top, and nothing opens by itself.**
+Before, a card above the calendar said a new version was out and pushed the calendar down,
+and on Android, outside Google Play, a sheet came up by itself over the calendar. Now an
+"Update" button sits next to your streak for your first three visits after a new version
+comes out, and tapping it shows what to do. After that, the dot on the menu and Settings
+still say an update is available. On a computer the sheet has an Update button that
+installs it right away. Where a store keeps Daylo up to date (the Microsoft Store, Google
+Play, the Snap Store), Daylo still says nothing about new versions. After you update, a
+"What's new" button says what changed, for that visit only. These buttons are not one of
+the things Daylo shows you once per visit: the rating question or the reminder offer can
+still come in the same visit.
+
+**The boxes of a day that has not happened yet now look faded.** When you opened such a
+day, its boxes looked like today's, and only a line of text said they could not be ticked.
+Now they are drawn faded. And on a computer with a mouse, deleting an activity no longer
+moves the list under it down a little while Undo is there.
+
+**Changing some Android settings no longer closes Daylo.** If you changed the screen zoom
+or the text size, turned bold text on or off, picked another language for Daylo, or changed
+the system font in Android's settings while Daylo was open, Daylo closed. Now it stays open
+and carries on where you were, and a new text size shows right away.
+
+**Daylo now fits on a small phone with large text.** With the text size in Android's
+settings at 130% or 200%, the month's name used to break into two centered lines, today's
+number came out of its circle, and on the smallest screens the Activities button was cut
+off at the edge. Now the month's name gets a size smaller before it breaks, and starts at
+the left when it has to; the circle around a day's number grows with it; a busy day shows
+one dot and counts the rest; and what no longer fits beside its neighbor moves to the next
+line instead of past the edge: Activities, Today in the year, a month's percentage, and
+Recommended when exporting. The statistics stack in one column when two no longer fit.
+When the top row is too full, your streak shows just its number, and the name Daylo is no
+longer covered. With normal text, nothing looks different.
+
 ## 1.6.4
 
 **A setting that cannot be read no longer keeps you from your data.** When the color of

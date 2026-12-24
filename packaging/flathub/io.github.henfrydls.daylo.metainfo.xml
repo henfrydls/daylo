@@ -39,6 +39,12 @@
   </branding>
   <content_rating type="oars-1.1" />
   <releases>
+    <release version="1.6.5" date="2026-12-25">
+      <url>https://github.com/henfrydls/daylo/releases/tag/v1.6.5</url>
+      <description>
+        <p>After an update, a small "What's new" button at the top says what changed, for that visit only, instead of a card above the calendar. The boxes of a day that has not come yet now look faded, and on a computer with a mouse, deleting an activity no longer moves the list under it. On Android, changing the screen zoom, the text size, bold text, the language or the system font no longer closes Daylo, and Daylo fits on a small phone with large text.</p>
+      </description>
+    </release>
     <release version="1.6.4" date="2026-12-21">
       <url>https://github.com/henfrydls/daylo/releases/tag/v1.6.4</url>
       <description>
