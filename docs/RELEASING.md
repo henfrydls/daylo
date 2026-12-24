@@ -95,7 +95,8 @@ to another day, move the date with it.
 
 ### 3. Tag, once the bump is on main
 
-The tag is the owner's to make, on the merge commit, and it is what publishes:
+The tag is the owner's to make, on the merge commit. It publishes a **prerelease**, which
+nobody is offered yet (step 5 hands it to everybody):
 
 ```bash
 git tag v1.3.0
@@ -107,10 +108,12 @@ git push origin v1.3.0
 GitHub Actions (`.github/workflows/release.yml`) automatically:
 
 - Builds for Windows (x64, ARM64), macOS (Intel, Apple Silicon), and Linux (x64)
-- Creates a GitHub Release with all installers attached
+- Creates a GitHub Release, always as a prerelease, with all installers attached
 - Signs the updater artifacts and, once every platform has finished, writes the one
   `latest.json` the updater reads
-- Asks the address the app actually reads whether it gives back the version just published
+- Asks the addresses the app actually reads whether they give back what they should: the
+  tag's own `latest.json` says this version, and `/releases/latest` still gives back the
+  version before
 
 Nothing on this page has to be remembered for the updater to be correct: each of those is
 a step that fails the publication rather than a note somebody checks. What is worth knowing
@@ -122,10 +125,113 @@ offered an update again, with nothing going red, which is why it stops instead.
 
 **"The release note is …"**: see step 1b.
 
-**"$url says X and this release is Y"** means the manifest was not replaced, or this is
-not the release GitHub considers latest. `/releases/latest` skips prereleases and is also whatever
+**"/releases/latest already gives back X while the release is still a prerelease"** means
+somebody marked it latest by hand, or it was created as a full release: every installed copy
+is being offered it now.
+
+**"/releases/latest/download/latest.json says X and this release is Y"** comes from step 5,
+after promoting. It means the manifest was not replaced, or this is not the
+release GitHub considers latest. `/releases/latest` skips prereleases and is also whatever
 has been marked latest, which can be moved by hand, so this asks the question that covers
 both: does the address the app reads give back what was just published?
+
+### 4b. Try the installers, and send the Windows exe to Microsoft
+
+Nothing is offered to anybody yet, and the files that will be are already on the release
+page. This is the time to install them: Linux and Windows, then the phone, then the Mac.
+
+Microsoft Defender has quarantined `Daylo.exe` after an update before, and its verdict is
+per file: a "not malware" for one version does not carry over to the next, and a test build
+of the same commit is not the same file (the linker writes the build time into it). Send the
+exe from **this release**, not the installer, for both architectures:
+
+```bash
+gh release download v1.3.0 --pattern 'Daylo_*-setup.exe' --dir submit
+7z x -osubmit/x64 submit/Daylo_1.3.0_x64-setup.exe Daylo.exe
+7z x -osubmit/arm64 submit/Daylo_1.3.0_arm64-setup.exe Daylo.exe
+```
+
+Submit `submit/x64/Daylo.exe` and `submit/arm64/Daylo.exe` at
+<https://www.microsoft.com/en-us/wdsi/filesubmission> as a software developer, saying it is
+an incorrectly detected file. The answer for 1.6.4 came in less than a day.
+
+### 5. Promote it
+
+Once the installers have been tried and Microsoft has answered:
+
+```bash
+gh workflow run promote.yml -f tag=v1.3.0
+```
+
+`.github/workflows/promote.yml` checks the prerelease first and refuses, without changing
+anything, if it is a draft or already published, if any copy the landing page links to is
+missing, if its `latest.json` is not this version's or sends a platform to a file it does
+not carry, or if `SHA256SUMS.txt` no longer matches the files. Then it marks the release
+latest and checks from the outside that `/releases/latest/download/latest.json` gives back
+the new version and every landing link leads to this release.
+
+Until this runs, nothing goes red: nobody is offered the version, and that looks exactly
+like a release nobody needed. Promoting is the step that is easy to forget.
+
+After promoting, do not re-run the release workflow's "Updater manifest" job. It refuses the
+release note as a leftover, because the note it compares against is now this release's own,
+and that refusal is kept on purpose: passing would mean writing `latest.json` again with every
+platform, undoing a platform left out by hand.
+
+### If Microsoft takes days: promote without Windows
+
+Linux, macOS and Android do not have to wait for Windows. While the release is still a
+prerelease, take the two Windows entries out of its `latest.json`, then run release-summary
+again so `SHA256SUMS.txt` describes the new file:
+
+```bash
+TAG=v1.3.0
+gh release download "$TAG" --pattern latest.json --dir hold
+jq 'del(.platforms["windows-x86_64"], .platforms["windows-aarch64"])' hold/latest.json > latest.json
+gh release upload "$TAG" latest.json --clobber
+RUN=$(gh run list --workflow release.yml --branch "$TAG" --limit 1 --json databaseId -q '.[0].databaseId')
+JOB=$(gh run view "$RUN" --json jobs -q '.jobs[] | select(.name == "release-summary") | .databaseId')
+gh run rerun --job "$JOB"
+```
+
+The files behind the download addresses can take a minute to catch up with an upload; the
+checks in step 5 ask again for about a minute before they give up. Then promote as in step 5:
+it accepts a manifest with platforms left out. A copy installed
+from the Windows installer then finds no entry for itself, which the updater reports as an
+error: nothing is shown when it checks on its own, and "Could not check just now." when
+somebody presses Check for updates.
+
+When Microsoft answers, put the entries back from the signatures already on the release, and
+run release-summary again the same way:
+
+```bash
+V=${TAG#v}
+BASE="https://github.com/henfrydls/daylo/releases/download/$TAG"
+gh release download "$TAG" --pattern latest.json --dir back --clobber
+jq --arg x64 "$(gh release download "$TAG" --pattern "Daylo_${V}_x64-setup.exe.sig" --output -)" \
+   --arg arm "$(gh release download "$TAG" --pattern "Daylo_${V}_arm64-setup.exe.sig" --output -)" \
+   --arg base "$BASE" --arg v "$V" \
+   '.platforms["windows-x86_64"] = {signature: $x64, url: "\($base)/Daylo_\($v)_x64-setup.exe"}
+    | .platforms["windows-aarch64"] = {signature: $arm, url: "\($base)/Daylo_\($v)_arm64-setup.exe"}' \
+   back/latest.json > latest.json
+gh release upload "$TAG" latest.json --clobber
+gh run rerun --job "$JOB"
+```
+
+Neither touches the installers or their signatures, so nothing has to be built again. What
+the manifest does not cover: the landing page's Windows button leads to the new installer
+from the moment the release is promoted.
+
+### What a prerelease does not hold back
+
+- **Snap**: the snap job pushes to the `edge` channel on every tag. `stable` is promoted by
+  hand in the Snap Store, as before.
+- **Microsoft Store**: the MSIX is built by `.github/workflows/msix.yml`, which builds its
+  own `Daylo.exe`. That is a different file from the one on the release, with its own hash
+  and its own Defender verdict.
+- **winget and Flathub**: both are updated by hand, and both wait until the release has been
+  promoted. Their manifests point at files on the release, and a winget or Flathub user would
+  otherwise get a version the app itself is not offering yet.
 
 ### The signing key
 

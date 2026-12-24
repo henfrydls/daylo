@@ -1,0 +1,76 @@
+name: Promote a release
+
+# A tag publishes a prerelease, which /releases/latest skips: installed copies, the landing
+# page's links and the Android check go on seeing the version before. This is the one step
+# that hands the release to everybody, and it is a workflow rather than a command typed by
+# hand so that it always runs the same checks on either side of it and leaves a record.
+#
+# Run it from the Actions tab, or:
+#   gh workflow run promote.yml -f tag=v1.6.5
+#
+# docs/RELEASING.md says when: after the installers have been tried, and for Windows after
+# Microsoft has said the exe is not malware.
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'The tag of the prerelease to promote, for example v1.6.5'
+        required: true
+        type: string
+
+# Two promotions of the same tag at once would both pass the checks before and race.
+concurrency:
+  group: promote-${{ inputs.tag }}
+  cancel-in-progress: false
+
+jobs:
+  promote:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      GITHUB_REPOSITORY: ${{ github.repository }}
+      TAG: ${{ inputs.tag }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: The tag looks like a version
+        run: |
+          if ! [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::'$TAG' is not a version tag like v1.6.5."
+            exit 1
+          fi
+
+      # Refuses a release that is not a prerelease or is a draft, one missing any copy the
+      # landing page links to, a latest.json that is not this version's or sends a platform
+      # to a file this release does not carry, and a SHA256SUMS.txt that no longer describes
+      # the files. A latest.json with platforms left out on purpose passes.
+      - name: The prerelease is complete
+        run: node scripts/release-state.js before "$TAG"
+
+      - name: Promote it
+        run: gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --prerelease=false --latest
+
+      # From the outside: /releases/latest/download/latest.json gives back this version, and
+      # every copy the landing page links to leads to this release. If this is red the
+      # release has been promoted already; read the error before doing anything else.
+      - name: The addresses the app and the landing page read give back this release
+        run: node scripts/release-state.js after "$TAG"
+
+      - name: Summary
+        if: success()
+        run: |
+          {
+            echo "### $TAG promoted"
+            echo
+            echo "/releases/latest now gives back ${TAG#v}, and every link on the landing page leads to it."
+            echo "Installed copies are offered it the next time they check."
+          } >> "$GITHUB_STEP_SUMMARY"
