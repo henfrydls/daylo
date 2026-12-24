@@ -729,9 +729,16 @@ jobs:
       # Asked of the addresses the app and the landing page use, not of the API. The release
       # is a prerelease at this point, so the answer wanted is the opposite of what it was
       # before prereleases: /releases/latest still gives back the version before, and this
-      # tag's own latest.json gives back this one. Once promoted, a re-run of this job asks
-      # the old question instead, that /releases/latest gives back this version, so it stays
-      # green after promotion. Both live in scripts/release-state.js, with their tests.
+      # tag's own latest.json gives back this one. The other question, that /releases/latest
+      # gives back this version, is asked by promote.yml once it has promoted. Both live in
+      # scripts/release-state.js, with their tests.
+      #
+      # A re-run of this job after promotion does not get this far, and should not: Compose
+      # it reads the note from /releases/latest, which is now this release's own, and
+      # refuses it as a leftover. That refusal is worth keeping. If it passed, the re-run
+      # would write latest.json again with every platform, and a Windows entry taken out on
+      # purpose (docs/RELEASING.md, "If Microsoft takes days") would come back with nobody
+      # deciding it. Measured on the lab's v1.6.5.
       #
       # Written as a step and not as a line in docs/RELEASING.md on purpose: a step runs
       # whether or not anyone remembers it.

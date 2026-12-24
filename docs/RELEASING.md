@@ -129,8 +129,8 @@ offered an update again, with nothing going red, which is why it stops instead.
 somebody marked it latest by hand, or it was created as a full release: every installed copy
 is being offered it now.
 
-**"/releases/latest/download/latest.json says X and this release is Y"** comes from a re-run
-after promotion, or from step 5. It means the manifest was not replaced, or this is not the
+**"/releases/latest/download/latest.json says X and this release is Y"** comes from step 5,
+after promoting. It means the manifest was not replaced, or this is not the
 release GitHub considers latest. `/releases/latest` skips prereleases and is also whatever
 has been marked latest, which can be moved by hand, so this asks the question that covers
 both: does the address the app reads give back what was just published?
@@ -173,6 +173,11 @@ the new version and every landing link leads to this release.
 Until this runs, nothing goes red: nobody is offered the version, and that looks exactly
 like a release nobody needed. Promoting is the step that is easy to forget.
 
+After promoting, do not re-run the release workflow's "Updater manifest" job. It refuses the
+release note as a leftover, because the note it compares against is now this release's own,
+and that refusal is kept on purpose: passing would mean writing `latest.json` again with every
+platform, undoing a platform left out by hand.
+
 ### If Microsoft takes days: promote without Windows
 
 Linux, macOS and Android do not have to wait for Windows. While the release is still a
@@ -186,10 +191,12 @@ jq 'del(.platforms["windows-x86_64"], .platforms["windows-aarch64"])' hold/lates
 gh release upload "$TAG" latest.json --clobber
 RUN=$(gh run list --workflow release.yml --branch "$TAG" --limit 1 --json databaseId -q '.[0].databaseId')
 JOB=$(gh run view "$RUN" --json jobs -q '.jobs[] | select(.name == "release-summary") | .databaseId')
-gh run rerun "$RUN" --job "$JOB"
+gh run rerun --job "$JOB"
 ```
 
-Then promote as in step 5: it accepts a manifest with platforms left out. A copy installed
+The files behind the download addresses can take a minute to catch up with an upload; the
+checks in step 5 ask again for about a minute before they give up. Then promote as in step 5:
+it accepts a manifest with platforms left out. A copy installed
 from the Windows installer then finds no entry for itself, which the updater reports as an
 error: nothing is shown when it checks on its own, and "Could not check just now." when
 somebody presses Check for updates.
@@ -208,7 +215,7 @@ jq --arg x64 "$(gh release download "$TAG" --pattern "Daylo_${V}_x64-setup.exe.s
     | .platforms["windows-aarch64"] = {signature: $arm, url: "\($base)/Daylo_\($v)_arm64-setup.exe"}' \
    back/latest.json > latest.json
 gh release upload "$TAG" latest.json --clobber
-gh run rerun "$RUN" --job "$JOB"
+gh run rerun --job "$JOB"
 ```
 
 Neither touches the installers or their signatures, so nothing has to be built again. What
