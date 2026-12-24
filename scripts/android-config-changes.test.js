@@ -108,6 +108,18 @@ describe('the main activity is not recreated by a change in Android settings', (
     expect(takeOver[0]).toMatch(/fontScale/)
   })
 
+  // super.onCreate is where the WebView is made and the page starts loading, and takeOver()
+  // answers on the JavaBridge thread: read after it, a page that asked early would get 1
+  // and keep normal text until the next change of size.
+  it('knows the text size before the page can ask for it', () => {
+    const create = /override fun onCreate\([\s\S]*?\n  \}/.exec(ACTIVITY)
+    expect(create).not.toBeNull()
+    const read = create[0].indexOf('fontScale = resources.configuration.fontScale')
+    const sup = create[0].indexOf('super.onCreate(')
+    expect(read).toBeGreaterThan(-1)
+    expect(read).toBeLessThan(sup)
+  })
+
   it('tells a page that applies the text size itself when it changes', () => {
     const handler = /override fun onConfigurationChanged\([\s\S]*?\n  \}/.exec(ACTIVITY)
     expect(handler[0]).toMatch(/daylo-text-zoom/)

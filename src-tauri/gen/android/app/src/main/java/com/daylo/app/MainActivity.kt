@@ -26,9 +26,11 @@ class MainActivity : TauriActivity() {
   @Volatile private var pageSizesText = false
 
   override fun onCreate(savedInstanceState: Bundle?) {
+    // Before super.onCreate, which makes the WebView and starts loading the page: the page
+    // asks for the text size from the JavaBridge thread, and could ask before the line after.
+    fontScale = resources.configuration.fontScale
     super.onCreate(savedInstanceState)
     densityDpi = resources.configuration.densityDpi
-    fontScale = resources.configuration.fontScale
 
     // Dark icons on light status bar background (like Instagram)
     val controller = WindowInsetsControllerCompat(window, window.decorView)
