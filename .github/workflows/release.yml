@@ -93,7 +93,13 @@ jobs:
             # would lose the create. Losing is fine as long as the loser then uses what the
             # winner made, which is what this job is for. If the create failed for any
             # other reason the view below fails too, and the job still goes red.
-            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --title "$TAG" \
+            #
+            # Always a prerelease, and not a choice made per version: a switch somebody has to
+            # remember is a switch somebody forgets. /releases/latest skips prereleases, so
+            # until promote.yml runs, every installed copy, every link on the landing page and
+            # the Android check go on seeing the version before, while the installers that
+            # will be handed out already exist and can be tried. See docs/RELEASING.md.
+            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --title "$TAG" --prerelease \
               --notes-file .github/release-body.md || echo "could not create it: looking for one somebody else made"
             id=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json databaseId -q .databaseId)
             echo "the release is id $id"
@@ -282,15 +288,16 @@ jobs:
       # release existed. What only this step can see is a permission or a mark a library
       # adds or takes away in the merge, so reaching this step red should be rare.
       #
-      # If this or any check below is red, the release is already public: create-release made
-      # it, the desktop jobs upload into it, and updater-manifest waits only for them, so
-      # latest.json goes out without an APK or an AAB, and an Android copy told about this
-      # version would be sent to a file that is not there. Turn the release back into a draft
-      # at once, which takes it out of /releases/latest so every copy goes back to the
-      # version before:
-      #   gh release edit <tag> --draft=true
-      # then fix the manifest and tag again, after deleting the draft and its tag with
+      # If this or any check below is red, the release exists without an APK or an AAB:
+      # create-release made it, the desktop jobs upload into it, and updater-manifest waits
+      # only for them. It is a prerelease, so /releases/latest does not show it and no copy
+      # is offered it; promote.yml refuses it too, because the APK is one of the copies it
+      # requires. Do not promote it. Fix the manifest, then delete the prerelease and its tag
+      # and tag again:
       #   gh release delete <tag> --cleanup-tag --yes
+      # If it has been promoted already, turn it into a draft first, which takes it out of
+      # /releases/latest so every copy goes back to the version before:
+      #   gh release edit <tag> --draft=true
       #
       # Only a tag runs this. To see it red on its own, create-release has to pass: take the
       # permission out in a manifest only the release build merges, a new
@@ -719,39 +726,28 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: gh release upload "${{ github.ref_name }}" latest.json --clobber --repo "${{ github.repository }}"
 
-      # The question that covers both ways /releases/latest can surprise us, and it asks
-      # the URL the app itself uses rather than the API. It skips prereleases, and it is
-      # also whatever GitHub has marked as latest, which can be moved by hand. So it does
-      # not ask "is this a prerelease?", it asks "does the address the app reads give back
-      # the version I just published?".
+      # Asked of the addresses the app and the landing page use, not of the API. The release
+      # is a prerelease at this point, so the answer wanted is the opposite of what it was
+      # before prereleases: /releases/latest still gives back the version before, and this
+      # tag's own latest.json gives back this one. The other question, that /releases/latest
+      # gives back this version, is asked by promote.yml once it has promoted. Both live in
+      # scripts/release-state.js, with their tests.
+      #
+      # A re-run of this job after promotion does not get this far, and should not: Compose
+      # it reads the note from /releases/latest, which is now this release's own, and
+      # refuses it as a leftover. That refusal is worth keeping. If it passed, the re-run
+      # would write latest.json again with every platform, and a Windows entry taken out on
+      # purpose (docs/RELEASING.md, "If Microsoft takes days") would come back with nobody
+      # deciding it. Measured on the lab's v1.6.5.
       #
       # Written as a step and not as a line in docs/RELEASING.md on purpose: a step runs
       # whether or not anyone remembers it.
-      - name: The address the app reads gives back this version
+      - name: The addresses the app reads give back what they should
         env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
           TAG: ${{ github.ref_name }}
-        run: |
-          url="https://github.com/${{ github.repository }}/releases/latest/download/latest.json"
-          for attempt in 1 2 3 4 5; do
-            served=$(curl -fsSL "$url" | python3 -c 'import json,sys; print(json.load(sys.stdin)["version"])' 2>/dev/null) || served=""
-            [ -n "$served" ] && break
-            echo "Attempt $attempt: the manifest is not being served yet."
-            sleep 10
-          done
-
-          expected="${TAG#v}"
-          if [ -z "$served" ]; then
-            echo "::error::$url served nothing readable after five tries."
-            echo "::error::Everyone on an earlier version will keep being told they are up to date."
-            exit 1
-          fi
-          if [ "$served" != "$expected" ]; then
-            echo "::error::$url says $served and this release is $expected."
-            echo "::error::Either it is not the latest release GitHub knows about, or the"
-            echo "::error::manifest did not replace the previous one. Nobody will be offered $expected."
-            exit 1
-          fi
-          echo "The address the app reads gives back $served."
+        run: node scripts/release-state.js served "$TAG"
 
   release-summary:
     # 'updater-manifest' is here for its ORDER, not for anything it produces: this job uses
@@ -794,6 +790,7 @@ jobs:
             && [ "${{ needs.updater-manifest.result }}" == "success" ]; then
             echo "All builds completed successfully!"
             echo "Release artifacts have been uploaded to: ${{ github.server_url }}/${{ github.repository }}/releases/tag/${{ github.ref_name }}"
+            echo "It is a prerelease: nobody is offered it until promote.yml runs for ${{ github.ref_name }}."
           else
             echo "Builds: ${{ needs.build.result }}, Android: ${{ needs.build-android.result }}, update manifest: ${{ needs.updater-manifest.result }}."
             if [ "${{ needs.updater-manifest.result }}" != "success" ]; then
@@ -908,8 +905,9 @@ jobs:
             for f in $pattern; do [ -f "$f" ] && candidates+=("$f"); done
             n=${#candidates[@]}
             if [ "$n" -eq 0 ]; then
-              echo "::warning::No asset matches '$pattern'; skipping $target. Its link on"
-              echo "::warning::the landing page will 404 until the next release includes it."
+              echo "::warning::No asset matches '$pattern'; skipping $target. promote.yml"
+              echo "::warning::refuses this release without it, because its link on the landing"
+              echo "::warning::page would answer 404 once the release is latest."
               missing+=("$target")
               return 0
             fi
@@ -942,9 +940,9 @@ jobs:
             # and would leave the release with no way to verify a download at all.
             echo "::warning::No stable named copy was staged: the release has no desktop"
             echo "::warning::installers under the expected names."
-            echo "::warning::Every /releases/latest/download/ link will 404 until the next"
-            echo "::warning::release includes them. SHA256SUMS.txt is published anyway,"
-            echo "::warning::with whatever assets exist."
+            echo "::warning::promote.yml refuses this release until it has them, because every"
+            echo "::warning::/releases/latest/download/ link would answer 404 once it is latest."
+            echo "::warning::SHA256SUMS.txt is published anyway, with whatever assets exist."
           fi
 
           # SHA256SUMS covering everything published. The desktop installers are not
