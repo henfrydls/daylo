@@ -112,7 +112,9 @@ export function judgeBeforePromotion({ tag, release, ownManifest, sums }) {
     problems.push(`${tag} has no readable latest.json, so promoting it would offer nothing.`)
   } else {
     if (ownManifest.version !== version) {
-      problems.push(`${tag}'s latest.json says ${ownManifest.version}, and this release is ${version}.`)
+      problems.push(
+        `${tag}'s latest.json says ${ownManifest.version}, and this release is ${version}.`
+      )
     }
     const prefix = `/releases/download/${tag}/`
     for (const [platform, { url }] of Object.entries(ownManifest.platforms ?? {})) {
@@ -143,7 +145,9 @@ export function judgeBeforePromotion({ tag, release, ownManifest, sums }) {
     }
     for (const name of digests.keys()) {
       if (name !== 'SHA256SUMS.txt' && !listed.has(name)) {
-        problems.push(`${name} is on the release and not in SHA256SUMS.txt. Run release-summary again.`)
+        problems.push(
+          `${name} is on the release and not in SHA256SUMS.txt. Run release-summary again.`
+        )
       }
     }
   }
@@ -279,7 +283,8 @@ async function main() {
   } else {
     problems = await untilNoProblems(async () => {
       const copies = {}
-      for (const name of STABLE_COPIES) copies[name] = await leadsTo(`${site}/latest/download/${name}`)
+      for (const name of STABLE_COPIES)
+        copies[name] = await leadsTo(`${site}/latest/download/${name}`)
       return judgeAfterPromotion({ tag, latest: await versionAt(latestUrl), copies })
     })
   }

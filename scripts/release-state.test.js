@@ -81,35 +81,64 @@ describe('the copies the landing links to', () => {
 
 describe('what the addresses serve', () => {
   it('passes a prerelease while latest still serves the version before', () => {
-    expect(judgeServed({ prerelease: true, expected: '1.6.5', latest: '1.6.4', own: '1.6.5' })).toEqual([])
+    expect(
+      judgeServed({ prerelease: true, expected: '1.6.5', latest: '1.6.4', own: '1.6.5' })
+    ).toEqual([])
   })
 
   it('refuses a prerelease that latest already serves', () => {
-    const problems = judgeServed({ prerelease: true, expected: '1.6.5', latest: '1.6.5', own: '1.6.5' })
+    const problems = judgeServed({
+      prerelease: true,
+      expected: '1.6.5',
+      latest: '1.6.5',
+      own: '1.6.5',
+    })
     expect(problems.join('\n')).toMatch(/already gives back 1\.6\.5/)
   })
 
   it('refuses a prerelease whose own manifest is not this version', () => {
-    const problems = judgeServed({ prerelease: true, expected: '1.6.5', latest: '1.6.4', own: '1.6.4' })
+    const problems = judgeServed({
+      prerelease: true,
+      expected: '1.6.5',
+      latest: '1.6.4',
+      own: '1.6.4',
+    })
     expect(problems.join('\n')).toMatch(/v1\.6\.5\/latest\.json says 1\.6\.4/)
   })
 
   it('takes not knowing what latest serves as a failure, not as "the version before"', () => {
-    const problems = judgeServed({ prerelease: true, expected: '1.6.5', latest: null, own: '1.6.5' })
+    const problems = judgeServed({
+      prerelease: true,
+      expected: '1.6.5',
+      latest: null,
+      own: '1.6.5',
+    })
     expect(problems.join('\n')).toMatch(/served nothing readable/)
   })
 
   it('takes not knowing what the own manifest says as a failure', () => {
-    const problems = judgeServed({ prerelease: true, expected: '1.6.5', latest: '1.6.4', own: null })
+    const problems = judgeServed({
+      prerelease: true,
+      expected: '1.6.5',
+      latest: '1.6.4',
+      own: null,
+    })
     expect(problems.join('\n')).toMatch(/served nothing readable/)
   })
 
   it('passes a published release that latest serves', () => {
-    expect(judgeServed({ prerelease: false, expected: '1.6.5', latest: '1.6.5', own: '1.6.5' })).toEqual([])
+    expect(
+      judgeServed({ prerelease: false, expected: '1.6.5', latest: '1.6.5', own: '1.6.5' })
+    ).toEqual([])
   })
 
   it('refuses a published release that latest does not serve', () => {
-    const problems = judgeServed({ prerelease: false, expected: '1.6.5', latest: '1.6.4', own: '1.6.5' })
+    const problems = judgeServed({
+      prerelease: false,
+      expected: '1.6.5',
+      latest: '1.6.4',
+      own: '1.6.5',
+    })
     expect(problems.join('\n')).toMatch(/says 1\.6\.4 and this release is 1\.6\.5/)
   })
 })
@@ -138,7 +167,9 @@ describe('before a prerelease is promoted', () => {
   })
 
   it('refuses when there is no manifest of its own', () => {
-    expect(judgeBeforePromotion({ ...ready(), ownManifest: null }).join('\n')).toMatch(/latest\.json/)
+    expect(judgeBeforePromotion({ ...ready(), ownManifest: null }).join('\n')).toMatch(
+      /latest\.json/
+    )
   })
 
   it('refuses a manifest for another version', () => {
@@ -176,7 +207,9 @@ describe('before a prerelease is promoted', () => {
       .split('\n')
       .filter((line) => !line.endsWith('  Daylo_x64.app.tar.gz'))
       .join('\n')
-    expect(judgeBeforePromotion(state).join('\n')).toMatch(/Daylo_x64\.app\.tar\.gz.*not in SHA256SUMS/)
+    expect(judgeBeforePromotion(state).join('\n')).toMatch(
+      /Daylo_x64\.app\.tar\.gz.*not in SHA256SUMS/
+    )
   })
 
   it('refuses sums that name a file the release does not carry', () => {
@@ -201,7 +234,10 @@ describe('after a prerelease is promoted', () => {
   })
 
   it('refuses when a copy still leads to the release before', () => {
-    const copies = { ...pointing(TAG), 'Daylo-linux-amd64.deb': download('Daylo-linux-amd64.deb', 'v1.6.4') }
+    const copies = {
+      ...pointing(TAG),
+      'Daylo-linux-amd64.deb': download('Daylo-linux-amd64.deb', 'v1.6.4'),
+    }
     expect(judgeAfterPromotion({ tag: TAG, latest: '1.6.5', copies }).join('\n')).toMatch(
       /Daylo-linux-amd64\.deb leads to .*v1\.6\.4/
     )
