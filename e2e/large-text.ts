@@ -703,6 +703,41 @@ export const whatIsBroken = (page: Page) =>
         problems.push(`days whose circle is wider than the day: ${outOfDay.join(', ')}`)
       }
 
+      // Two items of one row whose words touch, as one: "Jun" and "each block is one
+      // week" under a week strip read "Juneach" at 320px with text at 200%. Each item's
+      // text is taken line by line, and a line of one that ends less than 2px before a line
+      // of the next on the same height is reported.
+      // Only text that is shown: the header's run and its pills keep invisible copies of
+      // themselves to measure by.
+      const textLines = (e: Element) => {
+        const rects: DOMRect[] = []
+        const walk = document.createTreeWalker(e, NodeFilter.SHOW_TEXT)
+        for (let node = walk.nextNode(); node; node = walk.nextNode()) {
+          if (!(node.textContent ?? '').trim() || !all.includes(node.parentElement!)) continue
+          const range = document.createRange()
+          range.selectNodeContents(node)
+          rects.push(...[...range.getClientRects()].filter((r) => r.width > 0))
+        }
+        return rects
+      }
+      for (const row of all) {
+        if (!getComputedStyle(row).display.includes('flex')) continue
+        const items = [...row.children].filter(
+          (c) => all.includes(c) && (c.textContent ?? '').trim()
+        )
+        for (let i = 0; i + 1 < items.length; i++) {
+          const touch = textLines(items[i]).some((a) =>
+            textLines(items[i + 1]).some(
+              (b) =>
+                Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1 &&
+                b.left - a.right < 2 &&
+                b.right > a.right
+            )
+          )
+          if (touch) problems.push(`${name(items[i])} and ${name(items[i + 1])}: their words touch`)
+        }
+      }
+
       // A label broken into lines, each centered, under or beside text that starts at the
       // left: the lines start at different places and read as two things. The month's
       // title did this.

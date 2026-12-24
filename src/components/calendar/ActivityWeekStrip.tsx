@@ -90,9 +90,15 @@ export const ActivityWeekStrip = memo(function ActivityWeekStrip({
         ))}
       </div>
 
-      <div className="mt-1 flex justify-between text-[10px] text-gray-400" aria-hidden="true">
+      {/* A gap between the three, and the middle one centered on its lines: with the
+          phone's text at 200% on a 320px screen it broke into two lines and its first ran
+          into the month, as "Juneach block is one". */}
+      <div
+        className="mt-1 flex justify-between gap-x-2 text-[10px] text-gray-400"
+        aria-hidden="true"
+      >
         <span>{MONTHS[first.getMonth()]}</span>
-        <span>each block is one week</span>
+        <span className="text-center">each block is one week</span>
         <span>{MONTHS[last.getMonth()]}</span>
       </div>
     </div>
