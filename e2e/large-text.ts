@@ -350,6 +350,17 @@ export const SCREENS: Screen[] = [
     },
   },
   {
+    // What the year shows when it is set to each activity, which a person can leave it at:
+    // a row of the switch and "Last 26 weeks", which ran past the card at 320px with text
+    // at 200% on a Galaxy S24+.
+    name: 'the year, by activity',
+    open: async (page) => {
+      await page.getByRole('button', { name: 'Year', exact: true }).click()
+      await page.getByRole('button', { name: 'By activity' }).click()
+      await expect(page.getByText('Last 26 weeks')).toBeVisible()
+    },
+  },
+  {
     name: 'the day sheet',
     open: async (page) => {
       await page.getByTestId('log-today-bar').click()

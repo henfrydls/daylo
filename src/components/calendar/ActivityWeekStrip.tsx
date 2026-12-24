@@ -43,8 +43,14 @@ export const ActivityWeekStrip = memo(function ActivityWeekStrip({
   const last = blocks[blocks.length - 1].start
 
   return (
-    <div className="border-b border-gray-100 py-3.5 last:border-b-0" data-testid={`strip-${name}`}>
-      <div className="mb-2 flex items-baseline justify-between gap-2">
+    <div
+      className="@container border-b border-gray-100 py-3.5 last:border-b-0"
+      data-testid={`strip-${name}`}
+    >
+      {/* The days and the run go under the name when the row is under 13 times the text size
+          across: with the phone's text at 200% on a 320px or a 360px screen they ran past
+          the card. At normal size the row is wider than that everywhere. */}
+      <div className="mb-2 flex items-baseline justify-between gap-x-2 @max-[13em]:flex-wrap">
         <span className="flex items-center gap-2 text-[15px] font-semibold text-gray-900">
           <i
             className="h-2.5 w-2.5 shrink-0 rounded-full"

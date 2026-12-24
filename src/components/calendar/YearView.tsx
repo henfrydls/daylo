@@ -307,7 +307,9 @@ export const YearView = memo(function YearView({ onImport }: YearViewProps) {
           />
         </div>
 
-        <div className="mb-4 flex items-center justify-between gap-2">
+        {/* Wraps: with the phone's text at 200% on a 320px screen the switch and "Last 26
+            weeks" do not fit side by side, and the label ran past the card. */}
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
           {yearModeToggle}
           {yearMode === 'byActivity' ? (
             <span className="text-xs text-gray-500">Last 26 weeks</span>
