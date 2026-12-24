@@ -3,6 +3,7 @@ What changed in this version: [CHANGELOG](https://github.com/henfrydls/daylo/blo
 
 | Platform | File | Notes |
 |----------|------|-------|
+| Windows | [Microsoft Store](https://apps.microsoft.com/detail/9NJM37WMMC5Z) | Recommended. |
 | Windows | `.exe` | Installer. Pick x64 unless you know your PC is ARM. |
 | macOS | `.dmg` | Disk image. Apple Silicon (M1 and later) or Intel. |
 | Linux | `.deb`, `.AppImage` | Debian package or portable AppImage, for Intel and AMD computers. |
@@ -14,7 +15,7 @@ The list below also has files ending in `.sig` and `.app.tar.gz`. Those are for 
 
 These files are not yet registered with Apple, Microsoft or Google, so each system shows a warning the first time. It is the same warning any small independent app gets. Here is how to get past it once:
 
-**Windows.** If SmartScreen says "Windows protected your PC", click **More info**, then **Run anyway**.
+**Windows.** We recommend getting Daylo from the [Microsoft Store](https://apps.microsoft.com/detail/9NJM37WMMC5Z). If Windows blocks or removes the installer version, get Daylo from the Microsoft Store instead.
 
 **macOS.** Open the `.dmg`, drag Daylo to Applications and open it. macOS will say it could not verify the app. Click **Done** (not Move to Trash), then open **System Settings → Privacy & Security**, scroll down and click **Open Anyway**. You only do this once.
 

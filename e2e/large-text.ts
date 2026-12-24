@@ -7,28 +7,64 @@ import { expect, THIS_VERSION, type Page } from './test'
  */
 
 /**
- * The WebView's text zoom, as near as Chromium gets to it.
+ * The phone's text size, as Android's WebView applies it, and as MainActivity hands it to
+ * the page.
  *
- * Not by raising the font size of the page: every length in Tailwind 4 is in rem, so the
- * boxes would grow with the text, which is exactly what the phone does not do. Instead
- * every font size in the style sheets is multiplied where it is declared: the theme's
- * text sizes (`--text-sm` and the rest), each size written out (`text-[10px]`), and the
- * size of the body, which everything without a size of its own inherits. A size relative
- * to its parent (em, %) is left alone, since the parent's is already multiplied. So each
- * element's computed font size is the scale times what it was, once, as in the WebView.
- * Line heights that are a ratio, as Tailwind's text sizes set them, grow with the text;
- * one given in pixels or rem stays, as on the phone.
+ * The WebView's text zoom makes every computed font size bigger and nothing else, and that
+ * includes what is measured in em: 1em is the size before the zoom. Measured on the
+ * emulator's WebView 113 and 124, opened with text at 200% and changed to it while open:
+ * `font-size` computes to 32px where 16px was declared, and a box 1em wide is 16px. A
+ * container query in em (`@max-[10em]`) is read at the size before the zoom too, and
+ * rem does not move. So a circle of `max(1.5rem, 1.45em + 4px)` stayed 24px around digits
+ * of 24px on a Galaxy S24+. Desktop Chromium has no such zoom, so it is made here:
+ *
+ * - Every font size in the style sheets is multiplied where it is declared, by
+ *   `--webview-zoom` on the root, and the body's too, which everything without a size of its
+ *   own inherits. One relative to its parent (em, %) is left alone, as the parent's already
+ *   is. The root's stays: it is what rem means.
+ * - Every other length in em is divided by the same number, so it comes out as it would
+ *   before the zoom. In a custom property too, which is where Tailwind keeps its letter
+ *   spacing.
+ * - A container query in em is written again with its lengths divided by the number, each
+ *   time the number changes: a condition cannot hold a var().
+ *
+ * MainActivity gives the page a way out, as `DayloTextZoom`: `takeOver()` sets the WebView's
+ * text zoom to 100% and answers the system's text size, which the page then applies
+ * itself, and from then on a change of text size arrives as a `daylo-text-zoom` event, with
+ * `scale()` to read it. The same is done here: taking over puts the zoom above back to 1.
+ * A page that never takes over keeps the WebView's zoom, as on the phone.
  *
  * The sheets are rewritten as they arrive: the dev server adds them to the page as style
  * elements after the first script runs, so a MutationObserver catches each one, and a sheet
- * is never rewritten twice. Each size is multiplied by `--text-zoom` on the root, and not
- * by a number, so `zoomText` can change the scale on a page already open, as a phone does
- * when its text size changes, without loading the page and opening the screen again.
+ * is never rewritten twice. `zoomText` changes the size on a page already open, as a phone
+ * does when its text size changes.
  */
 export function emulateTextZoom(scale: number) {
   const done = new WeakSet<CSSStyleSheet>()
-  const absolute = /^-?[\d.]+(px|rem|pt)$/
-  const scaled = (value: string) => `calc(${value} * var(--text-zoom))`
+  const fixedSize = /^(?!.*\d(em|%))(?!(inherit|initial|unset|revert|smaller|larger)$)./
+  const emLength = /(-?(?:\d+\.?\d*|\.\d+))em\b/g
+  let webviewZoom = scale
+  let system = scale
+  let takenOver = false
+
+  // Container queries in em, each with its condition as the style sheet wrote it.
+  const queries: { rule: CSSRule; prelude: string; body: string }[] = []
+  const divided = (prelude: string) =>
+    prelude.replace(emLength, (_, n) => `${Number(n) / webviewZoom}em`)
+  const requery = () => {
+    for (const q of queries) {
+      const parent = (q.rule.parentRule ?? q.rule.parentStyleSheet) as
+        | CSSStyleSheet
+        | CSSGroupingRule
+        | null
+      if (parent === null) continue
+      const at = [...parent.cssRules].indexOf(q.rule)
+      if (at < 0) continue
+      parent.deleteRule(at)
+      parent.insertRule(`${divided(q.prelude)}${q.body}`, at)
+      q.rule = parent.cssRules[at]
+    }
+  }
 
   const rewrite = (rules: CSSRuleList) => {
     for (const rule of [...rules]) {
@@ -36,47 +72,91 @@ export function emulateTextZoom(scale: number) {
       // query (`sm:text-sm`, `@max-[10em]:text-[10px]`), which are not style rules.
       if ('style' in rule) {
         const style = (rule as CSSStyleRule).style
-        const size = style.getPropertyValue('font-size').trim()
-        // The root's size is what rem means. It stays, or every box would grow with it.
         const selector = (rule as CSSStyleRule).selectorText ?? ''
         const root = /(^|,)\s*(html|:root)\s*(,|$)/.test(selector)
-        if (size && !root && absolute.test(size)) {
-          style.setProperty('font-size', scaled(size), style.getPropertyPriority('font-size'))
-        }
         for (let i = 0; i < style.length; i++) {
           const name = style[i]
-          // The theme's text sizes, and only them: not their line heights, weights or
-          // letter spacing, nor the colors that happen to be named --text-something.
-          if (!/^--text-[a-z0-9]+$/.test(name)) continue
           const value = style.getPropertyValue(name).trim()
-          if (absolute.test(value)) style.setProperty(name, scaled(value))
+          const priority = style.getPropertyPriority(name)
+          if (name === 'font-size') {
+            if (!root && fixedSize.test(value)) {
+              style.setProperty(name, `calc(${value} * var(--webview-zoom))`, priority)
+            }
+          } else if (emLength.test(value)) {
+            emLength.lastIndex = 0
+            style.setProperty(
+              name,
+              value.replace(emLength, (m) => `calc(${m} / var(--webview-zoom))`),
+              priority
+            )
+          }
+          emLength.lastIndex = 0
         }
       }
       if ('cssRules' in rule) rewrite((rule as CSSGroupingRule).cssRules)
+      if (rule.constructor.name === 'CSSContainerRule') {
+        const text = rule.cssText
+        const open = text.indexOf('{')
+        const prelude = text.slice(0, open)
+        if (/\dem\b/.test(prelude)) queries.push({ rule, prelude, body: text.slice(open) })
+      }
     }
   }
 
   const sweep = () => {
+    let found = false
     for (const sheet of [...document.styleSheets]) {
       if (done.has(sheet)) continue
       try {
         rewrite(sheet.cssRules)
         done.add(sheet)
+        found = true
       } catch {
         // A sheet from somewhere else cannot be read. Daylo has none.
       }
     }
+    if (found) requery()
+  }
+
+  const setWebViewZoom = (to: number) => {
+    webviewZoom = to
+    document.documentElement?.style.setProperty('--webview-zoom', String(to))
+    requery()
   }
 
   // What has no font size of its own inherits the body's, which inherits the root's. The
-  // scale is set here and not on the root element, which does not exist yet when this runs.
+  // zoom is set here and not on the root element, which does not exist yet when this runs.
   const body = document.createElement('style')
-  body.textContent = `:root { --text-zoom: ${scale}; } body { font-size: ${scaled('1rem')}; }`
+  body.textContent = `:root { --webview-zoom: ${scale}; } body { font-size: calc(1rem * var(--webview-zoom)); }`
   new MutationObserver(() => {
     if (!body.isConnected && document.head) document.head.prepend(body)
+    if (
+      document.documentElement &&
+      !document.documentElement.style.getPropertyValue('--webview-zoom')
+    ) {
+      document.documentElement.style.setProperty('--webview-zoom', String(webviewZoom))
+    }
     sweep()
   }).observe(document, { childList: true, subtree: true, characterData: true })
   document.addEventListener('DOMContentLoaded', sweep)
+
+  // MainActivity's side of it.
+  Object.assign(window, {
+    DayloTextZoom: {
+      takeOver() {
+        takenOver = true
+        setWebViewZoom(1)
+        return system
+      },
+      scale: () => system,
+    },
+    // What onConfigurationChanged does with a new text size.
+    __systemTextSize(to: number) {
+      system = to
+      if (takenOver) window.dispatchEvent(new Event('daylo-text-zoom'))
+      else setWebViewZoom(to)
+    },
+  })
 }
 
 /**
@@ -267,6 +347,17 @@ export const SCREENS: Screen[] = [
     name: 'the year',
     open: async (page) => {
       await page.getByRole('button', { name: 'Year', exact: true }).click()
+    },
+  },
+  {
+    // What the year shows when it is set to each activity, which a person can leave it at:
+    // a row of the switch and "Last 26 weeks", which ran past the card at 320px with text
+    // at 200% on a Galaxy S24+.
+    name: 'the year, by activity',
+    open: async (page) => {
+      await page.getByRole('button', { name: 'Year', exact: true }).click()
+      await page.getByRole('button', { name: 'By activity' }).click()
+      await expect(page.getByText('Last 26 weeks')).toBeVisible()
     },
   },
   {
@@ -612,6 +703,41 @@ export const whatIsBroken = (page: Page) =>
         problems.push(`days whose circle is wider than the day: ${outOfDay.join(', ')}`)
       }
 
+      // Two items of one row whose words touch, as one: "Jun" and "each block is one
+      // week" under a week strip read "Juneach" at 320px with text at 200%. Each item's
+      // text is taken line by line, and a line of one that ends less than 2px before a line
+      // of the next on the same height is reported.
+      // Only text that is shown: the header's run and its pills keep invisible copies of
+      // themselves to measure by.
+      const textLines = (e: Element) => {
+        const rects: DOMRect[] = []
+        const walk = document.createTreeWalker(e, NodeFilter.SHOW_TEXT)
+        for (let node = walk.nextNode(); node; node = walk.nextNode()) {
+          if (!(node.textContent ?? '').trim() || !all.includes(node.parentElement!)) continue
+          const range = document.createRange()
+          range.selectNodeContents(node)
+          rects.push(...[...range.getClientRects()].filter((r) => r.width > 0))
+        }
+        return rects
+      }
+      for (const row of all) {
+        if (!getComputedStyle(row).display.includes('flex')) continue
+        const items = [...row.children].filter(
+          (c) => all.includes(c) && (c.textContent ?? '').trim()
+        )
+        for (let i = 0; i + 1 < items.length; i++) {
+          const touch = textLines(items[i]).some((a) =>
+            textLines(items[i + 1]).some(
+              (b) =>
+                Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1 &&
+                b.left - a.right < 2 &&
+                b.right > a.right
+            )
+          )
+          if (touch) problems.push(`${name(items[i])} and ${name(items[i + 1])}: their words touch`)
+        }
+      }
+
       // A label broken into lines, each centered, under or beside text that starts at the
       // left: the lines start at different places and read as two things. The month's
       // title did this.
@@ -733,10 +859,17 @@ export const PHONE = {
 /** The phone's text size changed to `scale`, on the page as it is, and everything settled. */
 export async function zoomText(page: Page, scale: number) {
   await page.evaluate(
-    (to) => document.documentElement.style.setProperty('--text-zoom', String(to)),
+    (to) => (window as unknown as { __systemTextSize(to: number): void }).__systemTextSize(to),
     scale
   )
   await settle(page)
+  // The text is at that size, whoever applies it: the WebView, or the page once it has
+  // taken over. A page that took over and did not multiply its sizes would draw text at
+  // 100% and pass every check below without having been tested at all.
+  expect(
+    await page.evaluate(() => parseFloat(getComputedStyle(document.body).fontSize)),
+    `the body's text at ${scale * 100}%`
+  ).toBeCloseTo(16 * scale, 1)
 }
 
 export async function openAt(page: Page, screen: Screen, scale: number) {

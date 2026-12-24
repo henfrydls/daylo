@@ -339,7 +339,7 @@ describe('before the first activity', BUDGET, () => {
     await act(async () => useCalendarStore.setState({ activities: [anActivity] }))
 
     expect(await screen.findAllByTestId('update-pill')).not.toEqual([])
-    expect(useCalendarStore.getState().updateNoticeVisits).toBe(1)
+    await waitFor(() => expect(useCalendarStore.getState().updateNoticeVisits).toBe(1))
   })
 })
 
@@ -483,7 +483,7 @@ describe('three visits per version', BUDGET, () => {
     useCalendarStore.setState({ updateNoticeSeenFor: '1.6.2', updateNoticeVisits: 2 })
     render(<App />)
     await screen.findAllByTestId('update-pill')
-    expect(useCalendarStore.getState().updateNoticeVisits).toBe(3)
+    await waitFor(() => expect(useCalendarStore.getState().updateNoticeVisits).toBe(3))
 
     await theNextDay()
 
@@ -497,10 +497,12 @@ describe('three visits per version', BUDGET, () => {
 
     expect(await screen.findAllByTestId('update-pill')).not.toEqual([])
     expect(pill()).toHaveAccessibleName('Daylo 1.6.2 is out. Update')
-    expect(useCalendarStore.getState()).toMatchObject({
-      updateNoticeSeenFor: '1.6.2',
-      updateNoticeVisits: 1,
-    })
+    await waitFor(() =>
+      expect(useCalendarStore.getState()).toMatchObject({
+        updateNoticeSeenFor: '1.6.2',
+        updateNoticeVisits: 1,
+      })
+    )
   })
 })
 
