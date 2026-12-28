@@ -472,9 +472,10 @@ still_there() {
     echo "::error::After $what a tap on Today did not open the day sheet."
     exit 1
   fi
-  # A tap on the shade above the sheet closes it. Not Back: on Android, Back leaves Daylo
-  # for the home screen even with a sheet open. Asked again a few times, since on a slow
-  # emulator the first tap can arrive while the sheet is still coming up.
+  # A tap on the shade above the sheet closes it, because that is what this checks: a touch
+  # reaching the page. Back closes the sheet too, measured on this emulator on 2026-12-28
+  # (#349). Asked again a few times, since on a slow emulator the first tap can arrive
+  # while the sheet is still coming up.
   local closed=""
   for _ in 1 2 3; do
     adb shell input tap 540 250
