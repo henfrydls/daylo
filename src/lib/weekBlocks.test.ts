@@ -22,6 +22,21 @@ describe('the strip', () => {
   it('starts every block on a Sunday', () => {
     expect(buildWeekBlocks(done(), WEDNESDAY).every((b) => b.start.getDay() === 0)).toBe(true)
   })
+
+  it('starts every block on a Monday when the week starts on Monday', () => {
+    const blocks = buildWeekBlocks(done(), WEDNESDAY, 1)
+    expect(blocks).toHaveLength(26)
+    expect(blocks.every((b) => b.start.getDay() === 1)).toBe(true)
+    // The Monday of the week holding 9 September 2026.
+    expect(formatDate(blocks[25].start)).toBe('2026-09-07')
+  })
+
+  // The Sunday before is the last day of the Monday week before, not the first of this one.
+  it('counts a Sunday in the week it ends when the week starts on Monday', () => {
+    const blocks = buildWeekBlocks(done('2026-09-06', '2026-09-07'), WEDNESDAY, 1)
+    expect(blocks[25].days).toBe(1)
+    expect(blocks[24].days).toBe(1)
+  })
 })
 
 describe('what each block counts', () => {

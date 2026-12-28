@@ -3,6 +3,8 @@ import { buildWeekBlocks } from '../../lib/weekBlocks'
 import { formatDate } from '../../lib/dates'
 import { count } from '../../lib/plural'
 import { isARun } from '../../lib/streaks'
+import { weekStartsOn } from '../../lib/weekStart'
+import { useCalendarStore } from '../../store'
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 
@@ -38,7 +40,8 @@ export const ActivityWeekStrip = memo(function ActivityWeekStrip({
   days,
   streak,
 }: ActivityWeekStripProps) {
-  const blocks = useMemo(() => buildWeekBlocks(done, end), [done, end])
+  const startsOn = weekStartsOn(useCalendarStore((s) => s.weekStart))
+  const blocks = useMemo(() => buildWeekBlocks(done, end, startsOn), [done, end, startsOn])
   const first = blocks[0].start
   const last = blocks[blocks.length - 1].start
 

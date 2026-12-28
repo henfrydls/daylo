@@ -4,12 +4,21 @@ import { buildYearGrid } from '../../lib/yearGrid'
 import { formatDate, formatDisplayDate } from '../../lib/dates'
 import { useToday } from '../../lib/today'
 import { getHeatmapColor } from '../../lib/colors'
+import { weekStartsOn, type WeekStartsOn } from '../../lib/weekStart'
+import { useCalendarStore } from '../../store'
 import type { HeatmapLevel } from '../../types'
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 
-/** Sunday at the top; only three are written, or the column becomes a wall of letters. */
-const WEEKDAY_LABELS = ['', 'M', '', 'W', '', 'F', '']
+/**
+ * Only three are written, or the column becomes a wall of letters: Monday, Wednesday and
+ * Friday, the only ones that are not the same letter as another day, in whichever rows
+ * they fall (#348). With Monday on top, the first row is labelled, which is what says so.
+ */
+const WEEKDAY_LABELS: Record<WeekStartsOn, readonly string[]> = {
+  0: ['', 'M', '', 'W', '', 'F', ''],
+  1: ['M', '', 'W', '', 'F', '', ''],
+}
 
 interface YearHeatmapProps {
   year: number
@@ -38,7 +47,8 @@ function describe(date: Date, completedCount: number, totalActivities: number): 
 }
 
 /**
- * The year as one continuous heatmap: a column per week, seven rows, Sunday at the top.
+ * The year as one continuous heatmap: a column per week, seven rows, the day the week
+ * starts on at the top.
  *
  * Three things here are deliberate, and all three come from what WebKitGTK did to the old
  * year view in 1.1.3, measured again in this engine before any of this was written:
@@ -66,7 +76,8 @@ export const YearHeatmap = memo(function YearHeatmap({
   activity,
   showMonthLabels = true,
 }: YearHeatmapProps) {
-  const { weeks, monthLabels } = useMemo(() => buildYearGrid(year), [year])
+  const startsOn = weekStartsOn(useCalendarStore((s) => s.weekStart))
+  const { weeks, monthLabels } = useMemo(() => buildYearGrid(year, startsOn), [year, startsOn])
   // The app's day, not the clock's: see useTodayDate.
   const today = useToday()
   const gridRef = useRef<HTMLDivElement>(null)
@@ -135,8 +146,9 @@ export const YearHeatmap = memo(function YearHeatmap({
           }`}
           style={{ gridTemplateRows: 'repeat(7, 11px)', rowGap: '3px' }}
           aria-hidden="true"
+          data-testid="weekday-letters"
         >
-          {WEEKDAY_LABELS.map((label, row) => (
+          {WEEKDAY_LABELS[startsOn].map((label, row) => (
             <div key={row}>{label}</div>
           ))}
         </div>
