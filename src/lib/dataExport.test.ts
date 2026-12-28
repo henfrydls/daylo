@@ -1014,9 +1014,9 @@ describe('dataExport utility functions', () => {
 
       const result = mergeData([], existing, [], imported)
 
-      expect(result.logs).toHaveLength(2)
-      expect(result.logs[0].date).toBe('2024-01-15')
-      expect(result.logs[1].date).toBe('2024-01-17')
+      // log-1 of the 16th has an id already taken: it comes in under one of its own.
+      expect(result.logs.map((l) => l.date)).toEqual(['2024-01-15', '2024-01-16', '2024-01-17'])
+      expect(new Set(result.logs.map((l) => l.id)).size).toBe(3)
     })
 
     it('no duplica un dia ya registrado aunque el id del respaldo sea otro', () => {
@@ -1050,16 +1050,17 @@ describe('dataExport utility functions', () => {
       expect(result.logs).toHaveLength(1)
     })
 
-    it('sigue saltando un id ya existente aunque la fecha sea otra', () => {
-      // Dos registros con el mismo id romperian las claves de React en las listas,
-      // asi que el id sigue siendo motivo para saltar aunque el dia sea distinto.
+    it('trae con otro id un dia cuyo id ya existe, en vez de perderlo (#195)', () => {
+      // Dos registros con el mismo id romperian las claves de React en las listas. Antes
+      // se saltaba el del respaldo, y con el se perdia su dia.
       const enElDispositivo = [createValidLog({ id: 'log-1', date: '2026-03-01' })]
       const delRespaldo = [createValidLog({ id: 'log-1', date: '2026-03-02' })]
 
       const result = mergeData([], enElDispositivo, [], delRespaldo)
 
-      expect(result.logs).toHaveLength(1)
-      expect(result.logs[0].date).toBe('2026-03-01')
+      expect(result.logs.map((l) => l.date)).toEqual(['2026-03-01', '2026-03-02'])
+      expect(result.logs[0].id).toBe('log-1')
+      expect(result.logs[1].id).not.toBe('log-1')
     })
 
     it('si importa el mismo dia de una actividad distinta', () => {

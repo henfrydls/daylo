@@ -1,6 +1,7 @@
 import type { Activity, ActivityLog } from '../types'
 import { LONGEST_NAME } from './limits'
 import { isTimestamp, isValidDateFormat } from './recordShape'
+import { generateId } from './dates'
 
 export interface ExportData {
   activities: Activity[]
@@ -587,43 +588,97 @@ function logKey(log: ActivityLog): string {
   return `${log.activityId}|${log.date}`
 }
 
+/** A name as two people would read it the same: no space around it, no capitals. */
+function sameName(name: string): string {
+  return name.trim().toLocaleLowerCase()
+}
+
 /**
  * Merge imported data with existing data, skipping duplicates.
  *
- * Los registros se descartan por dos motivos, y hacen falta los dos:
+ * Activities are matched by id, and then by name (#195). Somebody who reinstalls makes
+ * "Read" again before finding Import, and the backup's "Read" has another id: matched by
+ * id alone it came in as a second "Read", the history in one and the new days in the
+ * other, and deleting either lost its days. So an imported activity whose id is not here
+ * but whose name is (no space around it, no capitals) is not added: its days go to the one
+ * here. Only when exactly one activity here and one in the file have that name. Daylo lets
+ * two activities share a name, and with two on either side which one the days belong to
+ * cannot be told, so those come in as they always did.
  *
- * - Por `id`, porque dos registros con el mismo id romperian las claves de las listas.
- * - Por actividad y dia, porque el id de un dia marcado NO es estable: al desmarcar, el
- *   registro se borra, y volver a marcar crea otro id para el mismo dia. Sin esta
- *   comprobacion, importar un respaldo hecho antes de ese ciclo mete un segundo registro
- *   del mismo dia: el heatmap pinta un nivel que no corresponde, las estadisticas cuentan
- *   el dia dos veces y un clic solo borra uno de los dos.
+ * Los registros se descartan por actividad y dia, porque el id de un dia marcado NO es
+ * estable: al desmarcar, el registro se borra, y volver a marcar crea otro id para el
+ * mismo dia. Sin esta comprobacion, importar un respaldo hecho antes de ese ciclo mete un
+ * segundo registro del mismo dia: el heatmap pinta un nivel que no corresponde, las
+ * estadisticas cuentan el dia dos veces y un clic solo borra uno de los dos. La
+ * comprobacion tambien acumula lo ya aceptado, para que un respaldo que traiga el mismo dia
+ * repetido no lo duplique contra si mismo.
  *
- * La comprobacion tambien acumula lo ya aceptado, para que un respaldo que traiga el
- * mismo dia repetido no lo duplique contra si mismo.
+ * A day on both sides stays the one here, and loses nothing the file says about it: done
+ * if either was done, and the file's note added to it (after its own, if it has a
+ * different one). A day whose id is already taken by another day comes in under a new id:
+ * two entries with one id would break the lists' keys, and dropping it dropped the day.
  */
 export function mergeData(
   existingActivities: Activity[],
   existingLogs: ActivityLog[],
   importedActivities: Activity[],
   importedLogs: ActivityLog[]
-): { activities: Activity[]; logs: ActivityLog[] } {
+): { activities: Activity[]; logs: ActivityLog[]; joinedByName: number } {
   const existingActivityIds = new Set(existingActivities.map((a) => a.id))
-  const newActivities = importedActivities.filter((a) => !existingActivityIds.has(a.id))
 
+  // How many have each name, on each side.
+  const tally = (list: Activity[]) => {
+    const counts = new Map<string, number>()
+    for (const a of list) counts.set(sameName(a.name), (counts.get(sameName(a.name)) ?? 0) + 1)
+    return counts
+  }
+  const hereByName = tally(existingActivities)
+  const thereByName = tally(importedActivities)
+
+  // An imported activity's id, to the id its days go to here.
+  const moved = new Map<string, string>()
+  const newActivities: Activity[] = []
+  for (const imported of importedActivities) {
+    if (existingActivityIds.has(imported.id)) continue
+    const name = sameName(imported.name)
+    const here =
+      hereByName.get(name) === 1 && thereByName.get(name) === 1
+        ? existingActivities.find((a) => sameName(a.name) === name)
+        : undefined
+    if (here) moved.set(imported.id, here.id)
+    else newActivities.push(imported)
+  }
+
+  const logs = [...existingLogs]
   const seenIds = new Set(existingLogs.map((l) => l.id))
-  const seenKeys = new Set(existingLogs.map(logKey))
-  const newLogs: ActivityLog[] = []
+  const atKey = new Map(existingLogs.map((l, at) => [logKey(l), at]))
 
-  for (const log of importedLogs) {
-    if (seenIds.has(log.id) || seenKeys.has(logKey(log))) continue
+  for (const original of importedLogs) {
+    const log = { ...original, activityId: moved.get(original.activityId) ?? original.activityId }
+    const at = atKey.get(logKey(log))
+    if (at !== undefined) {
+      const here = logs[at]
+      const notes =
+        !log.notes || here.notes === log.notes
+          ? here.notes
+          : here.notes
+            ? `${here.notes}\n\n${log.notes}`
+            : log.notes
+      const completed = here.completed || log.completed
+      if (notes !== here.notes || completed !== here.completed) {
+        logs[at] = { ...here, completed, ...(notes === undefined ? {} : { notes }) }
+      }
+      continue
+    }
+    if (seenIds.has(log.id)) log.id = generateId()
     seenIds.add(log.id)
-    seenKeys.add(logKey(log))
-    newLogs.push(log)
+    atKey.set(logKey(log), logs.length)
+    logs.push(log)
   }
 
   return {
     activities: [...existingActivities, ...newActivities],
-    logs: [...existingLogs, ...newLogs],
+    logs,
+    joinedByName: moved.size,
   }
 }
