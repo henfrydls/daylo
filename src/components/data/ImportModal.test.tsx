@@ -200,7 +200,7 @@ describe('the counts it speaks of', () => {
 
     expect(
       await screen.findByText(
-        'This will merge 1 activity and 1 log with your existing data. Duplicates will be skipped.'
+        'This will merge 1 activity and 1 log with your existing data. Entries already here stay as they are.'
       )
     ).toBeInTheDocument()
   })

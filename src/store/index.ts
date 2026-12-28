@@ -975,7 +975,11 @@ export const useCalendarStore = create<CalendarState>()(
       },
 
       mergeRecords: (activities, logs) => {
-        set((state) => mergeData(state.activities, state.logs, activities, logs))
+        set((state) => {
+          // Only the records: the count of activities joined by name is for the confirmation.
+          const merged = mergeData(state.activities, state.logs, activities, logs)
+          return { activities: merged.activities, logs: merged.logs }
+        })
       },
 
       toggleLog: (activityId, date) => {

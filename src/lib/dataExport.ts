@@ -1,6 +1,7 @@
 import type { Activity, ActivityLog } from '../types'
 import { LONGEST_NAME } from './limits'
 import { isTimestamp, isValidDateFormat } from './recordShape'
+import { generateId } from './dates'
 
 export interface ExportData {
   activities: Activity[]
@@ -587,43 +588,157 @@ function logKey(log: ActivityLog): string {
   return `${log.activityId}|${log.date}`
 }
 
+/** Whether `part` is in `whole` as one or more whole blocks between blank lines. */
+function holdsBlock(whole: string, part: string): boolean {
+  return (
+    whole === part ||
+    whole.startsWith(`${part}\n\n`) ||
+    whole.endsWith(`\n\n${part}`) ||
+    whole.includes(`\n\n${part}\n\n`)
+  )
+}
+
+/**
+ * Two notes of one day, as one. Neither is lost, and neither is added twice: a note already
+ * in the other as a whole block is not added again, so importing the same file a second
+ * time leaves every note as the first time did. Only as a whole block: "run" is not in
+ * "long run".
+ */
+function bothNotes(here: string | undefined, there: string | undefined): string | undefined {
+  if (!there) return here
+  if (!here) return there
+  if (holdsBlock(here, there)) return here
+  if (holdsBlock(there, here)) return there
+  return `${here}\n\n${there}`
+}
+
+/** A name as two people would read it the same: no space around it, no capitals. */
+function sameName(name: string): string {
+  return name.trim().toLocaleLowerCase()
+}
+
 /**
  * Merge imported data with existing data, skipping duplicates.
  *
- * Los registros se descartan por dos motivos, y hacen falta los dos:
+ * Activities are matched by id, and then by name (#195). Somebody who reinstalls makes
+ * "Read" again before finding Import, and the backup's "Read" has another id: matched by
+ * id alone it came in as a second "Read", the history in one and the new days in the
+ * other, and deleting either lost its days. So an imported activity whose id is not here
+ * but whose name is (no space around it, no capitals) is not added: its days go to the one
+ * here. Only when exactly one activity here and one in the file have that name. Daylo lets
+ * two activities share a name, and with two on either side which one the days belong to
+ * cannot be told, so those come in as they always did. Nor with an activity here whose id
+ * is in the file too: that is the file's own, perhaps renamed. Joined, the activity keeps
+ * its name, color, id and place here, and the older of the two dates it was made.
  *
- * - Por `id`, porque dos registros con el mismo id romperian las claves de las listas.
- * - Por actividad y dia, porque el id de un dia marcado NO es estable: al desmarcar, el
- *   registro se borra, y volver a marcar crea otro id para el mismo dia. Sin esta
- *   comprobacion, importar un respaldo hecho antes de ese ciclo mete un segundo registro
- *   del mismo dia: el heatmap pinta un nivel que no corresponde, las estadisticas cuentan
- *   el dia dos veces y un clic solo borra uno de los dos.
+ * Los registros se descartan por actividad y dia, porque el id de un dia marcado NO es
+ * estable: al desmarcar, el registro se borra, y volver a marcar crea otro id para el
+ * mismo dia. Sin esta comprobacion, importar un respaldo hecho antes de ese ciclo mete un
+ * segundo registro del mismo dia: el heatmap pinta un nivel que no corresponde, las
+ * estadisticas cuentan el dia dos veces y un clic solo borra uno de los dos. La
+ * comprobacion tambien acumula lo ya aceptado, para que un respaldo que traiga el mismo dia
+ * repetido no lo duplique contra si mismo.
  *
- * La comprobacion tambien acumula lo ya aceptado, para que un respaldo que traiga el
- * mismo dia repetido no lo duplique contra si mismo.
+ * A day on both sides stays the one here, done or not done as it is here: a day unticked
+ * on purpose and kept for its note is not ticked again by an older backup. The file's note
+ * is added to it (bothNotes), unless that would make a note longer than an import takes,
+ * which would make the next backup one that cannot be imported: then the one here stays
+ * and it is counted. The same day twice in the file, and not here, is done if either is.
+ * A day whose id is already taken by another day comes in under a new id: two entries with
+ * one id would break the lists' keys, and dropping it dropped the day.
  */
 export function mergeData(
   existingActivities: Activity[],
   existingLogs: ActivityLog[],
   importedActivities: Activity[],
   importedLogs: ActivityLog[]
-): { activities: Activity[]; logs: ActivityLog[] } {
+): {
+  activities: Activity[]
+  logs: ActivityLog[]
+  /** Imported activities whose entries went to the one of the same name here. */
+  joinedByName: number
+  /** Entries already here that took a note from the file. */
+  notesAdded: number
+  /** Notes from the file left out because the note would have grown past the limit. */
+  notesTooLong: number
+} {
   const existingActivityIds = new Set(existingActivities.map((a) => a.id))
-  const newActivities = importedActivities.filter((a) => !existingActivityIds.has(a.id))
 
+  // How many have each name, on each side.
+  const tally = (list: Activity[]) => {
+    const counts = new Map<string, number>()
+    for (const a of list) counts.set(sameName(a.name), (counts.get(sameName(a.name)) ?? 0) + 1)
+    return counts
+  }
+  const hereByName = tally(existingActivities)
+  const thereByName = tally(importedActivities)
+
+  // An activity here whose id is in the file is that one of the file, whatever either is
+  // called now: renamed, its name may be another habit's of the file, which must not join it.
+  const importedIds = new Set(importedActivities.map((a) => a.id))
+
+  // An imported activity's id, to the id its days go to here.
+  const moved = new Map<string, string>()
+  // The id of an activity here, to the earliest it was made on either side.
+  const madeOn = new Map<string, string>()
+  const newActivities: Activity[] = []
+  for (const imported of importedActivities) {
+    if (existingActivityIds.has(imported.id)) continue
+    const name = sameName(imported.name)
+    const here =
+      hereByName.get(name) === 1 && thereByName.get(name) === 1
+        ? existingActivities.find((a) => sameName(a.name) === name)
+        : undefined
+    if (here && !importedIds.has(here.id)) {
+      moved.set(imported.id, here.id)
+      // Made again after a reinstall, it was "made" today. The year counts each day's
+      // habits by when they were made, so the older date stays, or a past day with one of
+      // three done would show as all of them. Compared as instants: an offset in the text
+      // makes a later string an earlier moment.
+      if (Date.parse(imported.createdAt) < Date.parse(here.createdAt)) {
+        madeOn.set(here.id, imported.createdAt)
+      }
+    } else newActivities.push(imported)
+  }
+  const keptActivities = existingActivities.map((a) =>
+    madeOn.has(a.id) ? { ...a, createdAt: madeOn.get(a.id)! } : a
+  )
+
+  const logs = [...existingLogs]
+  let notesAdded = 0
+  let notesTooLong = 0
   const seenIds = new Set(existingLogs.map((l) => l.id))
-  const seenKeys = new Set(existingLogs.map(logKey))
-  const newLogs: ActivityLog[] = []
+  const atKey = new Map(existingLogs.map((l, at) => [logKey(l), at]))
 
-  for (const log of importedLogs) {
-    if (seenIds.has(log.id) || seenKeys.has(logKey(log))) continue
+  for (const original of importedLogs) {
+    const log = { ...original, activityId: moved.get(original.activityId) ?? original.activityId }
+    const at = atKey.get(logKey(log))
+    if (at !== undefined) {
+      const here = logs[at]
+      const wasHere = at < existingLogs.length
+      let notes = bothNotes(here.notes, log.notes)
+      if (notes !== undefined && notes.length > VALIDATION_LIMITS.LONGEST_NOTES_ACCEPTED) {
+        notes = here.notes
+        notesTooLong += 1
+      }
+      const completed = wasHere ? here.completed : here.completed || log.completed
+      if (notes !== here.notes || completed !== here.completed) {
+        logs[at] = { ...here, completed, ...(notes === undefined ? {} : { notes }) }
+        if (wasHere && notes !== here.notes) notesAdded += 1
+      }
+      continue
+    }
+    if (seenIds.has(log.id)) log.id = generateId()
     seenIds.add(log.id)
-    seenKeys.add(logKey(log))
-    newLogs.push(log)
+    atKey.set(logKey(log), logs.length)
+    logs.push(log)
   }
 
   return {
-    activities: [...existingActivities, ...newActivities],
-    logs: [...existingLogs, ...newLogs],
+    activities: [...keptActivities, ...newActivities],
+    logs,
+    joinedByName: moved.size,
+    notesAdded,
+    notesTooLong,
   }
 }

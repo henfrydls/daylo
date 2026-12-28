@@ -1,7 +1,7 @@
 import { useState, useCallback, useRef } from 'react'
 import { Modal, Button, ConfirmDialog } from '../ui'
 import { useCalendarStore } from '../../store'
-import { parseImportFileWithValidation } from '../../lib/dataExport'
+import { mergeData, parseImportFileWithValidation } from '../../lib/dataExport'
 import type { Activity, ActivityLog } from '../../types'
 import type { ValidationError } from '../../lib/dataExport'
 import { count } from '../../lib/plural'
@@ -185,7 +185,39 @@ export function ImportModal({ isOpen, onClose }: ImportModalProps) {
       return `This will replace all your current data (${count(activities.length, 'activity', 'activities')}, ${count(logs.length, 'log', 'logs')}) with the imported data (${count(parsedData.activities.length, 'activity', 'activities')}, ${count(parsedData.logs.length, 'log', 'logs')}). This action cannot be undone.`
     }
 
-    return `This will merge ${count(parsedData.activities.length, 'activity', 'activities')} and ${count(parsedData.logs.length, 'log', 'logs')} with your existing data. Duplicates will be skipped.`
+    // What the merge would do, worked out on what is here now (#195): the same merge the
+    // store runs on Import, so what this says is what happens.
+    const { joinedByName, notesAdded, notesTooLong } = mergeData(
+      activities,
+      logs,
+      parsedData.activities,
+      parsedData.logs
+    )
+    const said = [
+      `This will merge ${count(parsedData.activities.length, 'activity', 'activities')} and ${count(parsedData.logs.length, 'log', 'logs')} with your existing data.`,
+    ]
+    if (joinedByName === 1) {
+      said.push(
+        '1 of these has the same name as one you already have. Its entries will be added to yours.'
+      )
+    } else if (joinedByName > 1) {
+      said.push(
+        `${joinedByName} of these have the same name as ones you already have. Their entries will be added to yours.`
+      )
+    }
+    said.push(
+      notesAdded > 0
+        ? 'Entries already here stay, and notes from the file are added to them.'
+        : 'Entries already here stay as they are.'
+    )
+    // Never in a backup Daylo wrote: no screen writes a note that long. Said all the same,
+    // so that nothing is left out without a word.
+    if (notesTooLong > 0) {
+      said.push(
+        `${count(notesTooLong, 'note', 'notes')} from the file would make an entry too long to import again, and ${notesTooLong === 1 ? 'is' : 'are'} left out.`
+      )
+    }
+    return said.join(' ')
   }
 
   return (
