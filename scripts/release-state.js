@@ -38,9 +38,15 @@ export function isOlder(a, b) {
  * nobody remembers to put Windows back.
  */
 export function offeredPlatforms(ownManifest) {
+  // Not read is not "none offered": a summary written on it would say what nobody checked.
+  const problems =
+    ownManifest === null
+      ? ['latest.json served nothing readable, so which platforms are offered is not known.']
+      : []
   const listed = new Set(Object.keys(ownManifest?.platforms ?? {}))
   const all = Object.keys(PLATFORMS).sort()
   return {
+    problems,
     offered: all.filter((p) => listed.has(p)),
     missing: all.filter((p) => !listed.has(p)),
   }
@@ -296,7 +302,9 @@ async function untilNoProblems(ask) {
 async function main() {
   const [mode, tag, file] = process.argv.slice(2)
   if (!['served', 'before', 'after', 'platforms'].includes(mode) || !tag) {
-    throw new Error('Usage: node scripts/release-state.js served|before|after|platforms <tag>')
+    throw new Error(
+      'Usage: node scripts/release-state.js served|before|after <tag>, or platforms <tag> [file]'
+    )
   }
   const repo = process.env.GITHUB_REPOSITORY ?? 'henfrydls/daylo'
   const version = tag.replace(/^v/, '')
@@ -327,7 +335,16 @@ async function main() {
       })
     )
   } else if (mode === 'platforms') {
-    const { offered, missing } = offeredPlatforms(await jsonAt(own('latest.json')))
+    let read = offeredPlatforms(null)
+    problems = await untilNoProblems(async () => {
+      read = offeredPlatforms(await jsonAt(own('latest.json')))
+      return read.problems
+    })
+    if (problems.length > 0) {
+      for (const problem of problems) console.error(`::error::${problem}`)
+      process.exit(1)
+    }
+    const { offered, missing } = read
     const lines = [`Installed copies offered ${version}: ${offered.join(', ') || 'none'}.`]
     if (missing.length > 0) {
       lines.push(

@@ -295,6 +295,7 @@ describe('which version is older', () => {
 describe('the platforms installed copies are offered', () => {
   it('are all five when the manifest has them all', () => {
     expect(offeredPlatforms(manifest())).toEqual({
+      problems: [],
       offered: [
         'darwin-aarch64',
         'darwin-x86_64',
@@ -311,13 +312,26 @@ describe('the platforms installed copies are offered', () => {
     delete held.platforms['windows-x86_64']
     delete held.platforms['windows-aarch64']
     expect(offeredPlatforms(held)).toEqual({
+      problems: [],
       offered: ['darwin-aarch64', 'darwin-x86_64', 'linux-x86_64'],
       missing: ['windows-aarch64', 'windows-x86_64'],
     })
   })
 
-  it('are none when there is no manifest', () => {
-    expect(offeredPlatforms(null).offered).toEqual([])
-    expect(offeredPlatforms(null).missing).toHaveLength(5)
+  // A manifest that lists none is a decision; one that could not be read is not knowing,
+  // and promoting on it would leave a summary that says something nobody checked.
+  it('are none, and that is said, when the manifest lists none', () => {
+    const empty = offeredPlatforms({ ...manifest(), platforms: {} })
+    expect(empty.problems).toEqual([])
+    expect(empty.offered).toEqual([])
+    expect(empty.missing).toHaveLength(5)
+  })
+
+  it('are not known when the manifest could not be read, which is a failure', () => {
+    expect(offeredPlatforms(null).problems.join('\n')).toMatch(/served nothing readable/)
+  })
+
+  it('are known, with no problem, when the manifest is read', () => {
+    expect(offeredPlatforms(manifest()).problems).toEqual([])
   })
 })
