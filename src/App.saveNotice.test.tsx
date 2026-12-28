@@ -8,6 +8,11 @@ import { formatDate } from './lib/dates'
 import { useSaveNotice } from './store/saveNotice'
 import { COULD_NOT_SAVE } from './store'
 
+// Export is loaded on demand, so its first opening waits for a module: on a loaded machine
+// that took longer than the default second, and this failed once with nothing wrong. The
+// same allowance the other App tests give the dialogs they open.
+const BUDGET = { timeout: 30_000 }
+
 /**
  * The card that says a write failed, and its place in front of everything else that
  * interrupts (#225). Mocked at the platform's door as in App.updatePill.test.tsx, so the
@@ -205,7 +210,7 @@ describe('the card that says a write failed', () => {
       })
     )
 
-    expect(await screen.findByRole('dialog', { name: /export/i })).toBeInTheDocument()
+    expect(await screen.findByRole('dialog', { name: /export/i }, BUDGET)).toBeInTheDocument()
     expect(screen.queryByTestId('settings')).not.toBeInTheDocument()
   })
 
@@ -223,7 +228,7 @@ describe('the card that says a write failed', () => {
       })
     )
 
-    expect(await screen.findByRole('dialog', { name: /export/i })).toBeInTheDocument()
+    expect(await screen.findByRole('dialog', { name: /export/i }, BUDGET)).toBeInTheDocument()
     await waitFor(() => expect(card()).not.toBeInTheDocument())
     expect(useSaveNotice.getState().up).toBe(false)
 
@@ -296,7 +301,7 @@ describe('always at the top of the screen', () => {
     expect(screen.getByRole('alert', { name: COULD_NOT_SAVE })).toBe(shown)
 
     await userEvent.click(within(shown).getByRole('button', { name: 'Export a backup' }))
-    expect(await screen.findByRole('dialog', { name: /export/i })).toBeInTheDocument()
+    expect(await screen.findByRole('dialog', { name: /export/i }, BUDGET)).toBeInTheDocument()
     // Export opens over the sheet, and the sheet with its ticks is still there under it.
     expect(screen.getByTestId('quicklog-modal')).toBeInTheDocument()
   })
@@ -498,7 +503,7 @@ describe('the focus, when it is closed', () => {
     act(() => within(card()!).getByRole('button', { name: 'Export a backup' }).focus())
 
     await userEvent.keyboard('{Enter}')
-    const dialog = await screen.findByRole('dialog', { name: /export/i })
+    const dialog = await screen.findByRole('dialog', { name: /export/i }, BUDGET)
     expect(card()).not.toBeInTheDocument()
 
     await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }))
