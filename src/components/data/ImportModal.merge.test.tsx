@@ -65,12 +65,23 @@ describe('what the merge says before it is confirmed (#195)', () => {
   })
 
   it('says how many, for two', async () => {
-    await askToMerge(file([activity('old-read', 'Read'), activity('old-gym', 'Gym')], []))
+    await askToMerge(
+      file(
+        [activity('old-read', 'Read'), activity('old-gym', 'Gym')],
+        [entry('o1', 'old-read', '2026-09-10'), entry('o2', 'old-gym', '2026-09-11')]
+      )
+    )
     expect(
       await screen.findByText(
         /2 of these have the same name as ones you already have\. Their entries will be added to yours\./
       )
     ).toBeInTheDocument()
+  })
+
+  // Joined, with no day of their own that is not here: nothing goes in, and that is said.
+  it('says everything is already here when the joined ones bring no new entry', async () => {
+    await askToMerge(file([activity('old-read', 'Read'), activity('old-gym', 'Gym')], []))
+    expect(await screen.findByText('Everything in this file is already here.')).toBeInTheDocument()
   })
 
   it('says notes from the file are added, only when one is', async () => {

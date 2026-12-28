@@ -680,6 +680,10 @@ export function mergeData(
   logs: ActivityLog[]
   /** Imported activities whose entries went to the one of the same name here. */
   joinedByName: number
+  /** Activities from the file that were not here, by id or by name, and come in. */
+  activitiesAdded: number
+  /** Entries from the file whose day was not here, and come in. */
+  entriesAdded: number
   /** Entries already here that took a note from the file. */
   notesAdded: number
   /** Notes from the file left out because the note would have grown past the limit. */
@@ -761,6 +765,8 @@ export function mergeData(
     activities: [...keptActivities, ...newActivities],
     logs,
     joinedByName: moved.size,
+    activitiesAdded: newActivities.length,
+    entriesAdded: logs.length - existingLogs.length,
     notesAdded,
     notesTooLong,
   }

@@ -35,6 +35,7 @@ export function ImportModal({ isOpen, onClose }: ImportModalProps) {
   const [copy, setCopy] = useState<'none' | 'saving' | 'saved' | { failed: string }>('none')
   const [isImporting, setIsImporting] = useState(false)
   const fileInputRef = useRef<HTMLInputElement>(null)
+  const cancelRef = useRef<HTMLButtonElement>(null)
   // A phone has nothing to drop a file from and no mouse to click with, so the zone speaks
   // in the one verb that fits a finger. Asked of the pointer and not the width: a narrow
   // window on a computer can still have a file dropped on it.
@@ -151,6 +152,10 @@ export function ImportModal({ isOpen, onClose }: ImportModalProps) {
   // The same save as Export > JSON: the same file, under the same name, through the same
   // picker. Not required: replacing works without it, as it always did.
   const handleSaveCopy = async () => {
+    // The button is disabled while it saves and gone once it has: the focus would be lost
+    // with it. It waits on Cancel and not on Replace all, so one Enter too many replaces
+    // nothing.
+    cancelRef.current?.focus()
     setCopy('saving')
     try {
       const result = await saveTextFile(
@@ -214,7 +219,7 @@ export function ImportModal({ isOpen, onClose }: ImportModalProps) {
 
     // What the merge would do, worked out on what is here now (#195): the same merge the
     // store runs on Import, so what this says is what happens.
-    const { joinedByName, notesAdded, notesTooLong } = mergeData(
+    const { joinedByName, activitiesAdded, entriesAdded, notesAdded, notesTooLong } = mergeData(
       activities,
       logs,
       parsedData.activities,
@@ -242,7 +247,27 @@ export function ImportModal({ isOpen, onClose }: ImportModalProps) {
         `${count(notesTooLong, 'note', 'notes')} from the file would make an entry too long to import again, and ${notesTooLong === 1 ? 'is' : 'are'} left out.`
       )
     }
-    return [`${coming} will be added to what is here.`, said.join(' ')]
+    // Nothing new: saying the file's count would promise what does not happen, as it did
+    // for a file imported a second time.
+    if (activitiesAdded === 0 && entriesAdded === 0) {
+      if (notesAdded > 0) {
+        return ['Entries already here stay, and notes from the file are added to them.']
+      }
+      return ['Everything in this file is already here.']
+    }
+    const allNew =
+      activitiesAdded === parsedData.activities.length && entriesAdded === parsedData.logs.length
+    let counted: string
+    if (allNew) counted = `${coming} will be added to what is here.`
+    else {
+      const parts = [
+        activitiesAdded > 0 ? count(activitiesAdded, 'activity', 'activities') : null,
+        entriesAdded > 0 ? count(entriesAdded, 'entry', 'entries') : null,
+      ].filter((part): part is string => part !== null)
+      const one = parts.length === 1 && (activitiesAdded === 1 || entriesAdded === 1)
+      counted = `${parts.join(' and ')} in this file ${one ? 'is' : 'are'} new and will be added to what is here.`
+    }
+    return [counted, said.join(' ')]
   }
 
   return (
@@ -500,42 +525,48 @@ export function ImportModal({ isOpen, onClose }: ImportModalProps) {
         message={getConfirmMessage()}
         confirmText={importMode === 'replace' ? 'Replace all' : 'Import'}
         variant={importMode === 'replace' ? 'warning' : 'default'}
+        cancelRef={cancelRef}
       >
         {importMode === 'replace' && !nothingHere && (
           <div className="mb-4 text-center sm:mb-6">
-            {copy === 'saved' ? (
-              <p className="flex items-center justify-center gap-1.5 text-sm font-medium text-emerald-700">
-                <svg
-                  className="h-4 w-4"
-                  fill="none"
-                  viewBox="0 0 24 24"
-                  stroke="currentColor"
-                  aria-hidden="true"
-                >
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    strokeWidth={2}
-                    d="M5 13l4 4L19 7"
-                  />
-                </svg>
-                Saved a copy.
-              </p>
-            ) : (
-              <>
-                <Button
-                  variant="secondary"
-                  className="w-full"
-                  onClick={() => void handleSaveCopy()}
-                  disabled={copy === 'saving'}
-                >
-                  Save a copy of what is here first
-                </Button>
-                {typeof copy === 'object' && (
-                  <p className="mt-2 text-sm text-red-700">{copy.failed}</p>
-                )}
-              </>
+            {copy !== 'saved' && (
+              <Button
+                variant="secondary"
+                className="w-full"
+                onClick={() => void handleSaveCopy()}
+                disabled={copy === 'saving'}
+              >
+                Save a copy of what is here first
+              </Button>
             )}
+            {/* There before anything is said in them, so a screen reader hears what is. */}
+            <p
+              role="status"
+              className="flex items-center justify-center gap-1.5 text-sm font-medium text-emerald-700"
+            >
+              {copy === 'saved' && (
+                <>
+                  <svg
+                    className="h-4 w-4"
+                    fill="none"
+                    viewBox="0 0 24 24"
+                    stroke="currentColor"
+                    aria-hidden="true"
+                  >
+                    <path
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      strokeWidth={2}
+                      d="M5 13l4 4L19 7"
+                    />
+                  </svg>
+                  Saved a copy.
+                </>
+              )}
+            </p>
+            <p role="alert" className="text-sm text-red-700 empty:hidden [&:not(:empty)]:mt-2">
+              {typeof copy === 'object' ? copy.failed : null}
+            </p>
           </div>
         )}
       </ConfirmDialog>

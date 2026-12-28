@@ -1,4 +1,4 @@
-import { useRef, type ReactNode } from 'react'
+import { useRef, type ReactNode, type Ref } from 'react'
 import { createPortal } from 'react-dom'
 import { Button } from './Button'
 import {
@@ -29,6 +29,8 @@ interface ConfirmDialogProps {
   message: string | string[]
   /** Anything to do before answering, such as saving a copy, between the words and the buttons. */
   children?: ReactNode
+  /** The cancel button, for something in `children` that has to leave the focus there. */
+  cancelRef?: Ref<HTMLButtonElement>
   confirmText?: string
   cancelText?: string
   variant?: 'danger' | 'warning' | 'default'
@@ -46,6 +48,7 @@ export function ConfirmDialog({
   cancelText = 'Cancel',
   variant = 'default',
   children,
+  cancelRef,
   'data-testid': testId,
 }: ConfirmDialogProps) {
   const confirmButtonRef = useRef<HTMLButtonElement>(null)
@@ -173,6 +176,7 @@ export function ConfirmDialog({
 
         <div className="flex flex-col sm:flex-row gap-2 sm:gap-3">
           <Button
+            ref={cancelRef}
             variant="ghost"
             className="flex-1 order-2 sm:order-1"
             onClick={() => {

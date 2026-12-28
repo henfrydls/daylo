@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { ImportModal } from './ImportModal'
 import { useCalendarStore } from '../../store'
@@ -225,5 +225,92 @@ describe('a file that cannot be imported', () => {
     await load(new File(['{"a": 1}'], 'daylo-backup.json', { type: 'application/json' }))
     expect(await screen.findByText(/^That is not a Daylo backup\./)).toBeInTheDocument()
     expect(screen.queryByText('Details')).not.toBeInTheDocument()
+  })
+})
+
+// The count is what goes in, not what the file holds (#219 review): a file imported twice
+// said a second time that it would add everything, and added nothing.
+describe('how many the merge says it adds', () => {
+  it('says everything in the file is already here, and nothing more, the second time', async () => {
+    const file = backup()
+    const first = await askTo('merge', file)
+    await userEvent.click(within(first).getByRole('button', { name: 'Import' }))
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument())
+    cleanup()
+
+    const second = await askTo('merge', backup())
+    expect(paragraphs(second)).toEqual(['Everything in this file is already here.'])
+  })
+
+  it('counts only what is new, when part of it is here', async () => {
+    useCalendarStore.setState({
+      activities: [activity('a1', 'Read'), activity('b1', 'Walk')],
+      logs: [entry('l1', 'a1', '2026-09-01'), entry('x1', 'b1', '2026-09-10')],
+    })
+    const dialog = await askTo('merge')
+    expect(paragraphs(dialog)[0]).toBe(
+      '1 activity and 2 entries in this file are new and will be added to what is here.'
+    )
+  })
+
+  it('names only the entries when no activity is new, joined by name', async () => {
+    useCalendarStore.setState({
+      activities: [activity('mine-walk', 'Walk'), activity('mine-swim', 'Swim')],
+      logs: [],
+    })
+    const dialog = await askTo('merge')
+    expect(paragraphs(dialog)).toEqual([
+      '3 entries in this file are new and will be added to what is here.',
+      '2 of these have the same name as ones you already have. Their entries will be added to yours. Entries already here stay as they are.',
+    ])
+  })
+
+  it('says one entry in the singular', async () => {
+    useCalendarStore.setState({
+      activities: [activity('b1', 'Walk'), activity('b2', 'Swim')],
+      logs: [entry('x1', 'b1', '2026-09-10'), entry('x2', 'b1', '2026-09-11')],
+    })
+    const dialog = await askTo('merge')
+    expect(paragraphs(dialog)[0]).toBe(
+      '1 entry in this file is new and will be added to what is here.'
+    )
+  })
+
+  it('says only that notes are added, when that is all that is new', async () => {
+    useCalendarStore.setState({
+      activities: [activity('b1', 'Walk')],
+      logs: [entry('x1', 'b1', '2026-09-10')],
+    })
+    const withNote = backupOf(
+      [activity('b1', 'Walk')],
+      [{ ...entry('x1', 'b1', '2026-09-10'), notes: 'Long one' }]
+    )
+    const dialog = await askTo('merge', withNote)
+    expect(paragraphs(dialog)).toEqual([
+      'Entries already here stay, and notes from the file are added to them.',
+    ])
+  })
+})
+
+// The button is gone once the copy is saved, so whoever is on a keyboard or a screen
+// reader would lose their place and not hear it. The focus waits on Cancel, not on
+// Replace all, so one Enter too many replaces nothing.
+describe('saving the copy, without a mouse', () => {
+  it('leaves the focus on Cancel and says it saved, as a status', async () => {
+    saveTextFile.mockResolvedValue({ saved: true })
+    const dialog = await askTo('replace')
+    const status = within(dialog).getByRole('status')
+    expect(status).toHaveTextContent('')
+    await userEvent.click(within(dialog).getByRole('button', { name: /Save a copy/ }))
+    await waitFor(() => expect(status).toHaveTextContent('Saved a copy.'))
+    expect(document.activeElement).toBe(within(dialog).getByRole('button', { name: 'Cancel' }))
+  })
+
+  it('says a failure as an alert, the focus on Cancel too', async () => {
+    saveTextFile.mockRejectedValue(new Error('The disk is full.'))
+    const dialog = await askTo('replace')
+    await userEvent.click(within(dialog).getByRole('button', { name: /Save a copy/ }))
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('The disk is full.')
+    expect(document.activeElement).toBe(within(dialog).getByRole('button', { name: 'Cancel' }))
   })
 })
