@@ -9,6 +9,7 @@ import { activityFault, isPlainObject, logFault } from '../lib/recordShape'
 import { earliest, oldestDone } from '../lib/firstDay'
 import { mergeData } from '../lib/dataExport'
 import { todayShown } from '../lib/today'
+import { DEFAULT_WEEK_START, type WeekStart } from '../lib/weekStart'
 // Import estatico a proposito: SaveNotice.tsx ya importa este modulo de forma estatica
 // (por COULD_NOT_SAVE), asi que un import() dinamico aqui no partiria el bundle -- solo
 // retrasaria el aviso.
@@ -63,12 +64,13 @@ export function worthRescuing(raw: string | null): boolean {
 }
 
 /**
- * The looks somebody chooses in Settings: the color of a done day (#207) and the place of
- * the activities button (#209). A wrong value in one of these opens as the default instead
- * of the rescue screen (#322), because a preference is not worth keeping somebody from
- * their data. Every other field this build writes is checked by wrongField.
+ * The looks somebody chooses in Settings: the color of a done day (#207), the place of
+ * the activities button (#209) and the day the week starts on (#348). A wrong value in one
+ * of these opens as the default instead of the rescue screen (#322), because a preference
+ * is not worth keeping somebody from their data. Every other field this build writes is
+ * checked by wrongField.
  */
-export const LOOKS = ['doneColor', 'activitiesButton'] as const
+export const LOOKS = ['doneColor', 'activitiesButton', 'weekStart'] as const
 
 /**
  * The first field of a stored state that this build cannot draw, as a path such as
@@ -420,6 +422,13 @@ interface CalendarState {
    */
   activitiesButton: string
   setActivitiesButton: (place: ButtonPlace) => void
+  /**
+   * The day the week starts on (#348): 'sunday' or 'monday'. A string and not the union,
+   * for the same reason as the two above: weekStartsOn() reads a word it does not know as
+   * Sunday, and the word stays until somebody chooses.
+   */
+  weekStart: string
+  setWeekStart: (day: WeekStart) => void
   selectedMonth: number
   _hasHydrated: boolean
   _viewTransitionDirection: ViewTransitionDirection
@@ -796,6 +805,7 @@ export const useCalendarStore = create<CalendarState>()(
       yearMode: 'all' as const,
       doneColor: DEFAULT_DONE_COLOR,
       activitiesButton: 'top',
+      weekStart: DEFAULT_WEEK_START,
       selectedMonth: OPENED_AT.getMonth(),
       _hasHydrated: false,
       _viewTransitionDirection: null as ViewTransitionDirection,
@@ -1064,6 +1074,7 @@ export const useCalendarStore = create<CalendarState>()(
         set({ currentView: view, _viewTransitionDirection: direction ?? null }),
       setYearMode: (mode) => set({ yearMode: mode }),
       setActivitiesButton: (place) => set({ activitiesButton: place }),
+      setWeekStart: (day) => set({ weekStart: day }),
       setDoneColor: (id) => set({ doneColor: id }),
 
       setSelectedMonth: (month) => set({ selectedMonth: month }),
@@ -1142,6 +1153,7 @@ export const useCalendarStore = create<CalendarState>()(
         yearMode: state.yearMode,
         doneColor: state.doneColor,
         activitiesButton: state.activitiesButton,
+        weekStart: state.weekStart,
         reminderEnabled: state.reminderEnabled,
         reminderHour: state.reminderHour,
         reminderTimeChosen: state.reminderTimeChosen,
@@ -1214,7 +1226,7 @@ export const useCalendarStore = create<CalendarState>()(
         // (1.3.0 to 1.5.x). Nothing reads it, and it never decided whether the check-in is on:
         // that is the presence of checkinEnabled, read just below.
         delete (stored as Record<string, unknown>).checkinNoticeSeen
-        // The two looks somebody chooses in Settings (#207, #209). Any string is kept: an id
+        // The looks somebody chooses in Settings (#207, #209, #348). Any string is kept: an id
         // from a later build is drawn as the default and left as it was. Anything else is
         // dropped, so the default comes in from current (#322): a color or the place of a
         // button is not a reason to keep somebody from their data.

@@ -1,6 +1,8 @@
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, afterEach } from 'vitest'
 import { render, screen, within } from '@testing-library/react'
 import { ActivityWeekStrip } from './ActivityWeekStrip'
+import { act } from '@testing-library/react'
+import { useCalendarStore } from '../../store'
 
 const WEDNESDAY = new Date(2026, 8, 9, 12)
 
@@ -119,5 +121,34 @@ describe('a year already over', () => {
 
     expect(lastBlock()).toHaveAttribute('aria-label', 'Week of Dec 28: 1 of 7 days')
     expect(within(screen.getByTestId('strip-Hiking')).getByText('Dec')).toBeInTheDocument()
+  })
+})
+
+describe('the strip, by the day the week starts on (#348)', () => {
+  const MONDAY_28_DEC = new Date(2026, 11, 28, 12)
+
+  afterEach(() => {
+    act(() => useCalendarStore.setState({ weekStart: 'sunday' }))
+  })
+
+  it('starts each block on a Sunday until somebody chooses', () => {
+    paint({ end: MONDAY_28_DEC, done: new Set() })
+    expect(lastBlock()).toHaveAccessibleName('Week of Dec 27: 0 of 7 days')
+  })
+
+  it('starts each block on a Monday, and says so, when the week starts on Monday', () => {
+    useCalendarStore.setState({ weekStart: 'monday' })
+    paint({ end: MONDAY_28_DEC, done: new Set() })
+    expect(blocks()).toHaveLength(26)
+    expect(lastBlock()).toHaveAccessibleName('Week of Dec 28: 0 of 7 days')
+  })
+
+  it('moves the weeks as soon as the setting changes', () => {
+    // Sunday 27 December is the first day of the last Sunday week and the last of a Monday one.
+    paint({ end: MONDAY_28_DEC, done: new Set(['2026-12-27']) })
+    expect(lastBlock()).toHaveAttribute('data-days', '1')
+    act(() => useCalendarStore.getState().setWeekStart('monday'))
+    expect(lastBlock()).toHaveAttribute('data-days', '0')
+    expect(blocks()[24]).toHaveAttribute('data-days', '1')
   })
 })

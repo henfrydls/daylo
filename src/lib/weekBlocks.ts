@@ -1,8 +1,9 @@
 import { addDays, startOfWeek, subWeeks } from 'date-fns'
 import { formatDate } from './dates'
+import type { WeekStartsOn } from './weekStart'
 
 export interface WeekBlock {
-  /** The Sunday the week begins on. */
+  /** The day the week begins on: a Sunday, or a Monday when that is chosen (#348). */
   start: Date
   /** Days done inside it, out of seven, whether or not the week is over. */
   days: number
@@ -23,9 +24,10 @@ export const WEEKS_ON_A_PHONE = 26
 export function buildWeekBlocks(
   done: ReadonlySet<string>,
   end: Date,
+  weekStartsOn: WeekStartsOn = 0,
   weeks: number = WEEKS_ON_A_PHONE
 ): WeekBlock[] {
-  const lastStart = startOfWeek(end, { weekStartsOn: 0 })
+  const lastStart = startOfWeek(end, { weekStartsOn })
 
   return Array.from({ length: weeks }, (_, index) => {
     const start = subWeeks(lastStart, weeks - 1 - index)

@@ -18,6 +18,7 @@ import { giveFocusBack } from '../../lib/quietFocus'
 import { monthCompletion, type MonthCompletion } from '../../lib/monthCompletion'
 import { useFirstDay } from '../../hooks/useFirstDay'
 import { doneColor } from '../../lib/colors'
+import { daysBefore, inWeekOrder, weekStartsOn, type WeekStartsOn } from '../../lib/weekStart'
 
 /**
  * The day that is open, on top of whatever its fill says (#207).
@@ -32,6 +33,7 @@ import { doneColor } from '../../lib/colors'
  */
 const SELECTED = 'ring-2 ring-inset ring-emerald-900'
 
+/** From Sunday; drawn from the day the week starts on with inWeekOrder (#348). */
 const DAYS_OF_WEEK = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
 const DAYS_OF_WEEK_SHORT = ['S', 'M', 'T', 'W', 'T', 'F', 'S']
 
@@ -43,19 +45,25 @@ interface DayInfo {
   logs: ActivityLog[]
 }
 
-function getMonthDays(year: number, month: number, today: string): DayInfo[] {
+function getMonthDays(
+  year: number,
+  month: number,
+  today: string,
+  startsOn: WeekStartsOn
+): DayInfo[] {
   const firstDay = new Date(year, month, 1)
   const lastDay = new Date(year, month + 1, 0)
-  // `|| 7` and not `getDay()`, because a Sunday answers 0 and the loop below then prepends
-  // nothing at all: a month that begins on a Sunday showed not one day of the month before
-  // it. That is 13 months in every 96, and it is the worst case rather than a corner. The
-  // 2nd of such a month puts the whole of somebody's run on the screen they are not
-  // looking at, so the arrival screen of a person who has turned up four days running is
-  // an empty grid with one dot in it.
+  // `|| 7`, because a 1st in the first column answers 0 and the loop below then prepends
+  // nothing at all. With the week on Sunday, a month that began on a Sunday showed not one
+  // day of the month before it; with the week on Monday (#348), a month that begins on a
+  // Monday would do the same. Either is 13 months in every 96, and it is the worst case
+  // rather than a corner. The 2nd of such a month puts the whole of somebody's run on the
+  // screen they are not looking at, so the arrival screen of a person who has turned up
+  // four days running is an empty grid with one dot in it.
   //
   // Seven is the most this can prepend, and 7 + 31 is 38, so it is still 42 cells and six
   // rows for every month. Checked from 2024 to 2031.
-  const startDayOfWeek = firstDay.getDay() || 7
+  const startDayOfWeek = daysBefore(firstDay, startsOn) || 7
   const daysInMonth = lastDay.getDate()
 
   const days: DayInfo[] = []
@@ -173,9 +181,18 @@ export const MonthView = memo(function MonthView({ onImport }: MonthViewProps) {
   const today = useTodayDate()
   const todayStr = formatDate(today)
 
+  const startsOn = weekStartsOn(useCalendarStore((state) => state.weekStart))
   const monthDays = useMemo(
-    () => getMonthDays(selectedYear, selectedMonth, todayStr),
-    [selectedYear, selectedMonth, todayStr]
+    () => getMonthDays(selectedYear, selectedMonth, todayStr, startsOn),
+    [selectedYear, selectedMonth, todayStr, startsOn]
+  )
+  const header = useMemo(
+    () =>
+      inWeekOrder(
+        DAYS_OF_WEEK.map((day, index) => ({ day, short: DAYS_OF_WEEK_SHORT[index] })),
+        startsOn
+      ),
+    [startsOn]
   )
 
   // Create a map of date -> completed logs
@@ -472,15 +489,19 @@ export const MonthView = memo(function MonthView({ onImport }: MonthViewProps) {
           }
           className="bg-white"
         >
-          {/* Day of Week Headers */}
-          <div className="grid grid-cols-7 border-b border-gray-200 bg-gray-50">
-            {DAYS_OF_WEEK.map((day, index) => (
+          {/* Day of Week Headers. The key above is the month and not the week start: a
+              change of the setting redraws the grid in place rather than sliding it in. */}
+          <div
+            className="grid grid-cols-7 border-b border-gray-200 bg-gray-50"
+            data-testid="weekday-header"
+          >
+            {header.map(({ day, short }) => (
               <div
                 key={day}
                 className="px-1 sm:px-2 py-2 sm:py-3 text-center text-xs font-semibold text-gray-500 uppercase tracking-wider"
               >
                 {/* Show single letter on mobile, full abbreviation on larger screens */}
-                <span className="sm:hidden">{DAYS_OF_WEEK_SHORT[index]}</span>
+                <span className="sm:hidden">{short}</span>
                 <span className="hidden sm:inline">{day}</span>
               </div>
             ))}

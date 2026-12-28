@@ -49,12 +49,18 @@ jobs:
             exit 1
           fi
 
-      # Refuses a release that is not a prerelease or is a draft, one missing any copy the
-      # landing page links to, a latest.json that is not this version's or sends a platform
-      # to a file this release does not carry, and a SHA256SUMS.txt that no longer describes
-      # the files. A latest.json with platforms left out on purpose passes.
+      # Refuses a release that is not a prerelease or is a draft, one not newer than what
+      # /releases/latest already gives back, one missing any copy the landing page links to,
+      # a latest.json that is not this version's or sends a platform to a file this release
+      # does not carry, and a SHA256SUMS.txt that no longer describes the files. A
+      # latest.json with platforms left out on purpose passes, with a warning below.
       - name: The prerelease is complete
         run: node scripts/release-state.js before "$TAG"
+
+      # Says which platforms installed copies will be offered, with a warning for any left
+      # out of latest.json on purpose (docs/RELEASING.md), so that nobody forgets them.
+      - name: What installed copies will be offered
+        run: node scripts/release-state.js platforms "$TAG" "$RUNNER_TEMP/offered.md"
 
       - name: Promote it
         run: gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --prerelease=false --latest
@@ -72,5 +78,6 @@ jobs:
             echo "### $TAG promoted"
             echo
             echo "/releases/latest now gives back ${TAG#v}, and every link on the landing page leads to it."
-            echo "Installed copies are offered it the next time they check."
+            echo
+            cat "$RUNNER_TEMP/offered.md"
           } >> "$GITHUB_STEP_SUMMARY"
