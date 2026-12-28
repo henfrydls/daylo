@@ -314,3 +314,41 @@ describe('saving the copy, without a mouse', () => {
     expect(document.activeElement).toBe(within(dialog).getByRole('button', { name: 'Cancel' }))
   })
 })
+
+// Nothing is left out without a word, even when nothing else comes in.
+describe('a note too long to add, when nothing else is new', () => {
+  const long = 'x'.repeat(99_990)
+  const withNote = (notes: string) =>
+    backupOf([activity('b1', 'Walk')], [{ ...entry('x1', 'b1', '2026-09-10'), notes }])
+
+  it('says nothing new will be added, and that the note is left out', async () => {
+    useCalendarStore.setState({
+      activities: [activity('b1', 'Walk')],
+      logs: [{ ...entry('x1', 'b1', '2026-09-10'), notes: long }],
+    })
+    const dialog = await askTo('merge', withNote('Another note'))
+    expect(paragraphs(dialog)).toEqual([
+      'Nothing new will be added from this file.',
+      '1 note from the file would make an entry too long to import again, and is left out.',
+    ])
+  })
+
+  it('says it after the notes that are added, when some are', async () => {
+    useCalendarStore.setState({
+      activities: [activity('b1', 'Walk')],
+      logs: [{ ...entry('x1', 'b1', '2026-09-10'), notes: long }, entry('x2', 'b1', '2026-09-11')],
+    })
+    const file = backupOf(
+      [activity('b1', 'Walk')],
+      [
+        { ...entry('x1', 'b1', '2026-09-10'), notes: 'Another note' },
+        { ...entry('x2', 'b1', '2026-09-11'), notes: 'Short' },
+      ]
+    )
+    const dialog = await askTo('merge', file)
+    expect(paragraphs(dialog)).toEqual([
+      'Entries already here stay, and notes from the file are added to them.',
+      '1 note from the file would make an entry too long to import again, and is left out.',
+    ])
+  })
+})

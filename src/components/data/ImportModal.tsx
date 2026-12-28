@@ -242,17 +242,19 @@ export function ImportModal({ isOpen, onClose }: ImportModalProps) {
     )
     // Never in a backup Daylo wrote: no screen writes a note that long. Said all the same,
     // so that nothing is left out without a word.
-    if (notesTooLong > 0) {
-      said.push(
-        `${count(notesTooLong, 'note', 'notes')} from the file would make an entry too long to import again, and ${notesTooLong === 1 ? 'is' : 'are'} left out.`
-      )
-    }
+    const tooLong =
+      notesTooLong > 0
+        ? `${count(notesTooLong, 'note', 'notes')} from the file would make an entry too long to import again, and ${notesTooLong === 1 ? 'is' : 'are'} left out.`
+        : null
+    if (tooLong) said.push(tooLong)
     // Nothing new: saying the file's count would promise what does not happen, as it did
-    // for a file imported a second time.
+    // for a file imported a second time. A note left out is still said.
     if (activitiesAdded === 0 && entriesAdded === 0) {
       if (notesAdded > 0) {
-        return ['Entries already here stay, and notes from the file are added to them.']
+        const added = 'Entries already here stay, and notes from the file are added to them.'
+        return tooLong ? [added, tooLong] : [added]
       }
+      if (tooLong) return ['Nothing new will be added from this file.', tooLong]
       return ['Everything in this file is already here.']
     }
     const allNew =
