@@ -153,6 +153,23 @@ jobs:
               problems.append(f"test built but never released: {target} ({args})")
               problems.append("  remove it from test-build.yml, or drop it from release.yml")
 
+          # The Windows exe is linked with /Brepro in both, so that the test build of a commit
+          # and its tag build the same Daylo.exe, and Microsoft's verdict on one holds for the
+          # other. Measured on 2026-12-28: identical with it, 28 bytes apart without it.
+          def rustflags(path, job, uses_or_run):
+              with open(path) as handle:
+                  steps = yaml.safe_load(handle)["jobs"][job]["steps"]
+              found = [s.get("env", {}).get("RUSTFLAGS") for s in steps if uses_or_run(s)]
+              return found[0] if found else None
+
+          released_flags = rustflags(".github/workflows/release.yml", "build",
+                                     lambda s: "tauri-action" in s.get("uses", ""))
+          tested_flags = rustflags(".github/workflows/test-build.yml", "build",
+                                   lambda s: "tauri:build" in s.get("run", ""))
+          if released_flags != tested_flags or "/Brepro" not in (released_flags or ""):
+              problems.append(f"the Windows link flags differ: release {released_flags!r}, test {tested_flags!r}")
+              problems.append("  both link Windows with /Brepro, or the test build's exe is not the released one")
+
           if problems:
               print("::error::The test build and the release build no longer agree.")
               for line in problems:
@@ -251,7 +268,10 @@ jobs:
       # The CLI directly rather than tauri-action: with no tagName that action builds
       # without releasing, but calling the CLI makes it plain at a glance that nothing
       # here can publish.
+      # /Brepro, as release.yml: see the matrix check above.
       - name: Build the installers
+        env:
+          RUSTFLAGS: ${{ startsWith(matrix.platform, 'windows') && '-C link-arg=/Brepro' || '' }}
         run: npm run tauri:build -- ${{ matrix.args }}
 
       - name: Upload the installers
