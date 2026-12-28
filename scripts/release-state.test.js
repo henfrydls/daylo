@@ -5,6 +5,8 @@ import {
   judgeAfterPromotion,
   judgeBeforePromotion,
   judgeServed,
+  isOlder,
+  offeredPlatforms,
 } from './release-state.js'
 
 const TAG = 'v1.6.5'
@@ -60,7 +62,7 @@ const manifest = (version = '1.6.5', tag = TAG) => ({
 
 const ready = () => {
   const release = aRelease()
-  return { tag: TAG, release, ownManifest: manifest(), sums: sumsFor(release) }
+  return { tag: TAG, release, ownManifest: manifest(), sums: sumsFor(release), latest: '1.6.4' }
 }
 
 describe('the copies the landing links to', () => {
@@ -248,5 +250,74 @@ describe('after a prerelease is promoted', () => {
     expect(judgeAfterPromotion({ tag: TAG, latest: '1.6.5', copies }).join('\n')).toMatch(
       /SHA256SUMS\.txt leads nowhere/
     )
+  })
+})
+
+// A prerelease left behind and promoted by mistake would hand every installed copy, and the
+// landing page, a version older than the one they have (24-dic, review of #347).
+describe('what latest serves before promoting', () => {
+  it('passes while latest serves an older version', () => {
+    expect(judgeBeforePromotion({ ...ready(), latest: '1.6.4' })).toEqual([])
+    expect(judgeBeforePromotion({ ...ready(), latest: '1.5.9' })).toEqual([])
+  })
+
+  it('refuses when latest already serves this version', () => {
+    const problems = judgeBeforePromotion({ ...ready(), latest: '1.6.5' }).join('\n')
+    expect(problems).toMatch(/already gives back 1\.6\.5/)
+  })
+
+  it('refuses when latest serves a newer version', () => {
+    const problems = judgeBeforePromotion({ ...ready(), latest: '1.6.10' }).join('\n')
+    expect(problems).toMatch(/already gives back 1\.6\.10/)
+    expect(problems).toMatch(/back to 1\.6\.5/)
+  })
+
+  it('takes not knowing what latest serves as a failure', () => {
+    const problems = judgeBeforePromotion({ ...ready(), latest: null }).join('\n')
+    expect(problems).toMatch(/served nothing readable/)
+  })
+})
+
+describe('which version is older', () => {
+  it('compares each part as a number', () => {
+    expect(isOlder('1.6.4', '1.6.5')).toBe(true)
+    expect(isOlder('1.6.9', '1.6.10')).toBe(true)
+    expect(isOlder('1.9.0', '1.10.0')).toBe(true)
+    expect(isOlder('1.6.5', '2.0.0')).toBe(true)
+    expect(isOlder('1.6.5', '1.6.5')).toBe(false)
+    expect(isOlder('1.6.10', '1.6.9')).toBe(false)
+    expect(isOlder('2.0.0', '1.99.99')).toBe(false)
+  })
+})
+
+// With Windows taken out of latest.json while Microsoft looks at the exe, promoting passes
+// on purpose; what it must not do is say every installed copy is offered the version.
+describe('the platforms installed copies are offered', () => {
+  it('are all five when the manifest has them all', () => {
+    expect(offeredPlatforms(manifest())).toEqual({
+      offered: [
+        'darwin-aarch64',
+        'darwin-x86_64',
+        'linux-x86_64',
+        'windows-aarch64',
+        'windows-x86_64',
+      ],
+      missing: [],
+    })
+  })
+
+  it('names the ones left out', () => {
+    const held = manifest()
+    delete held.platforms['windows-x86_64']
+    delete held.platforms['windows-aarch64']
+    expect(offeredPlatforms(held)).toEqual({
+      offered: ['darwin-aarch64', 'darwin-x86_64', 'linux-x86_64'],
+      missing: ['windows-aarch64', 'windows-x86_64'],
+    })
+  })
+
+  it('are none when there is no manifest', () => {
+    expect(offeredPlatforms(null).offered).toEqual([])
+    expect(offeredPlatforms(null).missing).toHaveLength(5)
   })
 })

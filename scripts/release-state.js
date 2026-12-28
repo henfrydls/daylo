@@ -12,8 +12,39 @@
  *   node scripts/release-state.js before <tag>   promote.yml, before promoting
  *   node scripts/release-state.js after <tag>    promote.yml, after promoting
  *
+ *   node scripts/release-state.js platforms <tag> <file>
+ *                                                promote.yml, what installed copies are
+ *                                                offered, as a warning and into <file>
+ *
  * Everything that decides is pure and tested; main() only fetches.
  */
+
+import { appendFileSync } from 'node:fs'
+import { PLATFORMS } from './updater-manifest.js'
+
+/** Whether version `a` comes before `b`, each part compared as a number: 1.6.9 < 1.6.10. */
+export function isOlder(a, b) {
+  const x = a.split('.').map(Number)
+  const y = b.split('.').map(Number)
+  for (let i = 0; i < Math.max(x.length, y.length); i += 1) {
+    if ((x[i] ?? 0) !== (y[i] ?? 0)) return (x[i] ?? 0) < (y[i] ?? 0)
+  }
+  return false
+}
+
+/**
+ * The updater's platforms this tag's latest.json offers, and the ones it leaves out. Left
+ * out is allowed (docs/RELEASING.md, promoting without Windows), but it has to be said, or
+ * nobody remembers to put Windows back.
+ */
+export function offeredPlatforms(ownManifest) {
+  const listed = new Set(Object.keys(ownManifest?.platforms ?? {}))
+  const all = Object.keys(PLATFORMS).sort()
+  return {
+    offered: all.filter((p) => listed.has(p)),
+    missing: all.filter((p) => !listed.has(p)),
+  }
+}
 
 /**
  * The names the landing page links to through `/releases/latest/download/`. Five are made
@@ -89,9 +120,23 @@ function readSums(text) {
  * is run again. A manifest with fewer platforms passes: leaving Windows out while Microsoft
  * looks at the exe is a decision somebody takes on purpose, and docs/RELEASING.md says how.
  */
-export function judgeBeforePromotion({ tag, release, ownManifest, sums }) {
+export function judgeBeforePromotion({ tag, release, ownManifest, sums, latest }) {
   const problems = []
   const version = tag.replace(/^v/, '')
+
+  // A prerelease left behind, promoted by mistake, would send every installed copy and the
+  // landing page back to an older version. Not knowing what latest serves is not taken as
+  // "an older one".
+  if (latest === null) {
+    problems.push(
+      '/releases/latest/download/latest.json served nothing readable, so whether this is newer than what installed copies have is not known.'
+    )
+  } else if (!isOlder(latest, version)) {
+    problems.push(
+      `/releases/latest already gives back ${latest}. Promoting ${tag} would send the landing ` +
+        `page and every installed copy back to ${version}.`
+    )
+  }
 
   if (release.draft) problems.push(`${tag} is a draft. Publish it as a prerelease first.`)
   if (!release.prerelease) {
@@ -249,9 +294,9 @@ async function untilNoProblems(ask) {
 }
 
 async function main() {
-  const [mode, tag] = process.argv.slice(2)
-  if (!['served', 'before', 'after'].includes(mode) || !tag) {
-    throw new Error('Usage: node scripts/release-state.js served|before|after <tag>')
+  const [mode, tag, file] = process.argv.slice(2)
+  if (!['served', 'before', 'after', 'platforms'].includes(mode) || !tag) {
+    throw new Error('Usage: node scripts/release-state.js served|before|after|platforms <tag>')
   }
   const repo = process.env.GITHUB_REPOSITORY ?? 'henfrydls/daylo'
   const version = tag.replace(/^v/, '')
@@ -278,8 +323,22 @@ async function main() {
         release: await releaseOf(repo, tag),
         ownManifest: await jsonAt(own('latest.json')),
         sums: await textAt(own('SHA256SUMS.txt')),
+        latest: await versionAt(latestUrl),
       })
     )
+  } else if (mode === 'platforms') {
+    const { offered, missing } = offeredPlatforms(await jsonAt(own('latest.json')))
+    const lines = [`Installed copies offered ${version}: ${offered.join(', ') || 'none'}.`]
+    if (missing.length > 0) {
+      lines.push(
+        `Not offered, left out of latest.json: ${missing.join(', ')}. Put them back when ` +
+          'they are cleared, as docs/RELEASING.md says.'
+      )
+      console.log(`::warning::${tag}'s latest.json leaves out ${missing.join(', ')}.`)
+    }
+    console.log(lines.join('\n'))
+    if (file) appendFileSync(file, lines.map((l) => `${l}\n`).join('\n'))
+    return
   } else {
     problems = await untilNoProblems(async () => {
       const copies = {}
