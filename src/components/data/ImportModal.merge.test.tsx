@@ -39,7 +39,7 @@ async function askToMerge(backup: File) {
   await userEvent.click(button)
   return screen
     .findByRole('alertdialog')
-    .catch(() => screen.findByRole('dialog', { name: 'Confirm Import' }))
+    .catch(() => screen.findByRole('dialog', { name: 'Import this backup?' }))
 }
 
 describe('what the merge says before it is confirmed (#195)', () => {
@@ -52,18 +52,14 @@ describe('what the merge says before it is confirmed (#195)', () => {
 
   it('says entries already here stay as they are, when nothing joins and no note is added', async () => {
     await askToMerge(file([activity('b1', 'Walk')], [entry('b1-1', 'b1', '2026-09-10')]))
-    expect(
-      await screen.findByText(
-        'This will merge 1 activity and 1 log with your existing data. Entries already here stay as they are.'
-      )
-    ).toBeInTheDocument()
+    expect(await screen.findByText('Entries already here stay as they are.')).toBeInTheDocument()
   })
 
   it('says one has the name of one already here, and its entries go to it', async () => {
     await askToMerge(file([activity('old-read', 'read')], [entry('o1', 'old-read', '2026-09-10')]))
     expect(
       await screen.findByText(
-        'This will merge 1 activity and 1 log with your existing data. 1 of these has the same name as one you already have. Its entries will be added to yours. Entries already here stay as they are.'
+        '1 of these has the same name as one you already have. Its entries will be added to yours. Entries already here stay as they are.'
       )
     ).toBeInTheDocument()
   })

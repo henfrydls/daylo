@@ -1,4 +1,4 @@
-import { useRef } from 'react'
+import { useRef, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { Button } from './Button'
 import {
@@ -22,7 +22,13 @@ interface ConfirmDialogProps {
    */
   onCancel?: () => void
   title: string
-  message: string
+  /**
+   * One paragraph, or several: each string its own paragraph. A long question centered on a
+   * phone reads as one block, so a count that matters goes first and alone (#219).
+   */
+  message: string | string[]
+  /** Anything to do before answering, such as saving a copy, between the words and the buttons. */
+  children?: ReactNode
   confirmText?: string
   cancelText?: string
   variant?: 'danger' | 'warning' | 'default'
@@ -39,6 +45,7 @@ export function ConfirmDialog({
   confirmText = 'Confirm',
   cancelText = 'Cancel',
   variant = 'default',
+  children,
   'data-testid': testId,
 }: ConfirmDialogProps) {
   const confirmButtonRef = useRef<HTMLButtonElement>(null)
@@ -155,10 +162,14 @@ export function ConfirmDialog({
           >
             {title}
           </h2>
-          <p id="confirm-dialog-message" className="text-sm text-gray-500 mb-4 sm:mb-6">
-            {message}
-          </p>
+          <div id="confirm-dialog-message" className="mb-4 space-y-2 text-sm text-gray-500 sm:mb-6">
+            {(Array.isArray(message) ? message : [message]).map((paragraph) => (
+              <p key={paragraph}>{paragraph}</p>
+            ))}
+          </div>
         </div>
+
+        {children}
 
         <div className="flex flex-col sm:flex-row gap-2 sm:gap-3">
           <Button

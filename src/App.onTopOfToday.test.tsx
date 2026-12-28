@@ -256,21 +256,21 @@ describe('a tap on the reminder with Export or Import open (#277)', BUDGET, () =
     await waitFor(() => expect(screen.getByRole('button', { name: /Import Data/ })).toBeEnabled())
     await userEvent.click(screen.getByRole('radio', { name: /Replace all/ }))
     await userEvent.click(screen.getByRole('button', { name: /Import Data/ }))
-    expect(await screen.findByText('Replace All Data?')).toBeInTheDocument()
+    expect(await screen.findByText('Replace everything?')).toBeInTheDocument()
 
     await tapTheReminder()
     await pastTheLeaving()
-    expect(screen.queryByText('Replace All Data?')).not.toBeInTheDocument()
+    expect(screen.queryByText('Replace everything?')).not.toBeInTheDocument()
     expect(daySheet()).toBeInTheDocument()
 
     await act(async () => useCalendarStore.setState({ selectedDate: null }))
     await pastTheLeaving()
-    expect(screen.queryByRole('button', { name: 'Replace All' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Replace all' })).not.toBeInTheDocument()
     expect(useCalendarStore.getState().activities.map((a) => a.id)).toEqual(['a1'])
 
     await openFromSettings('settings-import')
     expect(screen.getByRole('button', { name: /Import Data/ })).toBeDisabled()
-    expect(screen.queryByText('Replace All Data?')).not.toBeInTheDocument()
+    expect(screen.queryByText('Replace everything?')).not.toBeInTheDocument()
   })
 
   // Something typed or half decided is kept, on purpose, as before.
