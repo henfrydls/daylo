@@ -1,5 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { mergeData } from './dataExport'
+import { habitsThatExistedOn } from './activityYear'
+import { calculateHeatmapLevel } from './colors'
 import type { Activity, ActivityLog } from '../types'
 
 const activity = (id: string, name: string): Activity => ({
@@ -275,5 +277,77 @@ describe('what the merge says it did', () => {
     expect(result.logs[0].notes).toBe(long)
     expect(result.notesAdded).toBe(0)
     expect(result.notesTooLong).toBe(1)
+  })
+})
+
+// The app's activity was renamed: what the file calls "Books" is here as "Read", and the
+// file's "Read" is another habit. The id says which is which, so the name joins nothing.
+describe('an activity here whose id is in the file too', () => {
+  it('is not joined by name with another of the file', () => {
+    const result = mergeData(
+      [activity('a', 'Read')],
+      [day('n1', 'a', '2026-10-01')],
+      [activity('a', 'Books'), activity('b', 'Read')],
+      [day('o1', 'a', '2026-09-01'), day('o2', 'b', '2026-09-02')]
+    )
+    expect(result.activities.map((x) => x.id)).toEqual(['a', 'b'])
+    expect(daysOf(result.logs, 'a')).toEqual(['2026-09-01', '2026-10-01'])
+    expect(daysOf(result.logs, 'b')).toEqual(['2026-09-02'])
+    expect(result.joinedByName).toBe(0)
+  })
+})
+
+// Somebody who reinstalls makes the habit again today. The year counts each day's habits by
+// when they were made, so joined it keeps the older of the two dates, or a past day with
+// one of three done would show as all done.
+describe('the date a joined activity was made', () => {
+  const made = (id: string, name: string, createdAt: string): Activity => ({
+    ...activity(id, name),
+    createdAt,
+  })
+  const names = ['Read', 'Gym', 'Walk']
+  const here = names.map((n, i) => made(`new${i}`, n, '2026-12-28T15:00:00.000Z'))
+  const file = names.map((n, i) => made(`old${i}`, n, '2026-01-05T15:00:00.000Z'))
+  const fileDays = [day('o1', 'old0', '2026-02-10')]
+
+  it('is the older of the two, and the rest is the one here', () => {
+    const { activities } = mergeData(here, [], file, fileDays)
+    expect(activities.map((a) => [a.id, a.name, a.createdAt])).toEqual(
+      names.map((n, i) => [`new${i}`, n, '2026-01-05T15:00:00.000Z'])
+    )
+  })
+
+  it('keeps the one here when it is older', () => {
+    const { activities } = mergeData(
+      [made('new', 'Read', '2025-03-01T00:00:00.000Z')],
+      [],
+      [made('old', 'Read', '2026-01-05T00:00:00.000Z')],
+      []
+    )
+    expect(activities[0].createdAt).toBe('2025-03-01T00:00:00.000Z')
+  })
+
+  // A string comparison says "2026-01-05T10:00:00+09:00" is later; it is earlier.
+  it('is compared as an instant, not as text', () => {
+    const { activities } = mergeData(
+      [made('new', 'Read', '2026-01-05T02:00:00.000Z')],
+      [],
+      [made('old', 'Read', '2026-01-05T10:00:00+09:00')],
+      []
+    )
+    expect(activities[0].createdAt).toBe('2026-01-05T10:00:00+09:00')
+  })
+
+  it('gives an old day the level it had in the backup, once or twice imported', () => {
+    const level = (activities: Activity[], logs: ActivityLog[]) => {
+      const done = logs.filter((l) => l.date === '2026-02-10' && l.completed).length
+      return calculateHeatmapLevel(done, habitsThatExistedOn(activities)('2026-02-10', done))
+    }
+    const inTheBackup = level(file, fileDays)
+    const once = mergeData(here, [], file, fileDays)
+    const twice = mergeData(once.activities, once.logs, file, fileDays)
+    expect(level(once.activities, once.logs)).toBe(inTheBackup)
+    expect(level(twice.activities, twice.logs)).toBe(inTheBackup)
+    expect(twice.activities).toEqual(once.activities)
   })
 })

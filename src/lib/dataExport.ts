@@ -627,7 +627,9 @@ function sameName(name: string): string {
  * but whose name is (no space around it, no capitals) is not added: its days go to the one
  * here. Only when exactly one activity here and one in the file have that name. Daylo lets
  * two activities share a name, and with two on either side which one the days belong to
- * cannot be told, so those come in as they always did.
+ * cannot be told, so those come in as they always did. Nor with an activity here whose id
+ * is in the file too: that is the file's own, perhaps renamed. Joined, the activity keeps
+ * its name, color, id and place here, and the older of the two dates it was made.
  *
  * Los registros se descartan por actividad y dia, porque el id de un dia marcado NO es
  * estable: al desmarcar, el registro se borra, y volver a marcar crea otro id para el
@@ -671,8 +673,14 @@ export function mergeData(
   const hereByName = tally(existingActivities)
   const thereByName = tally(importedActivities)
 
+  // An activity here whose id is in the file is that one of the file, whatever either is
+  // called now: renamed, its name may be another habit's of the file, which must not join it.
+  const importedIds = new Set(importedActivities.map((a) => a.id))
+
   // An imported activity's id, to the id its days go to here.
   const moved = new Map<string, string>()
+  // The id of an activity here, to the earliest it was made on either side.
+  const madeOn = new Map<string, string>()
   const newActivities: Activity[] = []
   for (const imported of importedActivities) {
     if (existingActivityIds.has(imported.id)) continue
@@ -681,9 +689,20 @@ export function mergeData(
       hereByName.get(name) === 1 && thereByName.get(name) === 1
         ? existingActivities.find((a) => sameName(a.name) === name)
         : undefined
-    if (here) moved.set(imported.id, here.id)
-    else newActivities.push(imported)
+    if (here && !importedIds.has(here.id)) {
+      moved.set(imported.id, here.id)
+      // Made again after a reinstall, it was "made" today. The year counts each day's
+      // habits by when they were made, so the older date stays, or a past day with one of
+      // three done would show as all of them. Compared as instants: an offset in the text
+      // makes a later string an earlier moment.
+      if (Date.parse(imported.createdAt) < Date.parse(here.createdAt)) {
+        madeOn.set(here.id, imported.createdAt)
+      }
+    } else newActivities.push(imported)
   }
+  const keptActivities = existingActivities.map((a) =>
+    madeOn.has(a.id) ? { ...a, createdAt: madeOn.get(a.id)! } : a
+  )
 
   const logs = [...existingLogs]
   let notesAdded = 0
@@ -716,7 +735,7 @@ export function mergeData(
   }
 
   return {
-    activities: [...existingActivities, ...newActivities],
+    activities: [...keptActivities, ...newActivities],
     logs,
     joinedByName: moved.size,
     notesAdded,
