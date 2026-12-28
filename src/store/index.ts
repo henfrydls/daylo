@@ -65,9 +65,10 @@ export function worthRescuing(raw: string | null): boolean {
 
 /**
  * The looks somebody chooses in Settings: the color of a done day (#207), the place of
- * the activities button (#209) and the day the week starts on (#348). A wrong value in one of these opens as the default instead
- * of the rescue screen (#322), because a preference is not worth keeping somebody from
- * their data. Every other field this build writes is checked by wrongField.
+ * the activities button (#209) and the day the week starts on (#348). A wrong value in one
+ * of these opens as the default instead of the rescue screen (#322), because a preference
+ * is not worth keeping somebody from their data. Every other field this build writes is
+ * checked by wrongField.
  */
 export const LOOKS = ['doneColor', 'activitiesButton', 'weekStart'] as const
 

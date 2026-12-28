@@ -54,11 +54,12 @@ function getMonthDays(
   const firstDay = new Date(year, month, 1)
   const lastDay = new Date(year, month + 1, 0)
   // `|| 7`, because a 1st in the first column answers 0 and the loop below then prepends
-  // nothing at all: a month that began on a Sunday showed not one day of the month before
-  // it. With the week on Monday (#348) the same is true of a 1st that is a Monday. That is 13 months in every 96, and it is the worst case rather than a corner. The
-  // 2nd of such a month puts the whole of somebody's run on the screen they are not
-  // looking at, so the arrival screen of a person who has turned up four days running is
-  // an empty grid with one dot in it.
+  // nothing at all. With the week on Sunday, a month that began on a Sunday showed not one
+  // day of the month before it; with the week on Monday (#348), a month that begins on a
+  // Monday would do the same. Either is 13 months in every 96, and it is the worst case
+  // rather than a corner. The 2nd of such a month puts the whole of somebody's run on the
+  // screen they are not looking at, so the arrival screen of a person who has turned up
+  // four days running is an empty grid with one dot in it.
   //
   // Seven is the most this can prepend, and 7 + 31 is 38, so it is still 42 cells and six
   // rows for every month. Checked from 2024 to 2031.
