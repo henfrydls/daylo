@@ -137,9 +137,42 @@ describe('a day on both sides', () => {
     expect(join({ notes: 'Chapter 3' }, { notes: 'Chapter 3' })[0].notes).toBe('Chapter 3')
   })
 
-  // A day kept for its note but unticked here, and done in the backup.
-  it('is done when either side says it was done', () => {
-    expect(join({ completed: false, notes: 'Tired' }, {})[0].completed).toBe(true)
+  // Unticked here on purpose and kept for its note (toggleLog): an older backup that has it
+  // done does not tick it again. The entries already here stay as they are.
+  it('stays as done or not done as it is here', () => {
+    expect(join({ completed: false, notes: 'Tired' }, {})[0].completed).toBe(false)
+    expect(join({}, { completed: false })[0].completed).toBe(true)
+  })
+
+  // Not here at all, and twice in the file: nothing here to keep as it is.
+  it('is done when either of two entries of it in the file is, and it is not here', () => {
+    const logs = mergeData(
+      [activity('a', 'Read')],
+      [],
+      [],
+      [
+        day('o1', 'a', '2026-10-01', { completed: false, notes: 'Tired' }),
+        day('o2', 'a', '2026-10-01', { completed: true }),
+      ]
+    ).logs
+    expect(logs).toHaveLength(1)
+    expect(logs[0].completed).toBe(true)
+    expect(logs[0].notes).toBe('Tired')
+  })
+
+  it('keeps the note here when the file has none', () => {
+    expect(join({ notes: 'Finished it' }, {})[0].notes).toBe('Finished it')
+  })
+
+  it("takes the file's note when it already holds the one here", () => {
+    expect(join({ notes: 'Chapter 3' }, { notes: 'Finished it\n\nChapter 3' })[0].notes).toBe(
+      'Finished it\n\nChapter 3'
+    )
+  })
+
+  // Only as a whole block: "run" is not in "long run".
+  it('adds a note that is only part of a line of the one here', () => {
+    expect(join({ notes: 'long run' }, { notes: 'run' })[0].notes).toBe('long run\n\nrun')
   })
 
   it('is the same for an activity matched by its id', () => {
@@ -167,5 +200,80 @@ describe('a day whose id is already taken by another day', () => {
     expect(daysOf(result.logs, 'a')).toEqual(['2026-03-01', '2026-03-02'])
     expect(new Set(result.logs.map((l) => l.id)).size).toBe(2)
     expect(result.logs.find((l) => l.date === '2026-03-01')!.id).toBe('log-1')
+  })
+})
+
+// Importing the same file again changes nothing the second time, or the third.
+describe('the same file, imported again', () => {
+  const here = [activity('new', 'Read')]
+  const hereDays = [
+    day('n1', 'new', '2026-10-01', { notes: 'Finished it' }),
+    day('log-1', 'new', '2026-10-05'),
+  ]
+  const file = [activity('old', 'Read')]
+  const fileDays = [
+    day('o1', 'old', '2026-10-01', { notes: 'Chapter 3\n\nOn the train' }),
+    // The same day twice in the file, with two notes.
+    day('o2', 'old', '2026-10-02', { notes: 'Morning' }),
+    day('o3', 'old', '2026-10-02', { notes: 'Evening' }),
+    // An id already taken here, by another day: it comes in under a new id.
+    day('log-1', 'old', '2026-10-03', { notes: 'Short' }),
+  ]
+
+  const again = (times: number) => {
+    let activities = here
+    let logs: ActivityLog[] = hereDays
+    for (let i = 0; i < times; i++) {
+      const merged = mergeData(activities, logs, file, fileDays)
+      activities = merged.activities
+      logs = merged.logs
+    }
+    return { activities, logs }
+  }
+  const shape = (logs: ActivityLog[]) =>
+    logs.map((l) => `${l.activityId} ${l.date} ${l.completed} ${l.notes ?? ''}`).sort()
+
+  it('is the same after two and three imports as after one', () => {
+    const once = again(1)
+    expect(shape(again(2).logs)).toEqual(shape(once.logs))
+    expect(shape(again(3).logs)).toEqual(shape(once.logs))
+    expect(again(3).activities).toEqual(once.activities)
+  })
+
+  it('is what one import should make', () => {
+    expect(shape(again(1).logs)).toEqual([
+      'new 2026-10-01 true Finished it\n\nChapter 3\n\nOn the train',
+      'new 2026-10-02 true Morning\n\nEvening',
+      'new 2026-10-03 true Short',
+      'new 2026-10-05 true ',
+    ])
+  })
+})
+
+describe('what the merge says it did', () => {
+  it('counts the notes it added to entries already here', () => {
+    const result = mergeData(
+      [activity('a', 'Read')],
+      [day('n1', 'a', '2026-10-01'), day('n2', 'a', '2026-10-02', { notes: 'Same' })],
+      [],
+      [
+        day('o1', 'a', '2026-10-01', { notes: 'New' }),
+        day('o2', 'a', '2026-10-02', { notes: 'Same' }),
+      ]
+    )
+    expect(result.notesAdded).toBe(1)
+  })
+
+  it('adds no note that would make one longer than an import takes', () => {
+    const long = 'x'.repeat(99_990)
+    const result = mergeData(
+      [activity('a', 'Read')],
+      [day('n1', 'a', '2026-10-01', { notes: long })],
+      [],
+      [day('o1', 'a', '2026-10-01', { notes: 'Another note' })]
+    )
+    expect(result.logs[0].notes).toBe(long)
+    expect(result.notesAdded).toBe(0)
+    expect(result.notesTooLong).toBe(1)
   })
 })

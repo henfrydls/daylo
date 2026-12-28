@@ -588,6 +588,30 @@ function logKey(log: ActivityLog): string {
   return `${log.activityId}|${log.date}`
 }
 
+/** Whether `part` is in `whole` as one or more whole blocks between blank lines. */
+function holdsBlock(whole: string, part: string): boolean {
+  return (
+    whole === part ||
+    whole.startsWith(`${part}\n\n`) ||
+    whole.endsWith(`\n\n${part}`) ||
+    whole.includes(`\n\n${part}\n\n`)
+  )
+}
+
+/**
+ * Two notes of one day, as one. Neither is lost, and neither is added twice: a note already
+ * in the other as a whole block is not added again, so importing the same file a second
+ * time leaves every note as the first time did. Only as a whole block: "run" is not in
+ * "long run".
+ */
+function bothNotes(here: string | undefined, there: string | undefined): string | undefined {
+  if (!there) return here
+  if (!here) return there
+  if (holdsBlock(here, there)) return here
+  if (holdsBlock(there, here)) return there
+  return `${here}\n\n${there}`
+}
+
 /** A name as two people would read it the same: no space around it, no capitals. */
 function sameName(name: string): string {
   return name.trim().toLocaleLowerCase()
@@ -613,17 +637,29 @@ function sameName(name: string): string {
  * comprobacion tambien acumula lo ya aceptado, para que un respaldo que traiga el mismo dia
  * repetido no lo duplique contra si mismo.
  *
- * A day on both sides stays the one here, and loses nothing the file says about it: done
- * if either was done, and the file's note added to it (after its own, if it has a
- * different one). A day whose id is already taken by another day comes in under a new id:
- * two entries with one id would break the lists' keys, and dropping it dropped the day.
+ * A day on both sides stays the one here, done or not done as it is here: a day unticked
+ * on purpose and kept for its note is not ticked again by an older backup. The file's note
+ * is added to it (bothNotes), unless that would make a note longer than an import takes,
+ * which would make the next backup one that cannot be imported: then the one here stays
+ * and it is counted. The same day twice in the file, and not here, is done if either is.
+ * A day whose id is already taken by another day comes in under a new id: two entries with
+ * one id would break the lists' keys, and dropping it dropped the day.
  */
 export function mergeData(
   existingActivities: Activity[],
   existingLogs: ActivityLog[],
   importedActivities: Activity[],
   importedLogs: ActivityLog[]
-): { activities: Activity[]; logs: ActivityLog[]; joinedByName: number } {
+): {
+  activities: Activity[]
+  logs: ActivityLog[]
+  /** Imported activities whose entries went to the one of the same name here. */
+  joinedByName: number
+  /** Entries already here that took a note from the file. */
+  notesAdded: number
+  /** Notes from the file left out because the note would have grown past the limit. */
+  notesTooLong: number
+} {
   const existingActivityIds = new Set(existingActivities.map((a) => a.id))
 
   // How many have each name, on each side.
@@ -650,6 +686,8 @@ export function mergeData(
   }
 
   const logs = [...existingLogs]
+  let notesAdded = 0
+  let notesTooLong = 0
   const seenIds = new Set(existingLogs.map((l) => l.id))
   const atKey = new Map(existingLogs.map((l, at) => [logKey(l), at]))
 
@@ -658,15 +696,16 @@ export function mergeData(
     const at = atKey.get(logKey(log))
     if (at !== undefined) {
       const here = logs[at]
-      const notes =
-        !log.notes || here.notes === log.notes
-          ? here.notes
-          : here.notes
-            ? `${here.notes}\n\n${log.notes}`
-            : log.notes
-      const completed = here.completed || log.completed
+      const wasHere = at < existingLogs.length
+      let notes = bothNotes(here.notes, log.notes)
+      if (notes !== undefined && notes.length > VALIDATION_LIMITS.LONGEST_NOTES_ACCEPTED) {
+        notes = here.notes
+        notesTooLong += 1
+      }
+      const completed = wasHere ? here.completed : here.completed || log.completed
       if (notes !== here.notes || completed !== here.completed) {
         logs[at] = { ...here, completed, ...(notes === undefined ? {} : { notes }) }
+        if (wasHere && notes !== here.notes) notesAdded += 1
       }
       continue
     }
@@ -680,5 +719,7 @@ export function mergeData(
     activities: [...existingActivities, ...newActivities],
     logs,
     joinedByName: moved.size,
+    notesAdded,
+    notesTooLong,
   }
 }
