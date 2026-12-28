@@ -2,6 +2,8 @@ import { useMemo, memo } from 'react'
 import { formatDate } from '../../lib/dates'
 import { calculateHeatmapLevel, getHeatmapColor } from '../../lib/colors'
 import type { MonthCompletion } from '../../lib/monthCompletion'
+import { daysBefore, weekStartsOn } from '../../lib/weekStart'
+import { useCalendarStore } from '../../store'
 
 const MONTHS = [
   'January',
@@ -55,11 +57,12 @@ export const MonthCard = memo(function MonthCard({
   figure,
   onSelect,
 }: MonthCardProps) {
+  const startsOn = weekStartsOn(useCalendarStore((s) => s.weekStart))
   const cells = useMemo(() => {
     const firstDay = new Date(year, month, 1)
     const lastDay = new Date(year, month + 1, 0)
     const days = lastDay.getDate()
-    const startOffset = firstDay.getDay()
+    const startOffset = daysBefore(firstDay, startsOn)
 
     const gridCells: (Date | null)[] = []
 
@@ -80,7 +83,7 @@ export const MonthCard = memo(function MonthCard({
     }
 
     return gridCells
-  }, [year, month])
+  }, [year, month, startsOn])
 
   return (
     <button
@@ -142,6 +145,7 @@ export const MonthCard = memo(function MonthCard({
           return (
             <div
               key={dateStr}
+              data-date={dateStr}
               className={`w-full aspect-square rounded-[2px] ${heatmapClass} ${level === 0 ? 'border border-gray-200/60' : ''}`}
             />
           )

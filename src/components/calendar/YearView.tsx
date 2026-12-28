@@ -448,7 +448,7 @@ export const YearView = memo(function YearView({ onImport }: YearViewProps) {
 
       {door}
 
-      {/* One continuous heatmap: a column per week, Sunday at the top */}
+      {/* One continuous heatmap: a column per week, the day the week starts on at the top */}
       <div className="w-full">
         <div className="mb-3 text-xs font-medium tracking-wider text-gray-400 uppercase">
           Activity Calendar

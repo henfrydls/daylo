@@ -1301,3 +1301,78 @@ describe('the place of the activities button (#209)', () => {
     expect(screen.queryByTestId('activities-button-place')).not.toBeInTheDocument()
   })
 })
+
+describe('the day the week starts on (#348)', () => {
+  beforeEach(() => {
+    useCalendarStore.setState({ weekStart: 'sunday', activitiesButton: 'top' })
+  })
+
+  it('is a row of Calendar, between Completed days and Activities button', () => {
+    show({})
+    const group = screen.getByRole('group', { name: 'Week starts on' })
+    expect(sectionOf(group)).toBe('Calendar')
+    const colors = screen.getByRole('group', { name: 'Completed days' })
+    const button = screen.getByRole('group', { name: 'Activities button' })
+    expect(colors.compareDocumentPosition(group) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(group.compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
+  it('offers Sunday and Monday by those names alone, with no line under it', () => {
+    show({})
+    const group = screen.getByRole('group', { name: 'Week starts on' })
+    const radios = within(group).getAllByRole('radio')
+    expect(radios).toHaveLength(2)
+    expect(radios[0]).toHaveAccessibleName('Sunday')
+    expect(radios[1]).toHaveAccessibleName('Monday')
+    expect(radios.every((r) => r.getAttribute('name') === 'week-start')).toBe(true)
+    expect(group).not.toHaveAttribute('aria-describedby')
+    expect(group).toHaveTextContent(/^Week starts on/)
+  })
+
+  // The seven letters in each card are a picture of the choice, not part of its name.
+  it('draws the week in the order each choice gives it, hidden from a screen reader', () => {
+    show({})
+    const letters = (name: string) => {
+      const row = screen
+        .getByRole('radio', { name })
+        .closest('label')!
+        .querySelector('[aria-hidden="true"]')!
+      return Array.from(row.children).map((letter) => letter.textContent)
+    }
+    expect(letters('Sunday')).toEqual(['S', 'M', 'T', 'W', 'T', 'F', 'S'])
+    expect(letters('Monday')).toEqual(['M', 'T', 'W', 'T', 'F', 'S', 'S'])
+  })
+
+  it('has Sunday chosen for somebody who never chose', () => {
+    show({})
+    expect(screen.getByRole('radio', { name: 'Sunday' })).toBeChecked()
+    expect(screen.getByRole('radio', { name: 'Monday' })).not.toBeChecked()
+  })
+
+  it('keeps a choice the moment it is pressed, both ways, with nothing to save', async () => {
+    show({})
+    await userEvent.click(screen.getByRole('radio', { name: 'Monday' }))
+    expect(useCalendarStore.getState().weekStart).toBe('monday')
+    expect(screen.getByRole('radio', { name: 'Monday' })).toBeChecked()
+    await userEvent.click(screen.getByRole('radio', { name: 'Sunday' }))
+    expect(useCalendarStore.getState().weekStart).toBe('sunday')
+  })
+
+  it('is one stop for Tab, and the arrows choose', async () => {
+    show({})
+    const sunday = screen.getByRole('radio', { name: 'Sunday' })
+    act(() => sunday.focus())
+    await userEvent.keyboard('{ArrowRight}')
+    expect(screen.getByRole('radio', { name: 'Monday' })).toHaveFocus()
+    expect(useCalendarStore.getState().weekStart).toBe('monday')
+  })
+
+  it('shows a day from a later build as Sunday, and keeps Sunday once it is pressed', async () => {
+    useCalendarStore.setState({ weekStart: 'saturday' })
+    show({})
+    expect(screen.getByRole('radio', { name: 'Sunday' })).toBeChecked()
+    expect(useCalendarStore.getState().weekStart).toBe('saturday')
+    await userEvent.click(screen.getByRole('radio', { name: 'Sunday' }))
+    expect(useCalendarStore.getState().weekStart).toBe('sunday')
+  })
+})

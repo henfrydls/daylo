@@ -71,3 +71,40 @@ describe('the month labels', () => {
     expect(buildYearGrid(2026).monthLabels[0]).toEqual({ month: 0, column: 0 })
   })
 })
+
+describe('a week that starts on Monday', () => {
+  it('starts every column on a Monday and ends it on a Sunday', () => {
+    const { weeks } = buildYearGrid(2026, 1)
+    for (const column of weeks) {
+      column.forEach((date, row) => {
+        if (date !== null) expect(date.getDay()).toBe((row + 1) % 7)
+      })
+    }
+  })
+
+  // 1 January 2026 is a Thursday: the fourth row when Monday is the first.
+  it('puts January 1st in the first column, in the fourth row', () => {
+    const column = buildYearGrid(2026, 1).weeks[0]
+    expect(column[3] && formatDate(column[3])).toBe('2026-01-01')
+    expect(column.slice(0, 3).every((c) => c === null)).toBe(true)
+  })
+
+  it('is still 53 columns for 2026, with every day in it once', () => {
+    const { weeks } = buildYearGrid(2026, 1)
+    expect(weeks).toHaveLength(53)
+    const got = weeks
+      .flat()
+      .filter((d): d is Date => d !== null)
+      .map(formatDate)
+    expect(got).toHaveLength(365)
+    expect(new Set(got).size).toBe(365)
+  })
+
+  it('names all twelve months over the column of their first day', () => {
+    const { weeks, monthLabels } = buildYearGrid(2026, 1)
+    expect(monthLabels).toHaveLength(12)
+    for (const { month, column } of monthLabels) {
+      expect(weeks[column].some((d) => d?.getMonth() === month && d.getDate() === 1)).toBe(true)
+    }
+  })
+})

@@ -22,6 +22,7 @@ import { count } from '../../lib/plural'
 import { focusAsDriven } from '../../lib/quietFocus'
 import { DONE_COLORS, doneColor } from '../../lib/colors'
 import { DAY_CIRCLE } from '../calendar/rings'
+import { WEEK_STARTS, inWeekOrder, weekStartsOn, type WeekStartsOn } from '../../lib/weekStart'
 
 /** How long the panel takes to arrive and to leave. */
 const TAKES = 250
@@ -382,6 +383,7 @@ export function Settings({
 
           <Section title="Calendar">
             <DoneColorRow />
+            <WeekStartRow />
             {hasSidebar ? null : <ActivitiesButtonRow />}
           </Section>
 
@@ -609,6 +611,97 @@ function DoneColorRow() {
   )
 }
 
+/** The tick in the corner of the chosen card, in the two rows that are cards. */
+function ChosenMark() {
+  return (
+    <svg
+      className="absolute right-2.5 top-2.5 h-4 w-4 text-emerald-700"
+      viewBox="0 0 16 16"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={2}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M3 8.5l3.2 3.2L13 5" />
+    </svg>
+  )
+}
+
+const WEEK_LETTERS = ['S', 'M', 'T', 'W', 'T', 'F', 'S']
+
+/**
+ * The day the week starts on (#348), in the month, the year and each activity's weeks.
+ *
+ * The same two cards as the activities button below, radios and all. Where that row has a
+ * drawing of the phone, each card has the week's seven letters in the order it gives
+ * them: on a phone Settings covers the calendar, and the letters are the preview. They
+ * are hidden from a screen reader, whose name for each choice is the day alone.
+ *
+ * No line under it: the rows that have one warn of an exception or a cost, and this has
+ * neither. With the phone's text large enough that the letters would not fit beside the
+ * tick, they are not drawn, and they keep their row so the name stays clear of the tick.
+ */
+function WeekStartRow() {
+  const chosen = weekStartsOn(useCalendarStore((s) => s.weekStart))
+  const setWeekStart = useCalendarStore((s) => s.setWeekStart)
+  return (
+    <fieldset className="pb-3" data-testid="week-start">
+      <legend className="pt-3 text-gray-900">Week starts on</legend>
+      <div className="mt-3 grid grid-cols-2 gap-3">
+        {WEEK_STARTS.map((day) => {
+          const on = weekStartsOn(day.id) === chosen
+          return (
+            <label key={day.id} className="relative cursor-pointer">
+              <input
+                type="radio"
+                name="week-start"
+                value={day.id}
+                checked={on}
+                onChange={() => setWeekStart(day.id)}
+                // The same for a day from a later build, which shows Sunday chosen (#322).
+                onClick={() => setWeekStart(day.id)}
+                className="peer sr-only"
+                data-testid={`week-start-${day.id}`}
+              />
+              <span
+                className={`@container flex min-h-[68px] flex-col items-center justify-center gap-1.5 rounded-lg border px-3 pb-2.5 pt-3 text-sm peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-emerald-500 ${
+                  on
+                    ? 'border-emerald-700 bg-emerald-50 font-semibold text-gray-900 ring-1 ring-emerald-700'
+                    : 'border-gray-200 text-gray-600'
+                }`}
+              >
+                <WeekLetters startsOn={weekStartsOn(day.id)} />
+                {day.name}
+              </span>
+              {on ? <ChosenMark /> : null}
+            </label>
+          )
+        })}
+      </div>
+    </fieldset>
+  )
+}
+
+/**
+ * The seven letters of a week, at the size of the year's. Narrower than the card by the
+ * tick's corner on each side, and invisible in a card under eight times its text across:
+ * with the phone's text at 160% or more no width of phone fits them.
+ */
+function WeekLetters({ startsOn }: { startsOn: WeekStartsOn }) {
+  return (
+    <span
+      className="grid w-[calc(100%-36px)] max-w-[92px] grid-cols-7 text-center text-[10px] font-semibold uppercase leading-none text-gray-500 @max-[8em]:invisible"
+      aria-hidden="true"
+    >
+      {inWeekOrder(WEEK_LETTERS, startsOn).map((letter, index) => (
+        <span key={index}>{letter}</span>
+      ))}
+    </span>
+  )
+}
+
 const BUTTON_PLACES: { id: ButtonPlace; name: string }[] = [
   { id: 'top', name: 'At the top' },
   { id: 'floating', name: 'Bottom corner' },
@@ -667,20 +760,7 @@ function ActivitiesButtonRow() {
                 <PlaceDrawing place={place.id} />
                 {place.name}
               </span>
-              {on ? (
-                <svg
-                  className="absolute right-2.5 top-2.5 h-4 w-4 text-emerald-700"
-                  viewBox="0 0 16 16"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth={2}
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  aria-hidden="true"
-                >
-                  <path d="M3 8.5l3.2 3.2L13 5" />
-                </svg>
-              ) : null}
+              {on ? <ChosenMark /> : null}
             </label>
           )
         })}
