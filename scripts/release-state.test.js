@@ -5,6 +5,8 @@ import {
   judgeAfterPromotion,
   judgeBeforePromotion,
   judgeServed,
+  isOlder,
+  offeredPlatforms,
 } from './release-state.js'
 
 const TAG = 'v1.6.5'
@@ -60,7 +62,7 @@ const manifest = (version = '1.6.5', tag = TAG) => ({
 
 const ready = () => {
   const release = aRelease()
-  return { tag: TAG, release, ownManifest: manifest(), sums: sumsFor(release) }
+  return { tag: TAG, release, ownManifest: manifest(), sums: sumsFor(release), latest: '1.6.4' }
 }
 
 describe('the copies the landing links to', () => {
@@ -248,5 +250,88 @@ describe('after a prerelease is promoted', () => {
     expect(judgeAfterPromotion({ tag: TAG, latest: '1.6.5', copies }).join('\n')).toMatch(
       /SHA256SUMS\.txt leads nowhere/
     )
+  })
+})
+
+// A prerelease left behind and promoted by mistake would hand every installed copy, and the
+// landing page, a version older than the one they have (24-dic, review of #347).
+describe('what latest serves before promoting', () => {
+  it('passes while latest serves an older version', () => {
+    expect(judgeBeforePromotion({ ...ready(), latest: '1.6.4' })).toEqual([])
+    expect(judgeBeforePromotion({ ...ready(), latest: '1.5.9' })).toEqual([])
+  })
+
+  it('refuses when latest already serves this version', () => {
+    const problems = judgeBeforePromotion({ ...ready(), latest: '1.6.5' }).join('\n')
+    expect(problems).toMatch(/already gives back 1\.6\.5/)
+  })
+
+  it('refuses when latest serves a newer version', () => {
+    const problems = judgeBeforePromotion({ ...ready(), latest: '1.6.10' }).join('\n')
+    expect(problems).toMatch(/already gives back 1\.6\.10/)
+    expect(problems).toMatch(/back to 1\.6\.5/)
+  })
+
+  it('takes not knowing what latest serves as a failure', () => {
+    const problems = judgeBeforePromotion({ ...ready(), latest: null }).join('\n')
+    expect(problems).toMatch(/served nothing readable/)
+  })
+})
+
+describe('which version is older', () => {
+  it('compares each part as a number', () => {
+    expect(isOlder('1.6.4', '1.6.5')).toBe(true)
+    expect(isOlder('1.6.9', '1.6.10')).toBe(true)
+    expect(isOlder('1.9.0', '1.10.0')).toBe(true)
+    expect(isOlder('1.6.5', '2.0.0')).toBe(true)
+    expect(isOlder('1.6.5', '1.6.5')).toBe(false)
+    expect(isOlder('1.6.10', '1.6.9')).toBe(false)
+    expect(isOlder('2.0.0', '1.99.99')).toBe(false)
+  })
+})
+
+// With Windows taken out of latest.json while Microsoft looks at the exe, promoting passes
+// on purpose; what it must not do is say every installed copy is offered the version.
+describe('the platforms installed copies are offered', () => {
+  it('are all five when the manifest has them all', () => {
+    expect(offeredPlatforms(manifest())).toEqual({
+      problems: [],
+      offered: [
+        'darwin-aarch64',
+        'darwin-x86_64',
+        'linux-x86_64',
+        'windows-aarch64',
+        'windows-x86_64',
+      ],
+      missing: [],
+    })
+  })
+
+  it('names the ones left out', () => {
+    const held = manifest()
+    delete held.platforms['windows-x86_64']
+    delete held.platforms['windows-aarch64']
+    expect(offeredPlatforms(held)).toEqual({
+      problems: [],
+      offered: ['darwin-aarch64', 'darwin-x86_64', 'linux-x86_64'],
+      missing: ['windows-aarch64', 'windows-x86_64'],
+    })
+  })
+
+  // A manifest that lists none is a decision; one that could not be read is not knowing,
+  // and promoting on it would leave a summary that says something nobody checked.
+  it('are none, and that is said, when the manifest lists none', () => {
+    const empty = offeredPlatforms({ ...manifest(), platforms: {} })
+    expect(empty.problems).toEqual([])
+    expect(empty.offered).toEqual([])
+    expect(empty.missing).toHaveLength(5)
+  })
+
+  it('are not known when the manifest could not be read, which is a failure', () => {
+    expect(offeredPlatforms(null).problems.join('\n')).toMatch(/served nothing readable/)
+  })
+
+  it('are known, with no problem, when the manifest is read', () => {
+    expect(offeredPlatforms(manifest()).problems).toEqual([])
   })
 })

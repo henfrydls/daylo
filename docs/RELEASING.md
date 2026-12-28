@@ -164,11 +164,14 @@ gh workflow run promote.yml -f tag=v1.3.0
 ```
 
 `.github/workflows/promote.yml` checks the prerelease first and refuses, without changing
-anything, if it is a draft or already published, if any copy the landing page links to is
+anything, if it is a draft or already published, if `/releases/latest` already gives back
+this version or a newer one (or cannot be read), if any copy the landing page links to is
 missing, if its `latest.json` is not this version's or sends a platform to a file it does
-not carry, or if `SHA256SUMS.txt` no longer matches the files. Then it marks the release
-latest and checks from the outside that `/releases/latest/download/latest.json` gives back
-the new version and every landing link leads to this release.
+not carry, or if `SHA256SUMS.txt` no longer matches the files. It says which platforms
+installed copies will be offered, with a warning for any left out of `latest.json`. Then it
+marks the release latest and checks from the outside that
+`/releases/latest/download/latest.json` gives back the new version and every landing link
+leads to this release. The run's summary repeats which platforms are offered.
 
 Until this runs, nothing goes red: nobody is offered the version, and that looks exactly
 like a release nobody needed. Promoting is the step that is easy to forget.
@@ -196,7 +199,7 @@ gh run rerun --job "$JOB"
 
 The files behind the download addresses can take a minute to catch up with an upload; the
 checks in step 5 ask again for about a minute before they give up. Then promote as in step 5:
-it accepts a manifest with platforms left out. A copy installed
+it accepts a manifest with platforms left out, and warns which ones. A copy installed
 from the Windows installer then finds no entry for itself, which the updater reports as an
 error: nothing is shown when it checks on its own, and "Could not check just now." when
 somebody presses Check for updates.
