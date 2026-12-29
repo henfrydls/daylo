@@ -284,8 +284,6 @@ function App() {
   // Everything about a newer version: whether this copy can be told about one at all,
   // what the pill and the card say, what Settings says, and the one action behind them.
   const updates = useUpdates()
-  // What changed, in the first visit after an update (#194, #325).
-  const whatsNew = useWhatsNew()
   // The one notice nobody asked for that this session has had, if any (#326, and see
   // lib/notices.ts for what a session is). The card that says a write failed outranks
   // everything. The rest take the session in the store as they come up. The pills in the
@@ -310,7 +308,15 @@ function App() {
   // spent on it would be one of the three gone on a screen with no habit on it.
   const offer = updates.notice !== null && isOffer(updates.notice) ? updates.notice : null
   const hasActivities = useCalendarStore((state) => state.activities.length > 0)
-  const whatsNewPillUp = whatsNew.up && (updates.notice === null || offer !== null)
+  // What changed, after an update (#194, #325, and the visual what's new): for up to three
+  // visits, the first of them only when a newer version is offered too (useWhatsNew).
+  // Hidden while an update is being taken, which the card above the calendar narrates.
+  const whatsNew = useWhatsNew({
+    offer: offer !== null && hasActivities,
+    updating: updates.notice !== null && offer === null,
+    hasActivities,
+  })
+  const whatsNewPillUp = whatsNew.up
   const updatePillUp = offer !== null && hasActivities && !whatsNew.thisVisit
   const countUpdateNoticeVisit = useCalendarStore((state) => state.countUpdateNoticeVisit)
   const pillVersion = updatePillUp ? offer.version : null
@@ -738,6 +744,7 @@ function App() {
         kind="whats-new"
         version={whatsNew.version}
         fit={fit}
+        visit={visit}
         // Opened, it has been read: it leaves the header as its sheet comes up.
         onOpen={() => {
           setWhatsNewOpen(true)

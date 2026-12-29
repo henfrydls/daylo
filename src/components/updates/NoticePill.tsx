@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState } from 'react'
-import { CheckCircleIcon, RefreshIcon } from '../ui'
+import { MegaphoneIcon, RefreshIcon } from '../ui'
 
 /**
  * A newer version, or what changed in this one, said in the header and not in the page
@@ -38,10 +38,11 @@ const SAYS: Record<Kind, Says> = {
     sentence: (v) => `Daylo ${v} is ready`,
     name: (v) => `Daylo ${v} is ready. Restart`,
   },
+  // The visual what's new (1.6.6): it invites a look rather than states a version.
   'whats-new': {
     word: "What's new",
-    sentence: (v) => `What's new in ${v}`,
-    name: (v) => `What's new in ${v}`,
+    sentence: () => "See what's new",
+    name: (v) => `See what's new in Daylo ${v}`,
   },
 }
 
@@ -58,11 +59,18 @@ interface NoticePillProps {
    * (flex-1), so that its width does not depend on the pill.
    */
   fit?: boolean
+  /**
+   * What's new only: the visit it is in. A fixed halo marks it, and two waves go out at the
+   * start of each visit, and stop (index.css, `.news-signal`). Keyed on the visit, so a new
+   * visit starts them again; nothing pulses for ever.
+   */
+  visit?: number
 }
 
-export function NoticePill({ kind, version, onOpen, fit = false }: NoticePillProps) {
+export function NoticePill({ kind, version, onOpen, fit = false, visit }: NoticePillProps) {
   const says = SAYS[kind]
-  const Icon = kind === 'whats-new' ? CheckCircleIcon : RefreshIcon
+  const signal = kind === 'whats-new'
+  const Icon = signal ? MegaphoneIcon : RefreshIcon
   const buttonRef = useRef<HTMLButtonElement>(null)
   const withWordRef = useRef<HTMLSpanElement>(null)
   const [roomForWord, setRoomForWord] = useState(true)
@@ -123,10 +131,13 @@ export function NoticePill({ kind, version, onOpen, fit = false }: NoticePillPro
       data-testid={kind === 'whats-new' ? 'whats-new-pill' : 'update-pill'}
     >
       <span
-        className={`${PILL} transition-colors group-hover:bg-emerald-600 group-focus-visible:ring-2 group-focus-visible:ring-emerald-500 group-focus-visible:ring-offset-2 ${iconOnly ? 'px-2.5' : 'px-3'}`}
+        key={signal ? visit : undefined}
+        className={`${PILL} transition-colors group-hover:bg-emerald-600 group-focus-visible:ring-2 group-focus-visible:ring-emerald-500 group-focus-visible:ring-offset-2 ${iconOnly ? (signal ? 'px-2' : 'px-2.5') : 'px-3'} ${signal ? `news-signal ${iconOnly ? 'news-signal-alone' : ''}` : ''}`}
+        data-testid={signal ? 'news-signal' : undefined}
       >
+        {/* Alone in its circle, the megaphone is 20px: it reads better there than at 16. */}
         <Icon
-          className={`h-4 w-4 shrink-0 ${iconOnly ? 'block' : 'hidden sm:block'}`}
+          className={`shrink-0 ${iconOnly && signal ? 'h-5 w-5' : 'h-4 w-4'} ${iconOnly ? 'block' : signal ? 'hidden lg:block' : 'hidden sm:block'}`}
           aria-hidden="true"
         />
         {iconOnly ? null : <span className="lg:hidden">{says.word}</span>}
@@ -149,10 +160,10 @@ export function NoticePill({ kind, version, onOpen, fit = false }: NoticePillPro
       {fit ? (
         <span
           aria-hidden="true"
-          className={`${PILL} pointer-events-none invisible absolute top-0 left-0 px-2.5`}
+          className={`${PILL} pointer-events-none invisible absolute top-0 left-0 ${signal ? 'px-2' : 'px-2.5'}`}
           data-pill-narrowest=""
         >
-          <Icon className="block h-4 w-4 shrink-0" aria-hidden="true" />
+          <Icon className={`block shrink-0 ${signal ? 'h-5 w-5' : 'h-4 w-4'}`} aria-hidden="true" />
         </span>
       ) : null}
     </button>
