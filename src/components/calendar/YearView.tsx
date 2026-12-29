@@ -80,10 +80,12 @@ export const YearView = memo(function YearView({ onImport }: YearViewProps) {
     return map
   }, [yearDays, activities, logsByDate])
 
-  // Memoize completed logs count to avoid filtering in render
+  // The completions of the year on screen, beside its active days. It counted every year
+  // there is, so on the first of January it said 1 active day and 362 completions.
   const completedLogsCount = useMemo(() => {
-    return logs.filter((l) => l.completed).length
-  }, [logs])
+    const inYear = `${selectedYear}-`
+    return logs.filter((l) => l.completed && l.date.startsWith(inYear)).length
+  }, [logs, selectedYear])
 
   /** Days with at least one thing done. "Active" is the word the year summary uses. */
   const activeDays = useMemo(

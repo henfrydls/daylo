@@ -121,6 +121,23 @@ describe('YearView', () => {
     })
   })
 
+  // The summary under the year counts that year: from the first of January it said one
+  // active day beside every completion of the year before.
+  describe('the completions under the year', () => {
+    it('are those of the year on screen only', () => {
+      const logs: ActivityLog[] = [
+        { id: '1', activityId: 'a1', date: '2023-12-31', completed: true, createdAt: '2023' },
+        { id: '2', activityId: 'a1', date: '2024-01-01', completed: true, createdAt: '2024' },
+        { id: '3', activityId: 'a1', date: '2025-01-01', completed: true, createdAt: '2025' },
+      ]
+      useCalendarStore.setState({ activities: [AN_ACTIVITY], logs, selectedYear: 2024 })
+      render(<YearView />)
+
+      const summary = screen.getByText(/^completions? this year$/)
+      expect(summary.parentElement).toHaveTextContent('1 completion this year')
+    })
+  })
+
   describe('the first day', () => {
     const phone = () =>
       Object.defineProperty(window, 'matchMedia', {
