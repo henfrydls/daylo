@@ -409,8 +409,6 @@ describe('a stored value that will not open', () => {
         activities: [whole, { ...whole, id: 'b', name: 'Read' }],
         logs,
         yearMode: 'byActivity',
-        doneColor: 'blue',
-        weekStart: 'monday',
         reminderEnabled: true,
         reminderHour: 7,
         reminderMinute: 45,
@@ -428,8 +426,9 @@ describe('a stored value that will not open', () => {
 
       await useCalendarStore.persist.rehydrate()
       expect(useRescueStore.getState().failure).toBeNull()
-      // The first write after opening.
-      useCalendarStore.getState().setSelectedYear(2025)
+      // The first write after opening. To the year already on screen: every set is written,
+      // and nothing is left changed for the tests after this one.
+      useCalendarStore.getState().setSelectedYear(useCalendarStore.getState().selectedYear)
       await settle()
 
       expect(localStorage.getItem(STORAGE_KEY)).toBe(withoutIt)
