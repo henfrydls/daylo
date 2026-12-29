@@ -89,7 +89,7 @@ describe('the question before merging', () => {
     expect(within(dialog).getByRole('heading')).toHaveTextContent('Import this backup?')
     expect(paragraphs(dialog)).toEqual([
       '2 activities and 3 entries will be added to what is here.',
-      'Entries already here stay as they are.',
+      'Days you already have stay as they are.',
     ])
     expect(within(dialog).getByRole('button', { name: 'Import' })).toBeInTheDocument()
   })
@@ -281,7 +281,7 @@ describe('how many the merge says it adds', () => {
     const dialog = await askTo('merge')
     expect(paragraphs(dialog)).toEqual([
       '3 entries in this file are new and will be added to what is here.',
-      '2 of these have the same name as ones you already have. Their entries will be added to yours. Entries already here stay as they are.',
+      '2 of these have the same name as ones you already have. Their entries will be added to yours. Days you already have stay as they are.',
     ])
   })
 
@@ -306,9 +306,7 @@ describe('how many the merge says it adds', () => {
       [{ ...entry('x1', 'b1', '2026-09-10'), notes: 'Long one' }]
     )
     const dialog = await askTo('merge', withNote)
-    expect(paragraphs(dialog)).toEqual([
-      'Entries already here stay, and notes from the file are added to them.',
-    ])
+    expect(paragraphs(dialog)).toEqual(['There are no new entries in this file.'])
   })
 })
 
@@ -349,7 +347,7 @@ describe('a note too long to add, when nothing else is new', () => {
     const dialog = await askTo('merge', withNote('Another note'))
     expect(paragraphs(dialog)).toEqual([
       'Nothing new will be added from this file.',
-      '1 note from the file would make an entry too long to import again, and is left out.',
+      '1 note in the file is too long to add, and is left out.',
     ])
   })
 
@@ -367,8 +365,8 @@ describe('a note too long to add, when nothing else is new', () => {
     )
     const dialog = await askTo('merge', file)
     expect(paragraphs(dialog)).toEqual([
-      'Entries already here stay, and notes from the file are added to them.',
-      '1 note from the file would make an entry too long to import again, and is left out.',
+      'There are no new entries in this file.',
+      '1 note in the file is too long to add, and is left out.',
     ])
   })
 })
