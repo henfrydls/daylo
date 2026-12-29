@@ -1,6 +1,6 @@
 import { useMemo, type ReactNode } from 'react'
 import { useCalendarStore } from '../../store'
-import { formatDate } from '../../lib/dates'
+import { formatDate, formatMonthYear } from '../../lib/dates'
 import { longestStreak } from '../../lib/streaks'
 import { completedDates } from '../../lib/activityYear'
 import { useTodayDate } from '../../lib/today'
@@ -58,6 +58,15 @@ export function StatsPanel() {
     return null
   }
 
+  // The two cards that follow the year on screen say which period they are about. In this
+  // year that is "this year" and "This Month"; in another one those words were wrong over
+  // that year's figures, so they name the year, and the month with its year.
+  const thisYear = selectedYear === today.getFullYear()
+  const yearSaid = thisYear ? 'this year' : `in ${selectedYear}`
+  const monthSaid = thisYear
+    ? 'This Month'
+    : formatMonthYear(new Date(selectedYear, today.getMonth(), 1))
+
   return (
     <div
       className="@container bg-white rounded-xl border border-gray-200 p-3 sm:p-4"
@@ -74,9 +83,9 @@ export function StatsPanel() {
             the person takes the width below them. The current run left for the header in
             1.6, where it is on every screen and at every width rather than in the corner of
             a panel the month view does not show on a phone. */}
-        <StatCard label="Active Days" value={stats.activeDays} subtitle="this year" />
+        <StatCard label="Active Days" value={stats.activeDays} subtitle={yearSaid} />
         <StatCard
-          label="This Month"
+          label={monthSaid}
           value={
             stats.completionRate === null ? (
               // The dash is for the eye, the words for a screen reader, which would read
