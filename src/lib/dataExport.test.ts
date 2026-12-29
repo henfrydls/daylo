@@ -314,6 +314,54 @@ describe('dataExport utility functions', () => {
     })
   })
 
+  /**
+   * The copy the rescue screen saves (src/lib/rescueCopy.ts) is what was on the disk as it
+   * was: `{ state: {...}, version }`, with activities and logs inside state. The screen
+   * says it can be imported later if it can be repaired, so the importer reads that shape
+   * too. It is not a repair: what is inside is checked like any other file.
+   */
+  describe('the copy the rescue screen saves', () => {
+    const stored = (state: Record<string, unknown>) => JSON.stringify({ state, version: 0 })
+
+    it('comes in, with the activities and logs from inside it', () => {
+      const activity = createValidActivity()
+      const log = createValidLog()
+      const result = parseImportFileWithValidation(
+        stored({ activities: [activity], logs: [log], reminderHour: 21, yearMode: 'byActivity' })
+      )
+
+      expect(result.errors).toEqual([])
+      expect(result.valid).toBe(true)
+      expect(result.sanitizedData).toEqual({ activities: [activity], logs: [log] })
+    })
+
+    it('is refused like any other file when what is inside is damaged', () => {
+      const result = parseImportFileWithValidation(
+        stored({ activities: [createValidActivity()], logs: [createValidLog({ date: '' })] })
+      )
+
+      expect(result.valid).toBe(false)
+      expect(result.errors.some((e) => e.field === 'logs[0].date')).toBe(true)
+    })
+
+    it('is not a backup when what is inside has no activities or logs', () => {
+      const result = parseImportFileWithValidation(stored({ reminderHour: 21 }))
+
+      expect(result.valid).toBe(false)
+      expect(result.errors.map((e) => e.kind)).toContain('not-a-backup')
+    })
+
+    // A backup is read as it always was: a state beside its own activities is not looked at.
+    it('reads a backup from its top, even with a state in it', () => {
+      const result = parseImportFileWithValidation(
+        JSON.stringify({ ...createValidExportData(), state: { activities: [], logs: [] } })
+      )
+
+      expect(result.valid).toBe(true)
+      expect(result.sanitizedData!.activities).toHaveLength(1)
+    })
+  })
+
   describe('validateImportData', () => {
     it('should return true for valid export data', () => {
       const data = createValidExportData()

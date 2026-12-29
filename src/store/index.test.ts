@@ -111,6 +111,21 @@ describe('useCalendarStore', () => {
   })
 
   describe('logs', () => {
+    // A tick on something that is not a day is never written: Daylo could not draw it,
+    // and a copy holding one used to refuse to open at all.
+    it.each(['', '0026-12-29', '12026-12-29', '2026-02-30', 'x'])(
+      'logs nothing on %j, which is not a day',
+      (date) => {
+        const { addActivity, toggleLog } = useCalendarStore.getState()
+        addActivity('Exercise', '#10B981')
+
+        const activity = useCalendarStore.getState().activities[0]
+        toggleLog(activity.id, date)
+
+        expect(useCalendarStore.getState().logs).toEqual([])
+      }
+    )
+
     it('should toggle log on (create)', () => {
       const { addActivity, toggleLog } = useCalendarStore.getState()
       addActivity('Exercise', '#10B981')
