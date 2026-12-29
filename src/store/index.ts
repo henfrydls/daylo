@@ -85,7 +85,8 @@ export const LOOKS = ['doneColor', 'activitiesButton', 'weekStart'] as const
  *
  * - `activities` and `logs`, when present, are arrays, and every row passes activityFault
  *   or logFault (src/lib/recordShape.ts), the rules an import shares. Not the import's
- *   extra limits: a copy may hold what Daylo itself wrote and an import would refuse.
+ *   extra limits: a copy may hold what Daylo itself wrote and an import would refuse. A
+ *   log whose first fault is its date never gets here: merge drops it before asking.
  * - `reminderHour` is a whole hour, 0 to 23, and `reminderMinute` 0 to 59: they go to the
  *   notification plugin as they are.
  * - Every other field this build writes holds the type of its default, or null where
@@ -1238,6 +1239,25 @@ export const useCalendarStore = create<CalendarState>()(
         // Dropped on purpose, not refused: see LOOKS.
         for (const look of LOOKS) {
           if (look in stored && typeof stored[look] !== 'string') delete stored[look]
+        }
+        // A log on something that is not a day: an empty date, a year typed as 26 or with
+        // five digits. The form let these through from 1.6.0 to 1.6.5 (Also log for a date,
+        // with the field emptied or mistyped), and one of them used to send everything to the
+        // rescue screen. It is a tick on no day: nothing can be drawn for it and nothing says
+        // which day it was meant for. So that one log is dropped and everything else opens;
+        // the next write leaves it off the disk. Only a fault in the date: a log wrong
+        // anywhere before it (id, activityId) or with a good date and something else wrong
+        // is still refused below.
+        if (Array.isArray(stored.logs)) {
+          const onNoDay = stored.logs.flatMap((row, index) =>
+            logFault(row) === 'date' ? [index] : []
+          )
+          if (onNoDay.length > 0) {
+            console.warn(
+              `[Daylo] left out ${onNoDay.length} stored log(s) on no day: logs[${onNoDay.join('], logs[')}]`
+            )
+            stored.logs = stored.logs.filter((_, index) => !onNoDay.includes(index))
+          }
         }
         // The right keys holding values this build cannot draw (#276). Thrown for the same reason as
         // above: the rescue screen comes up, and nothing is set, so nothing is written.
