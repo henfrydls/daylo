@@ -396,8 +396,49 @@ describe('a stored value that will not open', () => {
       expect(JSON.parse(localStorage.getItem(STORAGE_KEY)!).state.logs).toEqual([log, kept])
     })
 
-    // Only the date: a log that is wrong anywhere else still goes to the rescue screen.
-    it('still refuses a log with a good date and something else wrong', async () => {
+    // Only that log goes. Everything else on the disk is written back exactly as it was: the
+    // state the store writes, with that one log left out, byte for byte.
+    it('writes back everything else exactly as it was', async () => {
+      vi.spyOn(console, 'warn').mockImplementation(() => {})
+      const { partialize } = useCalendarStore.persist.getOptions()
+      const written = partialize!(useCalendarStore.getInitialState()) as Record<string, unknown>
+      const bad = { ...log, id: 'bad', date: '0026-12-29', notes: 'mistyped' }
+      const kept = { ...log, id: 'm', date: '2026-11-02', notes: 'Rain' }
+      const stateWith = (logs: unknown[]) => ({
+        ...written,
+        activities: [whole, { ...whole, id: 'b', name: 'Read' }],
+        logs,
+        yearMode: 'byActivity',
+        doneColor: 'blue',
+        weekStart: 'monday',
+        reminderEnabled: true,
+        reminderHour: 7,
+        reminderMinute: 45,
+        reminderTimeChosen: true,
+        reminderOffered: true,
+        firstOpenedAt: '2026-10-01',
+        firstDayKept: '2026-10-01',
+        feedbackInviteSeen: true,
+        checkinEnabled: false,
+        lastVersionRan: '1.6.5',
+      })
+      const original = JSON.stringify({ state: stateWith([log, bad, kept]), version: 0 })
+      const withoutIt = JSON.stringify({ state: stateWith([log, kept]), version: 0 })
+      localStorage.setItem(STORAGE_KEY, original)
+
+      await useCalendarStore.persist.rehydrate()
+      expect(useRescueStore.getState().failure).toBeNull()
+      // The first write after opening.
+      useCalendarStore.getState().setSelectedYear(2025)
+      await settle()
+
+      expect(localStorage.getItem(STORAGE_KEY)).toBe(withoutIt)
+    })
+
+    // Only the date: a log that is wrong anywhere else still goes to the rescue screen. A
+    // good date with a field after it broken is in the list above (completed, notes,
+    // createdAt); this is a log broken before its date, whose date is also empty.
+    it('still refuses a log whose id is wrong, even on no day', async () => {
       vi.spyOn(console, 'warn').mockImplementation(() => {})
       const stored = JSON.stringify({
         state: { activities: [whole], logs: [{ ...log, date: '', completed: true, id: 7 }] },
