@@ -185,12 +185,12 @@ describe('the words on a phone', () => {
 
 // "1 activities, 1 logs" in the very question that asks whether to overwrite everything.
 describe('the counts it speaks of', () => {
-  it('says one activity and one log entry in what it found', async () => {
+  it('says one activity and one entry in what it found', async () => {
     render(<ImportModal isOpen onClose={vi.fn()} />)
     await load(backup())
 
     expect(screen.getByText(/^1 activity$/)).toBeInTheDocument()
-    expect(screen.getByText(/^1 log entry$/)).toBeInTheDocument()
+    expect(screen.getByText(/^1 entry$/)).toBeInTheDocument()
   })
 
   it('says one of each when asking to merge', async () => {
@@ -199,9 +199,7 @@ describe('the counts it speaks of', () => {
     await userEvent.click(screen.getByRole('button', { name: /Import Data/ }))
 
     expect(
-      await screen.findByText(
-        'This will merge 1 activity and 1 log with your existing data. Entries already here stay as they are.'
-      )
+      await screen.findByText('1 activity and 1 entry will be added to what is here.')
     ).toBeInTheDocument()
   })
 
@@ -213,12 +211,12 @@ describe('the counts it speaks of', () => {
 
     expect(
       await screen.findByText(
-        'This will replace all your current data (1 activity, 1 log) with the imported data (1 activity, 1 log). This action cannot be undone.'
+        'The 1 activity and 1 entry here will be replaced by the 1 activity and 1 entry in this file.'
       )
     ).toBeInTheDocument()
   })
 
-  it('still says activities and logs when there are more', async () => {
+  it('still says activities and entries when there are more', async () => {
     useCalendarStore.setState({
       ...settled,
       activities: [...settled.activities, { ...settled.activities[0], id: 'a2', name: 'Run' }],
@@ -229,7 +227,7 @@ describe('the counts it speaks of', () => {
     await userEvent.click(screen.getByRole('radio', { name: /Replace all/ }))
     await userEvent.click(screen.getByRole('button', { name: /Import Data/ }))
 
-    expect(await screen.findByText(/current data \(2 activities, 2 logs\)/)).toBeInTheDocument()
+    expect(await screen.findByText(/^The 2 activities and 2 entries here/)).toBeInTheDocument()
   })
 })
 
@@ -292,13 +290,13 @@ describe('closed from outside, by its prop', () => {
     await load(backup())
     await userEvent.click(screen.getByRole('radio', { name: /Replace all/ }))
     await userEvent.click(screen.getByRole('button', { name: /Import Data/ }))
-    expect(await screen.findByText('Replace All Data?')).toBeInTheDocument()
+    expect(await screen.findByText('Replace everything?')).toBeInTheDocument()
 
     fromOutside()
-    await waitFor(() => expect(screen.queryByText('Replace All Data?')).not.toBeInTheDocument())
+    await waitFor(() => expect(screen.queryByText('Replace everything?')).not.toBeInTheDocument())
     await pastTheLeaving()
 
-    expect(screen.queryByRole('button', { name: 'Replace All' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Replace all' })).not.toBeInTheDocument()
     expect(useCalendarStore.getState().activities.map((a) => a.id)).toEqual(['a1'])
   })
 
@@ -321,14 +319,14 @@ describe('closed from outside, by its prop', () => {
     await load(backup())
     await userEvent.click(screen.getByRole('radio', { name: /Replace all/ }))
     await userEvent.click(screen.getByRole('button', { name: /Import Data/ }))
-    await screen.findByText('Replace All Data?')
+    await screen.findByText('Replace everything?')
 
     fromOutside()
     await pastTheLeaving()
     fromOutside()
     await pastTheLeaving()
 
-    expect(screen.queryByText('Replace All Data?')).not.toBeInTheDocument()
+    expect(screen.queryByText('Replace everything?')).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: /Import Data/ })).toBeDisabled()
     expect((document.querySelector('input[type="file"]') as HTMLInputElement).value).toBe('')
 

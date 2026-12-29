@@ -39,7 +39,7 @@ async function askToMerge(backup: File) {
   await userEvent.click(button)
   return screen
     .findByRole('alertdialog')
-    .catch(() => screen.findByRole('dialog', { name: 'Confirm Import' }))
+    .catch(() => screen.findByRole('dialog', { name: 'Import this backup?' }))
 }
 
 describe('what the merge says before it is confirmed (#195)', () => {
@@ -52,29 +52,36 @@ describe('what the merge says before it is confirmed (#195)', () => {
 
   it('says entries already here stay as they are, when nothing joins and no note is added', async () => {
     await askToMerge(file([activity('b1', 'Walk')], [entry('b1-1', 'b1', '2026-09-10')]))
-    expect(
-      await screen.findByText(
-        'This will merge 1 activity and 1 log with your existing data. Entries already here stay as they are.'
-      )
-    ).toBeInTheDocument()
+    expect(await screen.findByText('Entries already here stay as they are.')).toBeInTheDocument()
   })
 
   it('says one has the name of one already here, and its entries go to it', async () => {
     await askToMerge(file([activity('old-read', 'read')], [entry('o1', 'old-read', '2026-09-10')]))
     expect(
       await screen.findByText(
-        'This will merge 1 activity and 1 log with your existing data. 1 of these has the same name as one you already have. Its entries will be added to yours. Entries already here stay as they are.'
+        '1 of these has the same name as one you already have. Its entries will be added to yours. Entries already here stay as they are.'
       )
     ).toBeInTheDocument()
   })
 
   it('says how many, for two', async () => {
-    await askToMerge(file([activity('old-read', 'Read'), activity('old-gym', 'Gym')], []))
+    await askToMerge(
+      file(
+        [activity('old-read', 'Read'), activity('old-gym', 'Gym')],
+        [entry('o1', 'old-read', '2026-09-10'), entry('o2', 'old-gym', '2026-09-11')]
+      )
+    )
     expect(
       await screen.findByText(
         /2 of these have the same name as ones you already have\. Their entries will be added to yours\./
       )
     ).toBeInTheDocument()
+  })
+
+  // Joined, with no day of their own that is not here: nothing goes in, and that is said.
+  it('says everything is already here when the joined ones bring no new entry', async () => {
+    await askToMerge(file([activity('old-read', 'Read'), activity('old-gym', 'Gym')], []))
+    expect(await screen.findByText('Everything in this file is already here.')).toBeInTheDocument()
   })
 
   it('says notes from the file are added, only when one is', async () => {

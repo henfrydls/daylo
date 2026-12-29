@@ -1,9 +1,15 @@
 import { useState, useCallback, useRef } from 'react'
-import { Modal, Button, ConfirmDialog } from '../ui'
+import { Modal, Button, ConfirmDialog, useToast } from '../ui'
 import { useCalendarStore } from '../../store'
-import { mergeData, parseImportFileWithValidation } from '../../lib/dataExport'
+import {
+  exportToJSON,
+  generateExportFilename,
+  mergeData,
+  parseImportFileWithValidation,
+} from '../../lib/dataExport'
+import { saveTextFile } from '../../lib/fileSave'
+import { importProblemBefore, importProblemOf, type ImportProblem } from '../../lib/importProblem'
 import type { Activity, ActivityLog } from '../../types'
-import type { ValidationError } from '../../lib/dataExport'
 import { count } from '../../lib/plural'
 import { useMediaQuery } from '../../hooks/useMediaQuery'
 
@@ -23,22 +29,24 @@ export function ImportModal({ isOpen, onClose }: ImportModalProps) {
   const [importMode, setImportMode] = useState<ImportMode>('merge')
   const [isDragging, setIsDragging] = useState(false)
   const [parsedData, setParsedData] = useState<ParsedData | null>(null)
-  const [error, setError] = useState<string | null>(null)
-  const [validationErrors, setValidationErrors] = useState<ValidationError[]>([])
+  const [problem, setProblem] = useState<ImportProblem | null>(null)
   const [showConfirm, setShowConfirm] = useState(false)
+  // The copy offered before replacing (#219): not asked yet, being saved, saved, or why not.
+  const [copy, setCopy] = useState<'none' | 'saving' | 'saved' | { failed: string }>('none')
   const [isImporting, setIsImporting] = useState(false)
   const fileInputRef = useRef<HTMLInputElement>(null)
+  const cancelRef = useRef<HTMLButtonElement>(null)
   // A phone has nothing to drop a file from and no mouse to click with, so the zone speaks
   // in the one verb that fits a finger. Asked of the pointer and not the width: a narrow
   // window on a computer can still have a file dropped on it.
   const touchOnly = useMediaQuery('(hover: none) and (pointer: coarse)')
 
   const { activities, logs } = useCalendarStore()
+  const { showToast } = useToast()
 
   const clearState = () => {
     setParsedData(null)
-    setError(null)
-    setValidationErrors([])
+    setProblem(null)
     setImportMode('merge')
     setShowConfirm(false)
     setIsImporting(false)
@@ -54,7 +62,7 @@ export function ImportModal({ isOpen, onClose }: ImportModalProps) {
   // Closed from outside, by the prop, and not through Cancel: a tap on the daily reminder
   // does that to open today's sheet (#277). Stays mounted, as App keeps it so the leaving
   // frames happen, so the close has to be as complete as Cancel's. Without this the
-  // "Replace All Data?" confirmation, which follows its own flag and not the prop, stayed
+  // "Replace everything?" confirmation, which follows its own flag and not the prop, stayed
   // open behind today's sheet, and the file and the replace choice were still there the
   // next time Import opened. Done during the render, so no frame shows the old state. The
   // file input needs nothing: Modal takes its content out of the page once it has left, so
@@ -71,20 +79,14 @@ export function ImportModal({ isOpen, onClose }: ImportModalProps) {
   }
 
   const processFile = useCallback((file: File) => {
-    setError(null)
-    setValidationErrors([])
+    setProblem(null)
     setParsedData(null)
 
-    // Validate file type
-    if (!file.name.endsWith('.json')) {
-      setError('Please select a JSON file (.json)')
-      return
-    }
-
-    // Validate file size (max 10MB)
-    const MAX_FILE_SIZE = 10 * 1024 * 1024
-    if (file.size > MAX_FILE_SIZE) {
-      setError('File is too large. Maximum file size is 10MB.')
+    // A CSV export, another kind of file, or one larger than any backup: said before it is
+    // read, in words that say what to look for instead.
+    const before = importProblemBefore(file.name, file.size)
+    if (before) {
+      setProblem(before)
       return
     }
 
@@ -94,23 +96,14 @@ export function ImportModal({ isOpen, onClose }: ImportModalProps) {
       const result = parseImportFileWithValidation(content)
 
       if (!result.valid || !result.sanitizedData) {
-        if (result.errors.length > 0) {
-          // Show the first error as the main error message
-          setError(result.errors[0].message)
-          // Store all errors for detailed display
-          setValidationErrors(result.errors)
-        } else {
-          setError(
-            'Invalid file format. Please ensure the file was exported from Activity Tracker.'
-          )
-        }
+        setProblem(importProblemOf(result.errors))
         return
       }
 
       setParsedData(result.sanitizedData)
     }
     reader.onerror = () => {
-      setError('Failed to read file. Please try again.')
+      setProblem(importProblemOf([]))
     }
     reader.readAsText(file)
   }, [])
@@ -152,7 +145,28 @@ export function ImportModal({ isOpen, onClose }: ImportModalProps) {
   )
 
   const handleImportClick = () => {
+    setCopy('none')
     setShowConfirm(true)
+  }
+
+  // The same save as Export > JSON: the same file, under the same name, through the same
+  // picker. Not required: replacing works without it, as it always did.
+  const handleSaveCopy = async () => {
+    // The button is disabled while it saves and gone once it has: the focus would be lost
+    // with it. It waits on Cancel and not on Replace all, so one Enter too many replaces
+    // nothing.
+    cancelRef.current?.focus()
+    setCopy('saving')
+    try {
+      const result = await saveTextFile(
+        exportToJSON(activities, logs),
+        generateExportFilename('json'),
+        'application/json'
+      )
+      setCopy(result.saved ? 'saved' : 'none')
+    } catch (failure) {
+      setCopy({ failed: failure instanceof Error ? failure.message : String(failure) })
+    }
   }
 
   const handleConfirmImport = () => {
@@ -172,30 +186,46 @@ export function ImportModal({ isOpen, onClose }: ImportModalProps) {
         store.mergeRecords(parsedData.activities, parsedData.logs)
       }
 
+      // It used to close without a word, leaving whether anything happened to be found out.
+      const now = useCalendarStore.getState()
+      showToast(
+        `Imported. You now have ${count(now.activities.length, 'activity', 'activities')} and ${count(now.logs.length, 'entry', 'entries')}.`,
+        'success'
+      )
       handleClose()
     } finally {
       setIsImporting(false)
     }
   }
 
-  const getConfirmMessage = () => {
-    if (!parsedData) return ''
+  const both = (a: number, e: number) =>
+    `${count(a, 'activity', 'activities')} and ${count(e, 'entry', 'entries')}`
+
+  const nothingHere = activities.length === 0 && logs.length === 0
+
+  // Paragraphs, the count first and alone: four sentences run together and centered were
+  // hard to read on a phone.
+  const getConfirmMessage = (): string[] => {
+    if (!parsedData) return []
+    const coming = both(parsedData.activities.length, parsedData.logs.length)
 
     if (importMode === 'replace') {
-      return `This will replace all your current data (${count(activities.length, 'activity', 'activities')}, ${count(logs.length, 'log', 'logs')}) with the imported data (${count(parsedData.activities.length, 'activity', 'activities')}, ${count(parsedData.logs.length, 'log', 'logs')}). This action cannot be undone.`
+      if (nothingHere) return [`Nothing is here yet. The ${coming} in this file will be imported.`]
+      return [
+        `The ${both(activities.length, logs.length)} here will be replaced by the ${coming} in this file.`,
+        'This cannot be undone.',
+      ]
     }
 
     // What the merge would do, worked out on what is here now (#195): the same merge the
     // store runs on Import, so what this says is what happens.
-    const { joinedByName, notesAdded, notesTooLong } = mergeData(
+    const { joinedByName, activitiesAdded, entriesAdded, notesAdded, notesTooLong } = mergeData(
       activities,
       logs,
       parsedData.activities,
       parsedData.logs
     )
-    const said = [
-      `This will merge ${count(parsedData.activities.length, 'activity', 'activities')} and ${count(parsedData.logs.length, 'log', 'logs')} with your existing data.`,
-    ]
+    const said: string[] = []
     if (joinedByName === 1) {
       said.push(
         '1 of these has the same name as one you already have. Its entries will be added to yours.'
@@ -212,12 +242,34 @@ export function ImportModal({ isOpen, onClose }: ImportModalProps) {
     )
     // Never in a backup Daylo wrote: no screen writes a note that long. Said all the same,
     // so that nothing is left out without a word.
-    if (notesTooLong > 0) {
-      said.push(
-        `${count(notesTooLong, 'note', 'notes')} from the file would make an entry too long to import again, and ${notesTooLong === 1 ? 'is' : 'are'} left out.`
-      )
+    const tooLong =
+      notesTooLong > 0
+        ? `${count(notesTooLong, 'note', 'notes')} from the file would make an entry too long to import again, and ${notesTooLong === 1 ? 'is' : 'are'} left out.`
+        : null
+    if (tooLong) said.push(tooLong)
+    // Nothing new: saying the file's count would promise what does not happen, as it did
+    // for a file imported a second time. A note left out is still said.
+    if (activitiesAdded === 0 && entriesAdded === 0) {
+      if (notesAdded > 0) {
+        const added = 'Entries already here stay, and notes from the file are added to them.'
+        return tooLong ? [added, tooLong] : [added]
+      }
+      if (tooLong) return ['Nothing new will be added from this file.', tooLong]
+      return ['Everything in this file is already here.']
     }
-    return said.join(' ')
+    const allNew =
+      activitiesAdded === parsedData.activities.length && entriesAdded === parsedData.logs.length
+    let counted: string
+    if (allNew) counted = `${coming} will be added to what is here.`
+    else {
+      const parts = [
+        activitiesAdded > 0 ? count(activitiesAdded, 'activity', 'activities') : null,
+        entriesAdded > 0 ? count(entriesAdded, 'entry', 'entries') : null,
+      ].filter((part): part is string => part !== null)
+      const one = parts.length === 1 && (activitiesAdded === 1 || entriesAdded === 1)
+      counted = `${parts.join(' and ')} in this file ${one ? 'is' : 'are'} new and will be added to what is here.`
+    }
+    return [counted, said.join(' ')]
   }
 
   return (
@@ -299,7 +351,7 @@ export function ImportModal({ isOpen, onClose }: ImportModalProps) {
                   ? 'border-emerald-500 bg-emerald-50'
                   : parsedData
                     ? 'border-emerald-300 bg-emerald-50'
-                    : error
+                    : problem
                       ? 'border-red-300 bg-red-50'
                       : 'border-gray-300 hover:border-emerald-400 hover:bg-gray-50'
               }
@@ -368,15 +420,16 @@ export function ImportModal({ isOpen, onClose }: ImportModalProps) {
             )}
           </label>
 
-          {/* Error message */}
-          {error && (
-            <div className="space-y-2">
-              <div className="flex items-start gap-2 p-3 bg-red-50 rounded-lg">
+          {/* Why the file cannot be imported, in words; the technical ones folded. */}
+          {problem && (
+            <div className="space-y-2 rounded-lg bg-red-50 p-3">
+              <div className="flex items-start gap-2">
                 <svg
                   className="w-5 h-5 text-red-500 flex-shrink-0"
                   fill="none"
                   viewBox="0 0 24 24"
                   stroke="currentColor"
+                  aria-hidden="true"
                 >
                   <path
                     strokeLinecap="round"
@@ -385,28 +438,18 @@ export function ImportModal({ isOpen, onClose }: ImportModalProps) {
                     d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"
                   />
                 </svg>
-                <p className="text-sm text-red-700">{error}</p>
+                <p className="text-sm text-red-700">{problem.message}</p>
               </div>
-              {/* Show additional validation errors if there are more than one */}
-              {validationErrors.length > 1 && (
-                <div className="p-3 bg-red-50 rounded-lg">
-                  <p className="text-xs font-medium text-red-700 mb-2">
-                    Additional validation errors ({validationErrors.length - 1}):
-                  </p>
-                  <ul className="text-xs text-red-600 space-y-1 max-h-32 overflow-y-auto">
-                    {validationErrors.slice(1, 6).map((err, idx) => (
-                      <li key={idx} className="flex items-start gap-1">
-                        <span className="text-red-400">-</span>
-                        <span>{err.message}</span>
-                      </li>
+              {problem.details.length > 0 && (
+                <details className="pl-7 text-xs text-red-600">
+                  <summary className="cursor-pointer font-medium">Details</summary>
+                  <ul className="mt-1 max-h-32 space-y-1 overflow-y-auto">
+                    {problem.details.slice(0, 5).map((line, idx) => (
+                      <li key={idx}>{line}</li>
                     ))}
-                    {validationErrors.length > 6 && (
-                      <li className="text-red-400 italic">
-                        ...and {validationErrors.length - 6} more errors
-                      </li>
-                    )}
+                    {problem.details.length > 5 && <li>and {problem.details.length - 5} more</li>}
                   </ul>
-                </div>
+                </details>
               )}
             </div>
           )}
@@ -422,7 +465,7 @@ export function ImportModal({ isOpen, onClose }: ImportModalProps) {
                 </li>
                 <li className="flex items-center gap-2">
                   <span className="w-2 h-2 rounded-full bg-blue-500" />
-                  {count(parsedData.logs.length, 'log entry', 'log entries')}
+                  {count(parsedData.logs.length, 'entry', 'entries')}
                 </li>
               </ul>
             </div>
@@ -445,7 +488,7 @@ export function ImportModal({ isOpen, onClose }: ImportModalProps) {
                 <div className="flex-1">
                   <span className="font-medium text-gray-900">Merge with existing</span>
                   <p className="text-sm text-gray-500 mt-0.5">
-                    Add new items, skip duplicates. Your current data stays intact.
+                    Add what is new. Nothing here is taken away.
                   </p>
                 </div>
               </label>
@@ -480,11 +523,55 @@ export function ImportModal({ isOpen, onClose }: ImportModalProps) {
         isOpen={showConfirm}
         onClose={() => setShowConfirm(false)}
         onConfirm={handleConfirmImport}
-        title={importMode === 'replace' ? 'Replace All Data?' : 'Confirm Import'}
+        title={importMode === 'replace' ? 'Replace everything?' : 'Import this backup?'}
         message={getConfirmMessage()}
-        confirmText={importMode === 'replace' ? 'Replace All' : 'Import'}
+        confirmText={importMode === 'replace' ? 'Replace all' : 'Import'}
         variant={importMode === 'replace' ? 'warning' : 'default'}
-      />
+        cancelRef={cancelRef}
+      >
+        {importMode === 'replace' && !nothingHere && (
+          <div className="mb-4 text-center sm:mb-6">
+            {copy !== 'saved' && (
+              <Button
+                variant="secondary"
+                className="w-full"
+                onClick={() => void handleSaveCopy()}
+                disabled={copy === 'saving'}
+              >
+                Save a copy of what is here first
+              </Button>
+            )}
+            {/* There before anything is said in them, so a screen reader hears what is. */}
+            <p
+              role="status"
+              className="flex items-center justify-center gap-1.5 text-sm font-medium text-emerald-700"
+            >
+              {copy === 'saved' && (
+                <>
+                  <svg
+                    className="h-4 w-4"
+                    fill="none"
+                    viewBox="0 0 24 24"
+                    stroke="currentColor"
+                    aria-hidden="true"
+                  >
+                    <path
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      strokeWidth={2}
+                      d="M5 13l4 4L19 7"
+                    />
+                  </svg>
+                  Saved a copy.
+                </>
+              )}
+            </p>
+            <p role="alert" className="text-sm text-red-700 empty:hidden [&:not(:empty)]:mt-2">
+              {typeof copy === 'object' ? copy.failed : null}
+            </p>
+          </div>
+        )}
+      </ConfirmDialog>
     </>
   )
 }

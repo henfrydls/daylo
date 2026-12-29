@@ -33,6 +33,11 @@ export interface ValidationError {
   field: string
   message: string
   index?: number
+  /**
+   * What is wrong with the file as a whole, when it is that and not one record: what
+   * somebody is told depends on it (src/lib/importProblem.ts). None means a record.
+   */
+  kind?: 'unreadable' | 'not-a-backup' | 'too-many'
 }
 
 export interface ValidationResult {
@@ -138,7 +143,13 @@ export function parseImportFileWithValidation(content: string): ValidationResult
   } catch {
     return {
       valid: false,
-      errors: [{ field: 'file', message: 'Invalid JSON format. The file could not be parsed.' }],
+      errors: [
+        {
+          field: 'file',
+          message: 'Invalid JSON format. The file could not be parsed.',
+          kind: 'unreadable',
+        },
+      ],
     }
   }
 
@@ -181,7 +192,9 @@ export function validateImportDataWithErrors(data: unknown): ValidationResult {
   if (!data || typeof data !== 'object') {
     return {
       valid: false,
-      errors: [{ field: 'data', message: 'Import data must be a valid object.' }],
+      errors: [
+        { field: 'data', message: 'Import data must be a valid object.', kind: 'not-a-backup' },
+      ],
     }
   }
 
@@ -189,12 +202,17 @@ export function validateImportDataWithErrors(data: unknown): ValidationResult {
 
   // Check activities array exists
   if (!Array.isArray(obj.activities)) {
-    errors.push({ field: 'activities', message: 'Missing or invalid "activities" array.' })
+    errors.push({
+      field: 'activities',
+      message: 'Missing or invalid "activities" array.',
+      kind: 'not-a-backup',
+    })
   } else {
     // Check activities count limit
     if (obj.activities.length > VALIDATION_LIMITS.MAX_ACTIVITIES) {
       errors.push({
         field: 'activities',
+        kind: 'too-many',
         message: `Too many activities. Maximum allowed is ${VALIDATION_LIMITS.MAX_ACTIVITIES}, but found ${obj.activities.length}.`,
       })
     } else {
@@ -208,12 +226,17 @@ export function validateImportDataWithErrors(data: unknown): ValidationResult {
 
   // Check logs array exists
   if (!Array.isArray(obj.logs)) {
-    errors.push({ field: 'logs', message: 'Missing or invalid "logs" array.' })
+    errors.push({
+      field: 'logs',
+      message: 'Missing or invalid "logs" array.',
+      kind: 'not-a-backup',
+    })
   } else {
     // Check logs count limit
     if (obj.logs.length > VALIDATION_LIMITS.MAX_LOGS) {
       errors.push({
         field: 'logs',
+        kind: 'too-many',
         message: `Too many log entries. Maximum allowed is ${VALIDATION_LIMITS.MAX_LOGS}, but found ${obj.logs.length}.`,
       })
     } else {
@@ -657,6 +680,10 @@ export function mergeData(
   logs: ActivityLog[]
   /** Imported activities whose entries went to the one of the same name here. */
   joinedByName: number
+  /** Activities from the file that were not here, by id or by name, and come in. */
+  activitiesAdded: number
+  /** Entries from the file whose day was not here, and come in. */
+  entriesAdded: number
   /** Entries already here that took a note from the file. */
   notesAdded: number
   /** Notes from the file left out because the note would have grown past the limit. */
@@ -738,6 +765,8 @@ export function mergeData(
     activities: [...keptActivities, ...newActivities],
     logs,
     joinedByName: moved.size,
+    activitiesAdded: newActivities.length,
+    entriesAdded: logs.length - existingLogs.length,
     notesAdded,
     notesTooLong,
   }
