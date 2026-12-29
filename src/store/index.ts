@@ -5,7 +5,7 @@ import type { Notice } from '../lib/notices'
 import { countVisit, spendVisits } from '../lib/updatePill'
 import { formatDate, generateId, parseDateString } from '../lib/dates'
 import { DEFAULT_DONE_COLOR, firstFreeColor } from '../lib/colors'
-import { activityFault, isPlainObject, logFault } from '../lib/recordShape'
+import { activityFault, isPlainObject, isValidDateFormat, logFault } from '../lib/recordShape'
 import { earliest, oldestDone } from '../lib/firstDay'
 import { mergeData } from '../lib/dataExport'
 import { todayShown } from '../lib/today'
@@ -992,6 +992,11 @@ export const useCalendarStore = create<CalendarState>()(
         // its box had moved. Compared as text: both are YYYY-MM-DD. Imports do not come
         // through here and keep such ticks.
         if (date > todayShown()) return
+        // Nor anything that is not a day Daylo can draw: an empty date field, a year typed
+        // as 26 or with five digits. Written, it stopped Daylo from opening its data the
+        // next time, because the same rule (isValidDateFormat) is what a stored log is
+        // read with.
+        if (!isValidDateFormat(date)) return
 
         // Whatever else this does, the session has now touched a day, and the invitation
         // needs that. Unticking counts too: the app was used either way.
