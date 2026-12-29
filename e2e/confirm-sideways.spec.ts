@@ -51,18 +51,39 @@ const answersOutside = (page: Page) =>
   )
 
 /**
- * Whether what is asked is taller than its box, and whether the line over the buttons is
- * drawn. The line says there is more above it: drawn when there is, and only then.
+ * Whether more of what is asked waits below the bottom of its box, and whether the fade over
+ * that edge is shown. The fade says there is more: shown while there is, and only then. And
+ * nothing else marks the edge: the line over the buttons it replaced is gone.
  */
-const lineOverButtons = (page: Page) =>
-  page.getByTestId('confirm-dialog-confirm').evaluate((confirm) => {
-    const buttons = confirm.parentElement!
-    const asked = buttons.previousElementSibling!
+const fadeAtTheEdge = (page: Page) =>
+  page.locator('#confirm-dialog-message').evaluate((node) => {
+    let box = node.parentElement!
+    while (!['auto', 'scroll'].includes(getComputedStyle(box).overflowY)) box = box.parentElement!
+    const fade = document.querySelector('[data-testid="confirm-dialog-more"]')
+    const shown =
+      fade !== null &&
+      getComputedStyle(fade).display !== 'none' &&
+      parseFloat(getComputedStyle(fade).opacity) > 0
+    const buttons = document.querySelector('[data-testid="confirm-dialog-confirm"]')!.parentElement!
     return {
-      overflows: asked.scrollHeight > asked.clientHeight + 1,
+      moreBelow: box.scrollTop + box.clientHeight < box.scrollHeight - 1,
+      fade: shown,
       line: parseFloat(getComputedStyle(buttons).borderTopWidth) > 0,
     }
   })
+
+/** Over the box that scrolls the question, the wheel turned all the way down. */
+async function wheelToTheEnd(page: Page) {
+  const over = await page.locator('#confirm-dialog-message').evaluate((node) => {
+    let box = node.parentElement!
+    while (!['auto', 'scroll'].includes(getComputedStyle(box).overflowY)) box = box.parentElement!
+    const r = box.getBoundingClientRect()
+    return { x: r.left + r.width / 2, y: r.top + r.height / 2 }
+  })
+  await page.mouse.move(over.x, over.y)
+  await page.mouse.wheel(0, 3000)
+  await settle(page)
+}
 
 /**
  * Scrolled to with the wheel over the question, as a person would, and not with
@@ -127,12 +148,14 @@ for (const [width, height] of [
           await settle(page)
 
           expect(await answersOutside(page)).toEqual([])
-          const { overflows, line } = await lineOverButtons(page)
-          expect(line, 'the line over the buttons, drawn when what is asked overflows').toBe(
-            overflows
-          )
+          // At the top: the fade is there exactly when more waits below.
+          const atTop = await fadeAtTheEdge(page)
+          expect(atTop.fade, 'the fade, shown when more waits below').toBe(atTop.moreBelow)
+          expect(atTop.line).toBe(false)
           // Where growth saw it: Replace at 800x360 and 180% does not fit.
-          if (mode === 'replace' && width === 800 && scale === 1.8) expect(overflows).toBe(true)
+          if (mode === 'replace' && width === 800 && scale === 1.8) {
+            expect(atTop).toEqual({ moreBelow: true, fade: true, line: false })
+          }
 
           // The rest of what is asked can be scrolled to, the copy's button included, and
           // the answers are still where they were. Not all of it, by 0.9: the scrolled box
@@ -145,43 +168,66 @@ for (const [width, height] of [
             await save.click({ trial: true })
           }
           expect(await answersOutside(page)).toEqual([])
+
+          // At the end there is nothing more below, and no fade over the last line.
+          await wheelToTheEnd(page)
+          expect(await fadeAtTheEdge(page)).toEqual({ moreBelow: false, fade: false, line: false })
         })
       }
     })
   }
 }
 
-// A question that fits draws no line over its buttons.
+async function askToReplace(page: Page, scale: number) {
+  await openAt(page, IMPORT, scale)
+  await page.locator('input[type="file"]').setInputFiles(backup)
+  await page.getByRole('radio', { name: /Replace all/ }).check()
+  await page.getByRole('button', { name: 'Import Data' }).click()
+  await expect(page.getByRole('alertdialog')).toBeVisible()
+  await settle(page)
+}
+
+// A question that fits has nothing below its edge, and no fade.
 test.describe('a question that fits', () => {
   test.use({ viewport: { width: 800, height: 900 }, ...PHONE })
 
-  test('draws no line over the buttons', async ({ page }) => {
+  test('shows no fade', async ({ page }) => {
     await openAt(page, IMPORT, 1)
     await page.locator('input[type="file"]').setInputFiles(backup)
     await page.getByRole('button', { name: 'Import Data' }).click()
     await expect(page.getByRole('alertdialog')).toBeVisible()
     await settle(page)
 
-    expect(await lineOverButtons(page)).toEqual({ overflows: false, line: false })
+    expect(await fadeAtTheEdge(page)).toEqual({ moreBelow: false, fade: false, line: false })
   })
 
-  // Turned on its side while open: the line comes when the question stops fitting, and goes
+  // Turned on its side while open: the fade comes when the question stops fitting, and goes
   // when it fits again.
-  test('draws it once the window is too short, and takes it away again', async ({ page }) => {
-    await openAt(page, IMPORT, 1.8)
-    await page.locator('input[type="file"]').setInputFiles(backup)
-    await page.getByRole('radio', { name: /Replace all/ }).check()
-    await page.getByRole('button', { name: 'Import Data' }).click()
-    await expect(page.getByRole('alertdialog')).toBeVisible()
-    await settle(page)
-    expect(await lineOverButtons(page)).toEqual({ overflows: false, line: false })
+  test('shows it once the window is too short, and takes it away again', async ({ page }) => {
+    await askToReplace(page, 1.8)
+    expect(await fadeAtTheEdge(page)).toEqual({ moreBelow: false, fade: false, line: false })
 
     await page.setViewportSize({ width: 800, height: 360 })
     await settle(page)
-    expect(await lineOverButtons(page)).toEqual({ overflows: true, line: true })
+    expect(await fadeAtTheEdge(page)).toEqual({ moreBelow: true, fade: true, line: false })
 
     await page.setViewportSize({ width: 800, height: 900 })
     await settle(page)
-    expect(await lineOverButtons(page)).toEqual({ overflows: false, line: false })
+    expect(await fadeAtTheEdge(page)).toEqual({ moreBelow: false, fade: false, line: false })
+  })
+})
+
+// In forced colors (Windows' high contrast) the fade would be a plain block over the text,
+// in the system's colour. It is not drawn there; the scrollbar the system draws says it.
+test.describe('in forced colors', () => {
+  test.use({ viewport: { width: 800, height: 360 }, ...PHONE })
+
+  test('the fade is not drawn over the text', async ({ page }) => {
+    await page.emulateMedia({ forcedColors: 'active' })
+    await askToReplace(page, 1.8)
+
+    const state = await fadeAtTheEdge(page)
+    expect(state.moreBelow).toBe(true)
+    expect(state.fade).toBe(false)
   })
 })
