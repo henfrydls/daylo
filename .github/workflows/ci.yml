@@ -173,6 +173,15 @@ jobs:
       - name: The release note is this version's
         run: node scripts/check-release-note.js
 
+      # The drawn what's new is picked by the app's own version, from one file named after
+      # it in src/whatsNew/scenes/. A version whose file was never written draws nothing,
+      # and one that still holds the last version's would ship an old drawing as what it
+      # brings. Same rule as the step above, with its functions: it only speaks while
+      # package.json is ahead of the newest tag, and then asks for exactly one file, this
+      # version's (with nothing to draw, it exports an empty list).
+      - name: The drawn what's new is this version's
+        run: node scripts/check-whats-new.js
+
 
   # Android is the only platform whose build was never checked on a pull request: the APK
   # was produced solely by release.yml, on tag. That was tolerable while nothing touched
