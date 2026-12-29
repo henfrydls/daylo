@@ -34,7 +34,8 @@ const GLIDE = 'cubic-bezier(0.45, 0, 0.25, 1)'
 
 const ms = (seconds: number) => Math.round(seconds * 1000)
 
-const FAR = 'translate(20px, 34px) scale(1)'
+/** Where the finger is before it comes in: below and to the right of where it lands. */
+export const FAR = 'translate(20px, 34px) scale(1)'
 const ON = 'translate(0px, 0px) scale(1)'
 
 /**
