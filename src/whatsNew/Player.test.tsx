@@ -226,9 +226,7 @@ describe('the month', () => {
         local={{
           ...local,
           doneColor: 'pink',
-          activities: [
-            { id: 'a', name: 'A', color: '#3B82F6', createdAt: '', updatedAt: '' },
-          ],
+          activities: [{ id: 'a', name: 'A', color: '#3B82F6', createdAt: '', updatedAt: '' }],
           logs: [{ id: 'l', activityId: 'a', date: '2026-12-22', completed: true, createdAt: '' }],
         }}
         reduced={false}

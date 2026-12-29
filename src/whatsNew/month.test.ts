@@ -31,7 +31,7 @@ const local = (over: Partial<Local> = {}): Local => ({
 })
 
 describe('the three weeks of the drawing', () => {
-  it("are the week of today and the two before it, Sunday first, with the next Sunday waiting", () => {
+  it('are the week of today and the two before it, Sunday first, with the next Sunday waiting', () => {
     const { letters, rows } = threeWeeks(local(), 'sunday')
     expect(letters).toEqual(['S', 'M', 'T', 'W', 'T', 'F', 'S', 'S'])
     expect(rows.map((row) => row.map((cell) => cell.day))).toEqual([

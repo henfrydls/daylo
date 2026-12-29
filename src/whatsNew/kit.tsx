@@ -91,7 +91,9 @@ export function MiniMonth({
                 >
                   {cell.day}
                 </span>
-                <span className={`flex gap-0.5 pl-0.5 ${small ? 'mt-px h-[5px]' : 'mt-[3px] h-1.5'}`}>
+                <span
+                  className={`flex gap-0.5 pl-0.5 ${small ? 'mt-px h-[5px]' : 'mt-[3px] h-1.5'}`}
+                >
                   {cell.dots.map((color, at) => (
                     <i
                       key={at}

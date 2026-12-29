@@ -27,7 +27,10 @@ const NO_ACTIVITY = '#10B981'
  * strip moved one column is the same weeks drawn from the next day, which is what the
  * drawing shows a week turning into.
  */
-export function threeWeeks(local: Local, from: WeekStart): { letters: string[]; rows: DayCell[][] } {
+export function threeWeeks(
+  local: Local,
+  from: WeekStart
+): { letters: string[]; rows: DayCell[][] } {
   const on = weekStartsOn(from)
   const today = parseDateString(local.today)
   const first = addDays(today, -daysBefore(today, on) - 14)

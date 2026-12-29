@@ -163,7 +163,13 @@ describe('the clock', () => {
     // Before the first movement and after the last one do not count.
     expect(longestStill([track])).toBe(0)
     // Overlapping stretches leave no gap.
-    const overlap: Track = { ...later, keys: [{ at: 250, value: '0' }, { at: 500, value: '1' }] }
+    const overlap: Track = {
+      ...later,
+      keys: [
+        { at: 250, value: '0' },
+        { at: 500, value: '1' },
+      ],
+    }
     expect(longestStill([track, overlap])).toBe(0)
   })
 })
