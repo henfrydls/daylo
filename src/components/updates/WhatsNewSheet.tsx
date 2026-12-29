@@ -189,7 +189,7 @@ export function WhatsNewSheet({
               )}
               <span className="flex items-center gap-2 text-xs text-gray-500">
                 <span className="flex gap-1.5" aria-hidden="true">
-                  {news.scenes.map((one, dot) => (
+                  {news.scenes.map((_, dot) => (
                     <i
                       key={dot}
                       className={`size-1.5 rounded-full ${dot === at ? 'bg-emerald-700' : 'bg-gray-300'}`}

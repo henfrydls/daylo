@@ -1,7 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { act, render, screen } from '@testing-library/react'
-import { readFileSync } from 'fs'
-import { resolve } from 'path'
+import css from '../index.css?raw'
 import { NewHere } from './NewHere'
 
 /**
@@ -173,7 +172,6 @@ describe('the stylesheet', () => {
   // Measured in the mockup: with less movement asked for, no animation at all on the
   // header, the sheet or Settings. Every animation this block adds has its "none".
   it('stops every animation of the drawn news when less movement is asked for', () => {
-    const css = readFileSync(resolve(__dirname, '../index.css'), 'utf8')
     const start = css.indexOf('/* ==== What is new, drawn')
     const end = css.indexOf('/* ==== End of what is new, drawn')
     expect(start).toBeGreaterThan(-1)

@@ -18,7 +18,7 @@ vi.mock('@tauri-apps/api/core', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@tauri-apps/api/core')>()),
   isTauri: () => inTauri,
 }))
-const openLink = vi.fn(async () => 'opened' as const)
+const openLink = vi.fn<(url: string) => Promise<'opened'>>(async () => 'opened')
 vi.mock('../../lib/openLink', () => ({ openLink: (url: string) => openLink(url) }))
 
 // The repository's own files, unless a test puts others in their place.
