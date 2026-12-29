@@ -657,7 +657,8 @@ function sameName(name: string): string {
  * Before the name, an imported activity is looked for by its entries: one whose entries are
  * here already (the same id on the same day), all under one activity, is that one. That is
  * what an activity joined by name once looks like, and it is how it is found again after
- * either side renames it, without keeping anything new on the disk.
+ * either side renames it, without keeping anything new on the disk. The name never joins
+ * anything to an activity here that the entries gave to another of the file.
  *
  * Los registros se descartan por actividad y dia, porque el id de un dia marcado NO es
  * estable: al desmarcar, el registro se borra, y volver a marcar crea otro id para el
@@ -746,24 +747,36 @@ export function mergeData(
       madeOn.set(here.id, imported.createdAt)
     }
   }
-  const newActivities: Activity[] = []
-  for (const imported of importedActivities) {
-    if (existingActivityIds.has(imported.id)) continue
-    // Its entries first: they say which activity it is, whatever either is called now.
-    // Only when they are all under one activity here, and not one the file holds under its
-    // own id as well (then the entries are that one's, and this is another habit).
+  // Two passes, so that two habits of the file never end up in one here. First the entries:
+  // they say which activity it is, whatever either is called now. Only when they are all
+  // under one activity here, and not one the file holds under its own id as well (then the
+  // entries are that one's, and this is another habit). Two of the file found this way
+  // under the same one here both go to it: their entries are already together there, and
+  // either one coming in again would be a copy of what is here.
+  const unsettled = importedActivities.filter((imported) => !existingActivityIds.has(imported.id))
+  // The activities here that an activity of the file has been found in by its entries.
+  const takenByEntries = new Set<string>()
+  for (const imported of unsettled) {
     const found = holders.get(imported.id)
     const holder = found?.size === 1 ? existingActivities.find((a) => found.has(a.id)) : undefined
     if (holder && !importedIds.has(holder.id)) {
       join(imported, holder)
-      continue
+      takenByEntries.add(holder.id)
     }
+  }
+  // Then the name, for what the entries left, and never into an activity here that the
+  // entries gave to another of the file. That one is the file's renamed habit, and a new
+  // habit of the file with its old name is another one: joined, the two would be mixed in
+  // one, which cannot be undone and is worse than a copy too many. It comes in instead.
+  const newActivities: Activity[] = []
+  for (const imported of unsettled) {
+    if (moved.has(imported.id)) continue
     const name = sameName(imported.name)
     const here =
       hereByName.get(name) === 1 && thereByName.get(name) === 1
         ? existingActivities.find((a) => sameName(a.name) === name)
         : undefined
-    if (here && !importedIds.has(here.id)) {
+    if (here && !importedIds.has(here.id) && !takenByEntries.has(here.id)) {
       join(imported, here)
       joinedByName += 1
     } else newActivities.push(imported)

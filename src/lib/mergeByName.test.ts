@@ -475,3 +475,64 @@ describe('an activity joined by name and renamed afterwards', () => {
     expect(result.activities.map((a) => a.id)).toEqual(['a', 'c'])
   })
 })
+
+// One activity here, joined before with one of the file. The file has since renamed that one
+// and made a new habit with the old name. Two habits of the file must not end up in one here:
+// that cannot be undone, and it is worse than a copy too many. The entries say which one is
+// the activity here; the name is only for what the entries have not taken.
+describe('an activity here found by its entries, and another of the file with its name', () => {
+  const here = [activity('h1', 'Read')]
+  const hereDays = [day('l1', 'h1', '2026-02-01')]
+  const renamed = activity('f1', 'Novels')
+  const fresh = activity('f2', 'Read')
+  const fileDays = [
+    day('l1', 'f1', '2026-02-01'),
+    day('l2', 'f1', '2026-02-02'),
+    day('l3', 'f2', '2026-03-01'),
+  ]
+
+  it.each([
+    ['the renamed one first', [renamed, fresh]],
+    ['the new one first', [fresh, renamed]],
+  ])('keeps them apart, with %s', (_, file) => {
+    const result = mergeData(here, hereDays, file, fileDays)
+    expect(result.activities.map((a) => a.id)).toEqual(['h1', 'f2'])
+    expect(daysOf(result.logs, 'h1')).toEqual(['2026-02-01', '2026-02-02'])
+    expect(daysOf(result.logs, 'f2')).toEqual(['2026-03-01'])
+    expect(result.activitiesAdded).toBe(1)
+    expect(result.entriesAdded).toBe(2)
+    expect(result.joinedByName).toBe(0)
+  })
+})
+
+// Two activities of the file whose entries are both under the same one here: they were put
+// together before, and that cannot be told apart now. They both go on to it, as they are
+// already together there; neither comes in again as a copy of what is here, and no third
+// habit is added to it by name.
+describe('two activities of the file found by their entries under one here', () => {
+  it('both go to that one, and the name joins nothing else to it', () => {
+    const result = mergeData(
+      [activity('h1', 'Read')],
+      [day('l1', 'h1', '2026-02-01'), day('l3', 'h1', '2026-03-01')],
+      [activity('f1', 'Novels'), activity('f2', 'Poems'), activity('f3', 'Read')],
+      [
+        day('l1', 'f1', '2026-02-01'),
+        day('l2', 'f1', '2026-02-02'),
+        day('l3', 'f2', '2026-03-01'),
+        day('l4', 'f2', '2026-03-02'),
+        day('l5', 'f3', '2026-04-01'),
+      ]
+    )
+    expect(result.activities.map((a) => a.id)).toEqual(['h1', 'f3'])
+    expect(daysOf(result.logs, 'h1')).toEqual([
+      '2026-02-01',
+      '2026-02-02',
+      '2026-03-01',
+      '2026-03-02',
+    ])
+    expect(daysOf(result.logs, 'f3')).toEqual(['2026-04-01'])
+    expect(result.activitiesAdded).toBe(1)
+    expect(result.entriesAdded).toBe(3)
+    expect(result.joinedByName).toBe(0)
+  })
+})
