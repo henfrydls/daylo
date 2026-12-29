@@ -10,8 +10,8 @@ import type { Activity, ActivityLog } from '../types'
  * files in src/whatsNew/scenes/ as they are, so a new version's scene is held to it the
  * day it is written.
  *
- * Not here yet: that each scene's id has its <NewHere> in the screen it marks, and the
- * other way round. That needs Settings, and is added beside it.
+ * And that each scene's target has its <NewHere> in the screen it marks, and the other way
+ * round: a New with no scene behind it, or a Show me that lands where nothing says New.
  */
 
 const FILES = import.meta.glob<NewsFile>('./scenes/*.tsx', { eager: true })
@@ -145,5 +145,27 @@ describe.each(files)('%s', (_path, file) => {
       render(<ScenePlayer scene={scene} local={local} reduced />)
       expect(screen.getByRole('img', { name: scene.alt })).toHaveTextContent(/Before.*Now/)
     })
+  })
+})
+
+/** Every screen's source, read as text: where a <NewHere> is, and for which target. */
+const SCREENS = import.meta.glob<string>('../components/**/*.tsx', {
+  eager: true,
+  query: '?raw',
+  import: 'default',
+})
+const marked = Object.entries(SCREENS)
+  .filter(([path]) => !path.includes('.test.'))
+  .flatMap(([, source]) => [...source.matchAll(/<NewHere\s[^>]*?\bid="([^"]+)"/g)].map((m) => m[1]))
+
+describe('New and the scenes', () => {
+  const targets = files.flatMap(([, file]) => file.scenes.map((scene) => scene.target))
+
+  it.each(targets)('%s has its New in the screen it marks, once', (target) => {
+    expect(marked.filter((id) => id === target)).toHaveLength(1)
+  })
+
+  it('marks nothing as New without a scene that goes there', () => {
+    expect(marked.filter((id) => !targets.includes(id as never))).toEqual([])
   })
 })
