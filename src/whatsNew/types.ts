@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import type { Activity, ActivityLog } from '../types'
 import type { WeekStart } from '../lib/weekStart'
 
@@ -39,4 +40,49 @@ export interface SceneBase {
   applies: (local: Local) => boolean
   /** Where "Show me" takes the person. */
   target: NewsTarget
+}
+
+/** The only two things a drawing may move: both are composited, neither repaints. */
+export type Moving = 'transform' | 'opacity'
+
+/** A value a part has at a moment of the drawing's clock, in ms from its start. */
+export interface Key {
+  at: number
+  value: string
+  /** The curve from this key to the next one. Linear when left out. */
+  ease?: string
+}
+
+/** How one property of one part of a drawing changes: the parts are marked `data-part`. */
+export interface Track {
+  part: string
+  prop: Moving
+  keys: readonly Key[]
+}
+
+/** What a kit gesture gives the player: a few tracks, already placed on the clock. */
+export type Gesture = readonly Track[]
+
+/**
+ * What a drawing is given. `still` draws it at rest, for those who asked for less
+ * movement: as it starts or as it ends. Left out, it is drawn as it starts, to be moved.
+ */
+export interface DrawingProps {
+  local: Local
+  still?: 'before' | 'now'
+}
+
+/** One new thing, with what it draws and the gestures that move it. */
+export interface Scene extends SceneBase {
+  /** How long the one movement lasts, in ms. */
+  duration: number
+  gestures: readonly Gesture[]
+  Drawing: (props: DrawingProps) => ReactNode
+}
+
+/** What a scene file exports: src/whatsNew/scenes/<version>.tsx. */
+export interface NewsFile {
+  scenes: readonly Scene[]
+  /** The line under the drawing for what is not drawn, if anything. */
+  also?: string
 }
