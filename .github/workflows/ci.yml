@@ -11,6 +11,15 @@ on:
   pull_request:
     branches: [main, develop, 'product/**']
 
+# A new push to a pull request makes the run for its previous commit pointless, and that
+# run still waits for a macOS machine that GitHub is short of: three of them queued on one
+# branch in a day, each holding the place of the one that mattered. Only pull requests are
+# grouped, by number. A push to main is grouped by its own run id, a group of one, so main
+# never cancels anything. Tags are release.yml and promote.yml, which this file is not.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 env:
   CARGO_TERM_COLOR: always
 
