@@ -118,7 +118,7 @@ describe('this month', () => {
     // March 2025 has all 31 of its days behind it.
     show(['2025-03-10'], 2025)
 
-    expect(figure('This Month')).toBe('3%')
+    expect(figure('March 2025')).toBe('3%')
   })
 
   // The same as the year's row of months: nothing was missed yet, and 0% reads as a
@@ -126,7 +126,7 @@ describe('this month', () => {
   it('has no figure in a year that has not come', () => {
     show(['2026-03-04'], 2027)
 
-    const value = screen.getByText('This Month').previousElementSibling!
+    const value = screen.getByText('March 2027').previousElementSibling!
     expect(value.querySelector('[aria-hidden="true"]')?.textContent).toBe('–')
     expect(value.querySelector('.sr-only')?.textContent).toBe('Not started yet')
     expect(value.textContent).not.toContain('%')
@@ -170,6 +170,34 @@ describe('what period each figure covers', () => {
     expect(under('Active Days')).toBe('this year')
     expect(under('This Month')).toBe('completion')
     expect(under('Longest Streak')).toBe('all time')
+  })
+})
+
+// Looking at another year, the two cards that follow it said "this year" and "This Month"
+// over that year's figures: on 4 March 2026, looking at 2025, 28 active days "this year"
+// and the month at 0% were 2025's. They now name the year, and the month with its year.
+describe('what period each figure covers, in another year', () => {
+  const under = (label: string) => screen.getByText(label).nextElementSibling!.textContent!.trim()
+
+  it('names the year and the month of a year gone by', () => {
+    show(['2025-03-10'], 2025)
+
+    expect(screen.getAllByTestId('stat-label').map((label) => label.textContent)).toEqual([
+      'Active Days',
+      'March 2025',
+      'Longest Streak',
+    ])
+    expect(under('Active Days')).toBe('in 2025')
+    expect(under('March 2025')).toBe('completion')
+    expect(figure('March 2025')).toBe('3%')
+    expect(under('Longest Streak')).toBe('all time')
+  })
+
+  it('names them in a year still to come too', () => {
+    show(['2026-03-04'], 2027)
+
+    expect(under('Active Days')).toBe('in 2027')
+    expect(screen.getByText('March 2027')).toBeInTheDocument()
   })
 })
 
