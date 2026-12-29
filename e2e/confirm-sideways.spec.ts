@@ -1,4 +1,4 @@
-import { test, expect, type Page } from './test'
+import { test, expect, type Locator, type Page } from './test'
 import { PHONE, SCREENS, openAt, settle } from './large-text'
 
 /**
@@ -50,6 +50,50 @@ const answersOutside = (page: Page) =>
     })
   )
 
+/**
+ * Scrolled to with the wheel over the question, as a person would, and not with
+ * scrollIntoView: a box that clips without scrolling can still be scrolled by script, and a
+ * test that did it that way would pass a dialog nobody can scroll.
+ */
+async function wheelUntilSeen(page: Page, target: Locator) {
+  // Over the top of what holds the question: the box that scrolls it, or the dialog when
+  // nothing does. Not over the title, which the first scroll may have taken out of sight.
+  const over = await page.locator('#confirm-dialog-message').evaluate((node) => {
+    let up = node.parentElement
+    while (up && up.getAttribute('role') !== 'alertdialog') {
+      if (['auto', 'scroll'].includes(getComputedStyle(up).overflowY)) break
+      up = up.parentElement
+    }
+    const r = up!.getBoundingClientRect()
+    return { x: r.left + r.width / 2, y: Math.max(r.top, 0) + 12 }
+  })
+  await page.mouse.move(over.x, over.y)
+  await page.mouse.wheel(0, -2000)
+  for (let step = 0; step < 40; step++) {
+    if ((await target.evaluate(seenAt)) >= 0.9) return
+    await page.mouse.wheel(0, 30)
+    await settle(page)
+  }
+  expect(
+    await target.evaluate(seenAt),
+    'how much of it the wheel brings into sight'
+  ).toBeGreaterThanOrEqual(0.9)
+}
+
+/** How much of `node` is on the screen, inside every box that clips it. */
+function seenAt(node: Element): number {
+  const r = node.getBoundingClientRect()
+  let top = Math.max(r.top, 0)
+  let bottom = Math.min(r.bottom, window.innerHeight)
+  for (let up = node.parentElement; up; up = up.parentElement) {
+    if (getComputedStyle(up).overflowY === 'visible') continue
+    const clip = up.getBoundingClientRect()
+    top = Math.max(top, clip.top)
+    bottom = Math.min(bottom, clip.bottom)
+  }
+  return Math.max(0, bottom - top) / r.height
+}
+
 for (const [width, height] of [
   [800, 360],
   [640, 336],
@@ -71,14 +115,13 @@ for (const [width, height] of [
           expect(await answersOutside(page)).toEqual([])
 
           // The rest of what is asked can be scrolled to, the copy's button included, and
-          // the answers are still where they were.
-          await dialog.locator('#confirm-dialog-message p').last().scrollIntoViewIfNeeded()
+          // the answers are still where they were. Not all of it, by 0.9: the scrolled box
+          // can cut a fraction of a pixel off an edge. The trial click is what matters for
+          // the button: a press lands on it there.
+          await wheelUntilSeen(page, dialog.locator('#confirm-dialog-message p').last())
           if (mode === 'replace') {
             const save = dialog.getByRole('button', { name: 'Save a copy of what is here first' })
-            await save.scrollIntoViewIfNeeded()
-            // Not a ratio of 1: the scrolled box can cut a fraction of a pixel off its edge.
-            // A trial click is what matters: the button is where a press lands on it.
-            await expect(save).toBeInViewport({ ratio: 0.9 })
+            await wheelUntilSeen(page, save)
             await save.click({ trial: true })
           }
           expect(await answersOutside(page)).toEqual([])
