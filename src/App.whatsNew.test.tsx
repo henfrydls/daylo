@@ -1,11 +1,12 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { act, render, screen, waitFor } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import App from './App'
 import { useCalendarStore } from './store'
 import { useOpenDialogs } from './hooks'
 import { formatDate } from './lib/dates'
 import { RELEASE_NOTE, THIS_VERSION } from './lib/whatsNew'
+import { newsFor } from './whatsNew/registry'
 import { useSaveNotice } from './store/saveNotice'
 
 /**
@@ -189,14 +190,29 @@ describe('the pill that says what changed', () => {
     expect(pill()).toBeInTheDocument()
   })
 
-  it('opens the note in a sheet when pressed, and leaves the header', async () => {
+  it('opens what is new in a sheet when pressed, and leaves the header', async () => {
     render(<App />)
     await settle()
 
     await userEvent.click(pill()!)
 
+    // A version that draws what it changed shows the drawing and its title; one that draws
+    // nothing shows its sentence. The same test for both, whichever this build is.
     const opened = await screen.findByRole('dialog', { name: `What's new in ${THIS_VERSION}` })
-    expect(opened).toHaveTextContent(RELEASE_NOTE)
+    if (within(opened).queryByTestId('whats-new-scene')) {
+      const titles = newsFor(THIS_VERSION, {
+        platform: 'web',
+        wide: false,
+        weekStart: 'sunday',
+        doneColor: 'green',
+        activities: [],
+        logs: [],
+        today: formatDate(new Date()),
+      }).scenes.map((scene) => scene.title)
+      expect(titles).toContain(within(opened).getByRole('heading', { level: 3 }).textContent)
+    } else {
+      expect(opened).toHaveTextContent(RELEASE_NOTE)
+    }
     expect(pill()).not.toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Got it' }))
     await waitFor(() => expect(sheet()).not.toBeInTheDocument())

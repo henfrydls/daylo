@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useRef } from 'react'
+import { useEffect, useEffectEvent, useRef, type ReactNode } from 'react'
 import { keyframesOf, tracksOf } from './clock'
 import type { Local, Scene } from './types'
 
@@ -72,13 +72,26 @@ export function ScenePlayer({
       {reduced ? (
         <div aria-hidden="true" className="flex flex-col gap-1.5">
           <span className="text-xs font-semibold text-gray-500">Before</span>
-          {scene.draw({ local, still: 'before' })}
+          <Drawn>{scene.draw({ local, still: 'before' })}</Drawn>
           <span className="mt-1.5 text-xs font-semibold text-gray-500">Now</span>
-          {scene.draw({ local, still: 'now' })}
+          <Drawn>{scene.draw({ local, still: 'now' })}</Drawn>
         </div>
       ) : (
-        <div aria-hidden="true">{scene.draw({ local })}</div>
+        <div aria-hidden="true">
+          <Drawn>{scene.draw({ local })}</Drawn>
+        </div>
       )}
     </div>
   )
+}
+
+/**
+ * A drawing keeps its size whatever the system's text size, as a picture does. Its text is
+ * in em of this 16px, which is written here and not in a style sheet, so the page's text
+ * zoom (scripts/text-zoom-css.js) does not multiply it: at 200% the day numbers no longer
+ * outgrew the circles and columns drawn around them. What it shows is said in words by the
+ * scene's title, its alt text and the line under it, and those do grow.
+ */
+function Drawn({ children }: { children: ReactNode }) {
+  return <div style={{ fontSize: '16px', lineHeight: 1.5 }}>{children}</div>
 }

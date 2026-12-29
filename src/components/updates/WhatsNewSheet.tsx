@@ -167,7 +167,7 @@ export function WhatsNewSheet({
                 onClick={() => setRun((count) => count + 1)}
                 aria-label="Play again"
                 title="Play again"
-                className="news-replay-in -mr-2.5 flex size-11 shrink-0 items-center justify-center rounded-lg text-gray-500 hover:bg-gray-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                className="news-replay-in -mr-1 flex size-11 shrink-0 items-center justify-center rounded-lg text-gray-500 hover:bg-gray-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
                 data-testid="whats-new-sheet-again"
               >
                 <RefreshIcon className="size-5" />
