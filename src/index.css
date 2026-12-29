@@ -365,6 +365,21 @@
   animation: check-bounce 150ms var(--ease-standard);
 }
 
+/* The fade over the bottom edge of a question that scrolls (ConfirmDialog): more of it waits
+   below. In forced colors (Windows' high contrast) a gradient is not drawn as one, and what
+   is left would only stand over the text, so it is not drawn at all; the system's own
+   scrollbar says there is more. */
+.more-below {
+  /* Short, and white at 60% where it starts: the half line under it still reads as text
+     that goes on. */
+  background-image: linear-gradient(to top, rgb(255 255 255 / 0.6), rgb(255 255 255 / 0));
+}
+@media (forced-colors: active) {
+  .more-below {
+    display: none;
+  }
+}
+
 /* Someone who asked their system for less movement gets the colour change and nothing
    else. The class stays on the element; only the movement goes. */
 @media (prefers-reduced-motion: reduce) {

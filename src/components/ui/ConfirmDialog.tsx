@@ -1,4 +1,4 @@
-import { useRef, type ReactNode, type Ref } from 'react'
+import { useLayoutEffect, useRef, useState, type ReactNode, type Ref } from 'react'
 import { createPortal } from 'react-dom'
 import { Button } from './Button'
 import {
@@ -37,6 +37,31 @@ interface ConfirmDialogProps {
   'data-testid'?: string
 }
 
+/**
+ * Whether more of what `box` holds waits below its bottom edge. Measured again when it is
+ * scrolled, and whenever the box or anything directly in it changes size: the window
+ * turning, the text size, a line appearing.
+ */
+function useMoreBelow(box: HTMLElement | null): boolean {
+  const [moreBelow, setMoreBelow] = useState(false)
+  useLayoutEffect(() => {
+    if (!box) return
+    const measure = () => setMoreBelow(box.scrollTop + box.clientHeight < box.scrollHeight - 1)
+    measure()
+    box.addEventListener('scroll', measure, { passive: true })
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure)
+    if (observer) {
+      observer.observe(box)
+      for (const child of box.children) observer.observe(child)
+    }
+    return () => {
+      box.removeEventListener('scroll', measure)
+      observer?.disconnect()
+    }
+  }, [box])
+  return moreBelow
+}
+
 export function ConfirmDialog({
   isOpen,
   onClose,
@@ -69,6 +94,15 @@ export function ConfirmDialog({
 
   // Cancel, the safer default, which is its first control, once the dialog is on the page.
   useFirstFocus(dialogRef, isOpen && shouldRender)
+
+  // What is asked, while more of it waits below the bottom of its box. Then a fade over that
+  // edge says there is more: on a phone held sideways with large text, the last lines and
+  // the button to save a copy were below the cut with nothing to say so, and the button to
+  // replace in plain sight. A line over the buttons was tried first and hardly showed, and
+  // the room it took left the text cut between two lines, as if the question ended there.
+  // The fade leaves the half line in sight, and goes once the box is scrolled to its end.
+  const [asked, setAsked] = useState<HTMLDivElement | null>(null)
+  const moreBelow = useMoreBelow(asked)
 
   if (!shouldRender) return null
 
@@ -146,7 +180,7 @@ export function ConfirmDialog({
       />
       <div
         ref={dialogRef}
-        className={`relative bg-white rounded-t-xl sm:rounded-xl shadow-xl max-w-sm w-full mx-0 sm:mx-4 p-4 pb-[calc(1rem+var(--inset-bottom))] sm:px-6 sm:pt-6 sm:pb-[calc(1.5rem+var(--inset-bottom))] motion-safe:transition-[translate,scale,opacity] duration-[250ms] ${DIALOG_CURVE} ${
+        className={`relative bg-white rounded-t-xl sm:rounded-xl shadow-xl max-w-sm w-full mx-0 sm:mx-4 p-4 pb-[calc(1rem+var(--inset-bottom))] sm:px-6 sm:pt-6 sm:pb-[calc(1.5rem+var(--inset-bottom))] max-h-[90dvh] flex flex-col overflow-hidden motion-safe:transition-[translate,scale,opacity] duration-[250ms] ${DIALOG_CURVE} ${
           arrived
             ? 'translate-y-0 opacity-100 sm:scale-100'
             : 'translate-y-full opacity-0 sm:translate-y-0 sm:scale-95'
@@ -157,24 +191,45 @@ export function ConfirmDialog({
         aria-describedby="confirm-dialog-message"
         data-testid={testId}
       >
-        <div className="text-center">
-          {iconByVariant[variant]}
-          <h2
-            id="confirm-dialog-title"
-            className="text-base sm:text-lg font-semibold text-gray-900 mb-2"
-          >
-            {title}
-          </h2>
-          <div id="confirm-dialog-message" className="mb-4 space-y-2 text-sm text-gray-500 sm:mb-6">
-            {(Array.isArray(message) ? message : [message]).map((paragraph) => (
-              <p key={paragraph}>{paragraph}</p>
-            ))}
+        {/* What is asked scrolls, and the buttons that answer it stay in the window, as in
+            Modal. Without a height of its own, a phone held sideways with large text pushed
+            the confirm button below the bottom of the screen, where nothing could reach it. */}
+        <div className="relative flex-1 min-h-0 flex flex-col -mx-1">
+          <div ref={setAsked} className="flex-1 overflow-y-auto min-h-0 px-1">
+            <div className="text-center">
+              {/* The icon only decorates, and on a window this low, a phone held sideways,
+                  it took nearly two lines of what is asked, where room is shortest. */}
+              <div className="[@media(max-height:480px)]:hidden" data-testid="confirm-dialog-icon">
+                {iconByVariant[variant]}
+              </div>
+              <h2
+                id="confirm-dialog-title"
+                className="text-base sm:text-lg font-semibold text-gray-900 mb-2"
+              >
+                {title}
+              </h2>
+              <div
+                id="confirm-dialog-message"
+                className="mb-4 space-y-2 text-sm text-gray-500 sm:mb-6"
+              >
+                {(Array.isArray(message) ? message : [message]).map((paragraph) => (
+                  <p key={paragraph}>{paragraph}</p>
+                ))}
+              </div>
+            </div>
+
+            {children}
           </div>
+          {moreBelow && (
+            <div
+              aria-hidden="true"
+              className="more-below pointer-events-none absolute inset-x-0 bottom-0 h-3"
+              data-testid="confirm-dialog-more"
+            />
+          )}
         </div>
 
-        {children}
-
-        <div className="flex flex-col sm:flex-row gap-2 sm:gap-3">
+        <div className="shrink-0 flex flex-col sm:flex-row gap-2 sm:gap-3">
           <Button
             ref={cancelRef}
             variant="ghost"
