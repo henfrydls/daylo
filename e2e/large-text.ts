@@ -516,6 +516,9 @@ export const SCREENS: Screen[] = [
 export const MEANT_TO_CUT = [
   // An activity's name in the list: one line with an ellipsis, or two lines on a phone.
   '[data-testid="activity-item"] span[title]',
+  // The drawn month of What's new: a strip of eight columns of which seven are seen, the
+  // eighth waiting on the right to slide in. Hidden there on purpose.
+  '[data-testid="mini-month"]',
 ]
 
 /** A day's number in the month, in its circle, in its day. */
@@ -585,6 +588,8 @@ export const whatIsBroken = (page: Page) =>
         const partly = box.right > 0 && box.left < width
         if (!partly || (box.left >= -1 && box.right <= width + 1)) continue
         if (insideAScroller(e)) continue
+        // Hidden on purpose by a box that clips it, as the drawn month's waiting column.
+        if (e.closest(meantToCut.join(','))) continue
         if (e.parentElement && reported.has(e.parentElement)) {
           reported.add(e)
           continue
