@@ -63,7 +63,7 @@ export function MiniMonth({
           {letters.map((letter, at) => (
             <span
               key={`head-${at}`}
-              className="h-6 border-b border-gray-200 bg-gray-50 text-center text-[10px] leading-6 font-semibold text-gray-500"
+              className="h-6 border-b border-gray-200 bg-gray-50 text-center text-[0.625em] leading-6 font-semibold text-gray-500"
             >
               {letter}
             </span>
@@ -80,7 +80,7 @@ export function MiniMonth({
               >
                 <span
                   className={`flex items-center justify-center rounded-full font-medium ${
-                    small ? 'size-4 text-[10px]' : 'size-[18px] text-[11px]'
+                    small ? 'size-4 text-[0.625em]' : 'size-[18px] text-[0.6875em]'
                   } ${
                     cell.today
                       ? 'bg-emerald-700 text-white'
@@ -157,7 +157,7 @@ export function MiniChoice({
         const name = (
           <>
             {option.letters && (
-              <span className="flex gap-[3px] text-[9px] font-semibold">
+              <span className="flex gap-[3px] text-[0.5625em] font-semibold">
                 {option.letters.map((letter, at) => (
                   <span key={at}>{letter}</span>
                 ))}
@@ -171,7 +171,7 @@ export function MiniChoice({
           <div
             key={option.id}
             data-part={PART.choice(option.id)}
-            className="relative min-h-[50px] rounded-lg border border-gray-200 bg-white text-xs"
+            className="relative min-h-[50px] rounded-lg border border-gray-200 bg-white text-[0.75em] leading-[1.333]"
           >
             <span
               data-part={PART.chosen(option.id)}
