@@ -588,6 +588,8 @@ export const whatIsBroken = (page: Page) =>
         const partly = box.right > 0 && box.left < width
         if (!partly || (box.left >= -1 && box.right <= width + 1)) continue
         if (insideAScroller(e)) continue
+        // Hidden on purpose by a box that clips it, as the drawn month's waiting column.
+        if (e.closest(meantToCut.join(','))) continue
         if (e.parentElement && reported.has(e.parentElement)) {
           reported.add(e)
           continue
