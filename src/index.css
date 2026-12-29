@@ -370,7 +370,9 @@
    is left would only stand over the text, so it is not drawn at all; the system's own
    scrollbar says there is more. */
 .more-below {
-  background-image: linear-gradient(to top, rgb(255 255 255), rgb(255 255 255 / 0));
+  /* Short, and white at 60% where it starts: the half line under it still reads as text
+     that goes on. */
+  background-image: linear-gradient(to top, rgb(255 255 255 / 0.6), rgb(255 255 255 / 0));
 }
 @media (forced-colors: active) {
   .more-below {

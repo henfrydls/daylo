@@ -197,7 +197,11 @@ export function ConfirmDialog({
         <div className="relative flex-1 min-h-0 flex flex-col -mx-1">
           <div ref={setAsked} className="flex-1 overflow-y-auto min-h-0 px-1">
             <div className="text-center">
-              {iconByVariant[variant]}
+              {/* The icon only decorates, and on a window this low, a phone held sideways,
+                  it took nearly two lines of what is asked, where room is shortest. */}
+              <div className="[@media(max-height:480px)]:hidden" data-testid="confirm-dialog-icon">
+                {iconByVariant[variant]}
+              </div>
               <h2
                 id="confirm-dialog-title"
                 className="text-base sm:text-lg font-semibold text-gray-900 mb-2"
@@ -219,7 +223,7 @@ export function ConfirmDialog({
           {moreBelow && (
             <div
               aria-hidden="true"
-              className="more-below pointer-events-none absolute inset-x-0 bottom-0 h-6"
+              className="more-below pointer-events-none absolute inset-x-0 bottom-0 h-3"
               data-testid="confirm-dialog-more"
             />
           )}

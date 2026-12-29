@@ -152,6 +152,8 @@ for (const [width, height] of [
           const atTop = await fadeAtTheEdge(page)
           expect(atTop.fade, 'the fade, shown when more waits below').toBe(atTop.moreBelow)
           expect(atTop.line).toBe(false)
+          // Too low a window for the icon: it only decorates, and takes room from the text.
+          await expect(dialog.getByTestId('confirm-dialog-icon')).toBeHidden()
           // Where growth saw it: Replace at 800x360 and 180% does not fit.
           if (mode === 'replace' && width === 800 && scale === 1.8) {
             expect(atTop).toEqual({ moreBelow: true, fade: true, line: false })
@@ -229,5 +231,32 @@ test.describe('in forced colors', () => {
     const state = await fadeAtTheEdge(page)
     expect(state.moreBelow).toBe(true)
     expect(state.fade).toBe(false)
+  })
+})
+
+// Held upright, or on a desktop, the window is tall enough and the icon is there as before.
+for (const [where, viewport, phone] of [
+  ['a phone held upright', { width: 390, height: 844 }, true],
+  ['a desktop', { width: 1280, height: 800 }, false],
+] as const) {
+  test.describe(`on ${where}`, () => {
+    test.use({ viewport, ...(phone ? PHONE : {}) })
+
+    test('the question shows its icon', async ({ page }) => {
+      await askToReplace(page, 1)
+      await expect(page.getByTestId('confirm-dialog-icon').locator('svg')).toBeVisible()
+    })
+  })
+}
+
+// Where it changes: a window a little lower than 480 px has no icon, one a little taller has.
+test.describe('around 480 px of height', () => {
+  test.use({ viewport: { width: 800, height: 470 }, ...PHONE })
+
+  test('the icon goes below and comes back above', async ({ page }) => {
+    await askToReplace(page, 1)
+    await expect(page.getByTestId('confirm-dialog-icon')).toBeHidden()
+    await page.setViewportSize({ width: 800, height: 490 })
+    await expect(page.getByTestId('confirm-dialog-icon').locator('svg')).toBeVisible()
   })
 })
