@@ -190,6 +190,8 @@ describe('with less movement asked for', () => {
     const onEnd = vi.fn()
     render(<ScenePlayer scene={scene} local={local} reduced onEnd={onEnd} />)
     expect(recorded).toHaveLength(0)
+    // Nothing to wait for.
+    expect(onEnd).toHaveBeenCalledTimes(1)
 
     const image = screen.getByRole('img', { name: 'What the test scene shows.' })
     expect(image).toHaveTextContent(/Before.*Now/)

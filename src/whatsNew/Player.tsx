@@ -10,7 +10,7 @@ import type { Local, Scene } from './types'
  * as it was (Before) and as it is now (Now).
  *
  * `run` plays it again from the start each time it changes. `onEnd` is told once the
- * movement is over, or at once where the engine cannot move anything.
+ * movement is over, or at once where nothing moves: still, or an engine that cannot.
  */
 export function ScenePlayer({
   scene,
@@ -32,8 +32,9 @@ export function ScenePlayer({
 
   useEffect(() => {
     const element = root.current
-    if (reduced || !element) return
-    if (typeof element.animate !== 'function') {
+    if (!element) return
+    // Still, or nothing can move: there is nothing to wait for.
+    if (reduced || typeof element.animate !== 'function') {
       ended()
       return
     }

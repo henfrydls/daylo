@@ -160,6 +160,15 @@ describe('the clock', () => {
       ],
     }
     expect(longestStill([track, later])).toBe(150)
+    // A short stop is measured too, not only one over the limit.
+    const soon: Track = {
+      ...later,
+      keys: [
+        { at: 380, value: '0' },
+        { at: 500, value: '1' },
+      ],
+    }
+    expect(longestStill([track, soon])).toBe(80)
     // Before the first movement and after the last one do not count.
     expect(longestStill([track])).toBe(0)
     // Overlapping stretches leave no gap.
