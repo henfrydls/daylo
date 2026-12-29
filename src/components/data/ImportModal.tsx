@@ -235,24 +235,25 @@ export function ImportModal({ isOpen, onClose }: ImportModalProps) {
         `${joinedByName} of these have the same name as ones you already have. Their entries will be added to yours.`
       )
     }
-    said.push(
-      notesAdded > 0
-        ? 'Entries already here stay, and notes from the file are added to them.'
-        : 'Entries already here stay as they are.'
-    )
+    // Days, not entries: a note from the file may be joined to an entry here, so "entries
+    // stay as they are" would not be true. Notes are not named at all: no screen in Daylo
+    // shows one, and a question should not promise what nobody can find (review of 1.6.6).
+    said.push('Days you already have stay as they are.')
     // Never in a backup Daylo wrote: no screen writes a note that long. Said all the same,
     // so that nothing is left out without a word.
     const tooLong =
       notesTooLong > 0
-        ? `${count(notesTooLong, 'note', 'notes')} from the file would make an entry too long to import again, and ${notesTooLong === 1 ? 'is' : 'are'} left out.`
+        ? `${count(notesTooLong, 'note', 'notes')} in the file ${notesTooLong === 1 ? 'is' : 'are'} too long to add, and ${notesTooLong === 1 ? 'is' : 'are'} left out.`
         : null
     if (tooLong) said.push(tooLong)
     // Nothing new: saying the file's count would promise what does not happen, as it did
     // for a file imported a second time. A note left out is still said.
     if (activitiesAdded === 0 && entriesAdded === 0) {
-      if (notesAdded > 0) {
-        const added = 'Entries already here stay, and notes from the file are added to them.'
-        return tooLong ? [added, tooLong] : [added]
+      // "Everything is already here" is not true of a note that is not, nor of a file with
+      // no entry at all: there, what is so is that no entry is new.
+      if (notesAdded > 0 || parsedData.logs.length === 0) {
+        const none = 'There are no new entries in this file.'
+        return tooLong ? [none, tooLong] : [none]
       }
       if (tooLong) return ['Nothing new will be added from this file.', tooLong]
       return ['Everything in this file is already here.']

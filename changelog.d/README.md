@@ -25,3 +25,10 @@ already approved. Separate files cannot collide.
 
 Not every change needs one. A refactor nobody can see, a test, a workflow: those are for
 the commit message, not for the person who opens the app.
+
+## And inside the app
+
+A fragment is read by whoever opens the changelog. Most people never do, so a change to what
+somebody sees or uses also says how Daylo shows it to them inside the app: a scene in What's
+new, the New mark beside the setting, or why it needs neither. The pull request template
+(`.github/pull_request_template.md`) asks for it in its own section.
