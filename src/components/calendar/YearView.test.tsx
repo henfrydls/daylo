@@ -993,6 +993,35 @@ describe('YearView', () => {
       expect(weeks[24]).toHaveAttribute('aria-label', 'Week of Dec 24: 1 of 7 days')
     })
 
+    // The days beside a strip are those of the year being looked at, as everything else
+    // on the screen is.
+    it('counts beside a strip the days of the year being looked at', () => {
+      useCalendarStore.setState({
+        activities: [
+          {
+            id: 'a1',
+            name: 'Hiking',
+            color: '#8B5CF6',
+            createdAt: '2023-01-01',
+            updatedAt: '2023-01-01',
+          },
+        ],
+        logs: ['2023-12-27', '2024-01-03', '2024-01-04'].map((date) => ({
+          id: date,
+          activityId: 'a1',
+          date,
+          completed: true,
+          createdAt: date,
+        })),
+        selectedYear: 2023,
+      })
+      render(<YearView />)
+
+      fireEvent.click(screen.getByRole('button', { name: 'By activity' }))
+
+      expect(screen.getByTestId('strip-Hiking')).toHaveTextContent(/(?<!\d)1 day(?!s)/)
+    })
+
     // The desktop grid is 365 buttons. Rendering it behind a phone layout would cost that
     // for nothing, and it is not what this view shows.
     it('never draws the desktop grid, in either mode', () => {

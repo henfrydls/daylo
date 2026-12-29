@@ -37,8 +37,8 @@ export const YearByActivity = memo(function YearByActivity({
   // The app's day, not the clock's: see useTodayDate.
   const today = useTodayDate()
   const rows = useMemo(
-    () => summariseActivities(activities, logs, today),
-    [activities, logs, today]
+    () => summariseActivities(activities, logs, today, year),
+    [activities, logs, today, year]
   )
   // The habits that existed on each day, not the ones that exist now.
   const habitsOn = useMemo(() => habitsThatExistedOn(activities), [activities])

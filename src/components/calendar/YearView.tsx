@@ -116,8 +116,8 @@ export const YearView = memo(function YearView({ onImport }: YearViewProps) {
   }, [selectedYear, today])
 
   const activityRows = useMemo(
-    () => summariseActivities(activities, logs, stripEnd),
-    [activities, logs, stripEnd]
+    () => summariseActivities(activities, logs, stripEnd, selectedYear),
+    [activities, logs, stripEnd, selectedYear]
   )
 
   const handlePrevYear = useCallback(
