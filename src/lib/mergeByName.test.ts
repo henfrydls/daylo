@@ -351,3 +351,113 @@ describe('the date a joined activity was made', () => {
     expect(twice.activities).toEqual(once.activities)
   })
 })
+
+// Joined by name once, and renamed afterwards on either side (#195). The name no longer
+// says it is the same activity, and the file's id was never kept here, but the file's
+// entries are: they came in with the join under their own ids. Those say which activity
+// here the file's one is, so its history is not added a second time as a new activity.
+describe('an activity joined by name and renamed afterwards', () => {
+  const days = (prefix: string, activityId: string, from: number, to: number) =>
+    Array.from({ length: to - from + 1 }, (_, i) => {
+      const n = from + i
+      return day(`${prefix}${n}`, activityId, `2026-10-${String(n).padStart(2, '0')}`)
+    })
+  // The computer has an empty "Read"; the phone's "Read" has 20 days. Imported, they join.
+  const phoneBefore = days('p', 'phone', 1, 20)
+  const first = mergeData([activity('pc', 'Read')], [], [activity('phone', 'Read')], phoneBefore)
+
+  it('starts joined: one "Read" with the 20 days', () => {
+    expect(first.activities.map((a) => a.id)).toEqual(['pc'])
+    expect(daysOf(first.logs, 'pc')).toHaveLength(20)
+  })
+
+  it('takes only the new days when the file renamed it', () => {
+    // The phone renames it "Reading" and adds 7 days; the computer imports again.
+    const phoneAfter = days('p', 'phone', 1, 27)
+    const again = mergeData(
+      first.activities,
+      first.logs,
+      [activity('phone', 'Reading')],
+      phoneAfter
+    )
+    expect(again.activities.map((a) => [a.id, a.name])).toEqual([['pc', 'Read']])
+    expect(daysOf(again.logs, 'pc')).toHaveLength(27)
+    expect(again.logs).toHaveLength(27)
+    expect(again.activitiesAdded).toBe(0)
+    expect(again.entriesAdded).toBe(7)
+    // Said as nothing joined by name: it was joined the first time.
+    expect(again.joinedByName).toBe(0)
+  })
+
+  it('adds nothing when it was renamed here and the same file comes again', () => {
+    const renamed = first.activities.map((a) => ({ ...a, name: 'Reading' }))
+    const again = mergeData(renamed, first.logs, [activity('phone', 'Read')], phoneBefore)
+    expect(again.activities).toEqual(renamed)
+    expect(again.logs).toEqual(first.logs)
+    expect(again.activitiesAdded).toBe(0)
+    expect(again.entriesAdded).toBe(0)
+  })
+
+  // Renamed here and a new "Read" made: the file's "Read" is the one its entries are in,
+  // not the new one that only shares the name now.
+  it('goes by the entries before the name', () => {
+    const renamed = first.activities.map((a) => ({ ...a, name: 'Reading' }))
+    const again = mergeData(
+      [...renamed, activity('fresh', 'Read')],
+      first.logs,
+      [activity('phone', 'Read')],
+      days('p', 'phone', 1, 22)
+    )
+    expect(again.activities.map((a) => a.id)).toEqual(['pc', 'fresh'])
+    expect(daysOf(again.logs, 'pc')).toHaveLength(22)
+    expect(daysOf(again.logs, 'fresh')).toEqual([])
+    expect(again.joinedByName).toBe(0)
+  })
+
+  it('is the same after two and three imports as after one', () => {
+    const file = [activity('phone', 'Reading')]
+    const phoneAfter = days('p', 'phone', 1, 27)
+    const once = mergeData(first.activities, first.logs, file, phoneAfter)
+    const twice = mergeData(once.activities, once.logs, file, phoneAfter)
+    const thrice = mergeData(twice.activities, twice.logs, file, phoneAfter)
+    expect(twice).toMatchObject({ activities: once.activities, logs: once.logs })
+    expect(thrice).toMatchObject({ activities: once.activities, logs: once.logs })
+    expect(twice.entriesAdded).toBe(0)
+  })
+
+  // An entry is the same one only with the same id on the same day.
+  it('does not take an id on another day as the same entry', () => {
+    const result = mergeData(
+      [activity('a', 'Gym')],
+      [day('x1', 'a', '2026-10-01')],
+      [activity('b', 'Read')],
+      [day('x1', 'b', '2026-10-02')]
+    )
+    expect(result.activities.map((a) => a.id)).toEqual(['a', 'b'])
+    expect(daysOf(result.logs, 'b')).toEqual(['2026-10-02'])
+  })
+
+  // Entries of one activity of the file found under two here: which one cannot be told,
+  // so it comes in as it always did.
+  it('joins nothing when its entries here are under two activities', () => {
+    const result = mergeData(
+      [activity('a', 'Gym'), activity('b', 'Walk')],
+      [day('x1', 'a', '2026-10-01'), day('x2', 'b', '2026-10-02')],
+      [activity('c', 'Read')],
+      [day('x1', 'c', '2026-10-01'), day('x2', 'c', '2026-10-02')]
+    )
+    expect(result.activities.map((a) => a.id)).toEqual(['a', 'b', 'c'])
+  })
+
+  // The file holds the activity here under its own id too: its entries belong to that one,
+  // and the other of the file is another habit.
+  it('joins nothing to an activity the file also has under its own id', () => {
+    const result = mergeData(
+      [activity('a', 'Read')],
+      [day('x1', 'a', '2026-10-01')],
+      [activity('a', 'Read'), activity('c', 'Books')],
+      [day('x1', 'c', '2026-10-01')]
+    )
+    expect(result.activities.map((a) => a.id)).toEqual(['a', 'c'])
+  })
+})

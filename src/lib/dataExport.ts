@@ -654,6 +654,11 @@ function sameName(name: string): string {
  * is in the file too: that is the file's own, perhaps renamed. Joined, the activity keeps
  * its name, color, id and place here, and the older of the two dates it was made.
  *
+ * Before the name, an imported activity is looked for by its entries: one whose entries are
+ * here already (the same id on the same day), all under one activity, is that one. That is
+ * what an activity joined by name once looks like, and it is how it is found again after
+ * either side renames it, without keeping anything new on the disk.
+ *
  * Los registros se descartan por actividad y dia, porque el id de un dia marcado NO es
  * estable: al desmarcar, el registro se borra, y volver a marcar crea otro id para el
  * mismo dia. Sin esta comprobacion, importar un respaldo hecho antes de ese ciclo mete un
@@ -678,7 +683,11 @@ export function mergeData(
 ): {
   activities: Activity[]
   logs: ActivityLog[]
-  /** Imported activities whose entries went to the one of the same name here. */
+  /**
+   * Imported activities whose entries went to the one of the same name here. Not those
+   * found by their entries already here: they were joined before, and nothing about them
+   * is new.
+   */
   joinedByName: number
   /** Activities from the file that were not here, by id or by name, and come in. */
   activitiesAdded: number
@@ -704,27 +713,59 @@ export function mergeData(
   // called now: renamed, its name may be another habit's of the file, which must not join it.
   const importedIds = new Set(importedActivities.map((a) => a.id))
 
+  // Where the file's entries already are here: for each activity of the file, the
+  // activities here holding one of its entries, the same id on the same day. A join by
+  // name keeps no record of the file's activity id, but its entries come in under their
+  // own ids, and those stay on both sides. So an activity joined once and renamed
+  // afterwards, here or in the file, is still found by them, and its history is not
+  // added a second time as a new activity. Ids are made from the time and a random part,
+  // so two entries made apart do not share one; the day has to match as well all the same.
+  const hereEntry = new Map(existingLogs.map((l) => [`${l.id}|${l.date}`, l.activityId]))
+  const holders = new Map<string, Set<string>>()
+  for (const log of importedLogs) {
+    const holder = hereEntry.get(`${log.id}|${log.date}`)
+    if (holder === undefined) continue
+    const found = holders.get(log.activityId) ?? new Set<string>()
+    found.add(holder)
+    holders.set(log.activityId, found)
+  }
+
   // An imported activity's id, to the id its days go to here.
   const moved = new Map<string, string>()
+  let joinedByName = 0
   // The id of an activity here, to the earliest it was made on either side.
   const madeOn = new Map<string, string>()
+  const join = (imported: Activity, here: Activity) => {
+    moved.set(imported.id, here.id)
+    // Made again after a reinstall, it was "made" today. The year counts each day's
+    // habits by when they were made, so the older date stays, or a past day with one of
+    // three done would show as all of them. Compared as instants: an offset in the text
+    // makes a later string an earlier moment.
+    const earliest = madeOn.get(here.id) ?? here.createdAt
+    if (Date.parse(imported.createdAt) < Date.parse(earliest)) {
+      madeOn.set(here.id, imported.createdAt)
+    }
+  }
   const newActivities: Activity[] = []
   for (const imported of importedActivities) {
     if (existingActivityIds.has(imported.id)) continue
+    // Its entries first: they say which activity it is, whatever either is called now.
+    // Only when they are all under one activity here, and not one the file holds under its
+    // own id as well (then the entries are that one's, and this is another habit).
+    const found = holders.get(imported.id)
+    const holder = found?.size === 1 ? existingActivities.find((a) => found.has(a.id)) : undefined
+    if (holder && !importedIds.has(holder.id)) {
+      join(imported, holder)
+      continue
+    }
     const name = sameName(imported.name)
     const here =
       hereByName.get(name) === 1 && thereByName.get(name) === 1
         ? existingActivities.find((a) => sameName(a.name) === name)
         : undefined
     if (here && !importedIds.has(here.id)) {
-      moved.set(imported.id, here.id)
-      // Made again after a reinstall, it was "made" today. The year counts each day's
-      // habits by when they were made, so the older date stays, or a past day with one of
-      // three done would show as all of them. Compared as instants: an offset in the text
-      // makes a later string an earlier moment.
-      if (Date.parse(imported.createdAt) < Date.parse(here.createdAt)) {
-        madeOn.set(here.id, imported.createdAt)
-      }
+      join(imported, here)
+      joinedByName += 1
     } else newActivities.push(imported)
   }
   const keptActivities = existingActivities.map((a) =>
@@ -764,7 +805,7 @@ export function mergeData(
   return {
     activities: [...keptActivities, ...newActivities],
     logs,
-    joinedByName: moved.size,
+    joinedByName,
     activitiesAdded: newActivities.length,
     entriesAdded: logs.length - existingLogs.length,
     notesAdded,
