@@ -32,7 +32,11 @@ export function ImportModal({ isOpen, onClose }: ImportModalProps) {
   const [problem, setProblem] = useState<ImportProblem | null>(null)
   const [showConfirm, setShowConfirm] = useState(false)
   // The copy offered before replacing (#219): not asked yet, being saved, saved, or why not.
-  const [copy, setCopy] = useState<'none' | 'saving' | 'saved' | { failed: string }>('none')
+  // `asked` is the web: the browser was handed a download and nothing comes back to say
+  // whether it kept it, so the copy is not called saved and the button stays.
+  const [copy, setCopy] = useState<
+    'none' | 'saving' | 'saved' | { asked: string } | { failed: string }
+  >('none')
   const [isImporting, setIsImporting] = useState(false)
   const fileInputRef = useRef<HTMLInputElement>(null)
   const cancelRef = useRef<HTMLButtonElement>(null)
@@ -152,18 +156,20 @@ export function ImportModal({ isOpen, onClose }: ImportModalProps) {
   // The same save as Export > JSON: the same file, under the same name, through the same
   // picker. Not required: replacing works without it, as it always did.
   const handleSaveCopy = async () => {
-    // The button is disabled while it saves and gone once it has: the focus would be lost
-    // with it. It waits on Cancel and not on Replace all, so one Enter too many replaces
+    // The button is disabled while it saves and gone once a save window has saved it (on
+    // the web it stays): the focus would be lost with it. It waits on Cancel and not on Replace all, so one Enter too many replaces
     // nothing.
     cancelRef.current?.focus()
     setCopy('saving')
     try {
-      const result = await saveTextFile(
-        exportToJSON(activities, logs),
-        generateExportFilename('json'),
-        'application/json'
-      )
-      setCopy(result.saved ? 'saved' : 'none')
+      const name = generateExportFilename('json')
+      const result = await saveTextFile(exportToJSON(activities, logs), name, 'application/json')
+      // Saved only when a save window chose where. A download is the browser's to finish or
+      // to drop, refused or blocked as well, and nothing comes back to say which: said as
+      // the rescue screen says it (src/lib/rescueCopy.ts).
+      if (!result.saved) setCopy('none')
+      else if (result.viaDialog) setCopy('saved')
+      else setCopy({ asked: name })
     } catch (failure) {
       setCopy({ failed: failure instanceof Error ? failure.message : String(failure) })
     }
@@ -565,9 +571,14 @@ export function ImportModal({ isOpen, onClose }: ImportModalProps) {
                   Saved a copy.
                 </>
               )}
+              {typeof copy === 'object' && 'asked' in copy && (
+                <span className="font-normal text-gray-600">
+                  Your browser was asked to save a copy as {copy.asked}.
+                </span>
+              )}
             </p>
             <p role="alert" className="text-sm text-red-700 empty:hidden [&:not(:empty)]:mt-2">
-              {typeof copy === 'object' ? copy.failed : null}
+              {typeof copy === 'object' && 'failed' in copy ? copy.failed : null}
             </p>
           </div>
         )}
