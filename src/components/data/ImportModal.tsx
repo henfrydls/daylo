@@ -32,7 +32,11 @@ export function ImportModal({ isOpen, onClose }: ImportModalProps) {
   const [problem, setProblem] = useState<ImportProblem | null>(null)
   const [showConfirm, setShowConfirm] = useState(false)
   // The copy offered before replacing (#219): not asked yet, being saved, saved, or why not.
-  const [copy, setCopy] = useState<'none' | 'saving' | 'saved' | { failed: string }>('none')
+  // `asked` is the web: the browser was handed a download and nothing comes back to say
+  // whether it kept it, so the copy is not called saved and the button stays.
+  const [copy, setCopy] = useState<
+    'none' | 'saving' | 'saved' | { asked: string } | { failed: string }
+  >('none')
   const [isImporting, setIsImporting] = useState(false)
   const fileInputRef = useRef<HTMLInputElement>(null)
   const cancelRef = useRef<HTMLButtonElement>(null)
@@ -152,18 +156,20 @@ export function ImportModal({ isOpen, onClose }: ImportModalProps) {
   // The same save as Export > JSON: the same file, under the same name, through the same
   // picker. Not required: replacing works without it, as it always did.
   const handleSaveCopy = async () => {
-    // The button is disabled while it saves and gone once it has: the focus would be lost
-    // with it. It waits on Cancel and not on Replace all, so one Enter too many replaces
-    // nothing.
+    // The button is disabled while it saves and gone once a save window has saved it (on
+    // the web it stays): the focus would be lost with it. It waits on Cancel and not on
+    // Replace all, so one Enter too many replaces nothing.
     cancelRef.current?.focus()
     setCopy('saving')
     try {
-      const result = await saveTextFile(
-        exportToJSON(activities, logs),
-        generateExportFilename('json'),
-        'application/json'
-      )
-      setCopy(result.saved ? 'saved' : 'none')
+      const name = generateExportFilename('json')
+      const result = await saveTextFile(exportToJSON(activities, logs), name, 'application/json')
+      // Saved only when a save window chose where. A download is the browser's to finish or
+      // to drop, refused or blocked as well, and nothing comes back to say which: said as
+      // the rescue screen says it (src/lib/rescueCopy.ts).
+      if (!result.saved) setCopy('none')
+      else if (result.viaDialog) setCopy('saved')
+      else setCopy({ asked: name })
     } catch (failure) {
       setCopy({ failed: failure instanceof Error ? failure.message : String(failure) })
     }
@@ -235,24 +241,25 @@ export function ImportModal({ isOpen, onClose }: ImportModalProps) {
         `${joinedByName} of these have the same name as ones you already have. Their entries will be added to yours.`
       )
     }
-    said.push(
-      notesAdded > 0
-        ? 'Entries already here stay, and notes from the file are added to them.'
-        : 'Entries already here stay as they are.'
-    )
+    // Days, not entries: a note from the file may be joined to an entry here, so "entries
+    // stay as they are" would not be true. Notes are not named at all: no screen in Daylo
+    // shows one, and a question should not promise what nobody can find (review of 1.6.6).
+    said.push('Days you already have stay as they are.')
     // Never in a backup Daylo wrote: no screen writes a note that long. Said all the same,
     // so that nothing is left out without a word.
     const tooLong =
       notesTooLong > 0
-        ? `${count(notesTooLong, 'note', 'notes')} from the file would make an entry too long to import again, and ${notesTooLong === 1 ? 'is' : 'are'} left out.`
+        ? `${count(notesTooLong, 'note', 'notes')} in the file ${notesTooLong === 1 ? 'is' : 'are'} too long to add, and ${notesTooLong === 1 ? 'is' : 'are'} left out.`
         : null
     if (tooLong) said.push(tooLong)
     // Nothing new: saying the file's count would promise what does not happen, as it did
     // for a file imported a second time. A note left out is still said.
     if (activitiesAdded === 0 && entriesAdded === 0) {
-      if (notesAdded > 0) {
-        const added = 'Entries already here stay, and notes from the file are added to them.'
-        return tooLong ? [added, tooLong] : [added]
+      // "Everything is already here" is not true of a note that is not, nor of a file with
+      // no entry at all: there, what is so is that no entry is new.
+      if (notesAdded > 0 || parsedData.logs.length === 0) {
+        const none = 'There are no new entries in this file.'
+        return tooLong ? [none, tooLong] : [none]
       }
       if (tooLong) return ['Nothing new will be added from this file.', tooLong]
       return ['Everything in this file is already here.']
@@ -565,9 +572,14 @@ export function ImportModal({ isOpen, onClose }: ImportModalProps) {
                   Saved a copy.
                 </>
               )}
+              {typeof copy === 'object' && 'asked' in copy && (
+                <span className="font-normal text-gray-600">
+                  Your browser was asked to save a copy as {copy.asked}.
+                </span>
+              )}
             </p>
             <p role="alert" className="text-sm text-red-700 empty:hidden [&:not(:empty)]:mt-2">
-              {typeof copy === 'object' ? copy.failed : null}
+              {typeof copy === 'object' && 'failed' in copy ? copy.failed : null}
             </p>
           </div>
         )}

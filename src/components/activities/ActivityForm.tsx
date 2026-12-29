@@ -5,6 +5,7 @@ import { useCalendarStore } from '../../store'
 import { useToday } from '../../lib/today'
 import type { Activity } from '../../types'
 import { LONGEST_NAME } from '../../lib/limits'
+import { isValidDateFormat } from '../../lib/recordShape'
 
 interface ActivityFormProps {
   isOpen: boolean
@@ -86,11 +87,16 @@ export const ActivityForm = memo(function ActivityForm({
   const toggleLog = useCalendarStore((state) => state.toggleLog)
 
   const isEditing = Boolean(activity)
+  // The date field can be emptied (Chrome and Android put a button for it) or given a year
+  // typed as 26 or with five digits. None of those is a day Daylo can keep, and a log on
+  // one used to stop Daylo from opening its data, so the form waits for a real one. The
+  // same rule a stored log is read with.
+  const dateIsWrong = !isEditing && logForDate && !isValidDateFormat(selectedDate)
 
   const handleSubmit = useCallback(
     (e: React.FormEvent): void => {
       e.preventDefault()
-      if (!name.trim()) return
+      if (!name.trim() || dateIsWrong) return
 
       if (isEditing && activity) {
         updateActivity(activity.id, { name: name.trim(), color })
@@ -117,6 +123,7 @@ export const ActivityForm = memo(function ActivityForm({
     },
     [
       name,
+      dateIsWrong,
       color,
       pickedColor,
       isEditing,
@@ -152,7 +159,7 @@ export const ActivityForm = memo(function ActivityForm({
           <Button
             type="submit"
             form={FORM_ID}
-            disabled={!name.trim()}
+            disabled={!name.trim() || dateIsWrong}
             data-testid="activity-form-submit"
           >
             {/* A day after today is not logged (#211), so the button does not say Log. */}
@@ -240,9 +247,21 @@ export const ActivityForm = memo(function ActivityForm({
                   type="date"
                   value={selectedDate}
                   onChange={(e) => setSelectedDate(e.target.value)}
+                  required
+                  aria-invalid={dateIsWrong}
+                  aria-describedby={dateIsWrong ? 'selected-date-problem' : undefined}
                   className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-transparent min-h-[44px] sm:min-h-0"
                   data-testid="selected-date-input"
                 />
+                {dateIsWrong && (
+                  <p
+                    id="selected-date-problem"
+                    className="mt-1 text-sm text-red-600"
+                    data-testid="selected-date-problem"
+                  >
+                    Pick a date to log it on, or untick the box.
+                  </p>
+                )}
               </div>
             )}
           </div>

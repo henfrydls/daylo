@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { ImportModal } from './ImportModal'
 import { useCalendarStore } from '../../store'
@@ -50,16 +50,16 @@ describe('what the merge says before it is confirmed (#195)', () => {
     })
   })
 
-  it('says entries already here stay as they are, when nothing joins and no note is added', async () => {
+  it('says the days already here stay as they are, when nothing joins and no note is added', async () => {
     await askToMerge(file([activity('b1', 'Walk')], [entry('b1-1', 'b1', '2026-09-10')]))
-    expect(await screen.findByText('Entries already here stay as they are.')).toBeInTheDocument()
+    expect(await screen.findByText('Days you already have stay as they are.')).toBeInTheDocument()
   })
 
   it('says one has the name of one already here, and its entries go to it', async () => {
     await askToMerge(file([activity('old-read', 'read')], [entry('o1', 'old-read', '2026-09-10')]))
     expect(
       await screen.findByText(
-        '1 of these has the same name as one you already have. Its entries will be added to yours. Entries already here stay as they are.'
+        '1 of these has the same name as one you already have. Its entries will be added to yours. Days you already have stay as they are.'
       )
     ).toBeInTheDocument()
   })
@@ -78,21 +78,21 @@ describe('what the merge says before it is confirmed (#195)', () => {
     ).toBeInTheDocument()
   })
 
-  // Joined, with no day of their own that is not here: nothing goes in, and that is said.
-  it('says everything is already here when the joined ones bring no new entry', async () => {
+  // Joined, with no entry at all in the file: "everything is already here" would be true of
+  // nothing, so it says what is so (review of 1.6.6).
+  it('says there are no new entries when the file has none', async () => {
     await askToMerge(file([activity('old-read', 'Read'), activity('old-gym', 'Gym')], []))
-    expect(await screen.findByText('Everything in this file is already here.')).toBeInTheDocument()
+    expect(await screen.findByText('There are no new entries in this file.')).toBeInTheDocument()
   })
 
-  it('says notes from the file are added, only when one is', async () => {
+  // No screen in Daylo shows a note, so the question does not promise any (review of 1.6.6).
+  it('does not name notes, which nothing in Daylo shows', async () => {
     await askToMerge(
       file([activity('old-read', 'Read')], [entry('o1', 'old-read', '2026-09-01', 'Chapter 3')])
     )
-    expect(
-      await screen.findByText(
-        /Entries already here stay, and notes from the file are added to them\.$/
-      )
-    ).toBeInTheDocument()
+    const dialog = await screen.findByRole('alertdialog')
+    expect(within(dialog).getByText('There are no new entries in this file.')).toBeInTheDocument()
+    expect(dialog.textContent).not.toMatch(/note/i)
   })
 
   it('merges what it said, through the store', async () => {

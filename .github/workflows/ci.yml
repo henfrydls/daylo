@@ -11,6 +11,15 @@ on:
   pull_request:
     branches: [main, develop, 'product/**']
 
+# A new push to a pull request makes the run for its previous commit pointless, and that
+# run still waits for a macOS machine that GitHub is short of: three of them queued on one
+# branch in a day, each holding the place of the one that mattered. Only pull requests are
+# grouped, by number. A push to main is grouped by its own run id, a group of one, so main
+# never cancels anything. Tags are release.yml and promote.yml, which this file is not.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 env:
   CARGO_TERM_COLOR: always
 
@@ -172,6 +181,15 @@ jobs:
       # a check people learn to merge past.
       - name: The release note is this version's
         run: node scripts/check-release-note.js
+
+      # The drawn what's new is picked by the app's own version, from one file named after
+      # it in src/whatsNew/scenes/. A version whose file was never written draws nothing,
+      # and one that still holds the last version's would ship an old drawing as what it
+      # brings. Same rule as the step above, with its functions: it only speaks while
+      # package.json is ahead of the newest tag, and then asks for exactly one file, this
+      # version's (with nothing to draw, it exports an empty list).
+      - name: The drawn what's new is this version's
+        run: node scripts/check-whats-new.js
 
 
   # Android is the only platform whose build was never checked on a pull request: the APK

@@ -140,3 +140,14 @@ it('writes the month names once, above the first row', () => {
   expect(screen.getAllByText('Jan')).toHaveLength(1)
   expect(within(row('Hiking')).getByText('Jan')).toBeInTheDocument()
 })
+
+// The days beside each row are those of the year in the grid next to them, as the row of
+// all activities below already counts. Days done in another year used to be added in.
+describe('the days beside each activity', () => {
+  it('are the days of the year on screen only', () => {
+    paint({ logs: [...LOGS, log('a1', '2025-06-01'), log('a1', '2025-06-02')] })
+
+    expect(row('Hiking')).toHaveTextContent(/3 days/)
+    expect(row('Walk')).toHaveTextContent(/(?<!\d)1 day(?!s)/)
+  })
+})

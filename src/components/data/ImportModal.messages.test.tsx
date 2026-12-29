@@ -89,7 +89,7 @@ describe('the question before merging', () => {
     expect(within(dialog).getByRole('heading')).toHaveTextContent('Import this backup?')
     expect(paragraphs(dialog)).toEqual([
       '2 activities and 3 entries will be added to what is here.',
-      'Entries already here stay as they are.',
+      'Days you already have stay as they are.',
     ])
     expect(within(dialog).getByRole('button', { name: 'Import' })).toBeInTheDocument()
   })
@@ -123,7 +123,7 @@ describe('the question before replacing', () => {
 
 describe('saving a copy of what is here first', () => {
   it('saves what is here, as Export saves a JSON backup, and says so', async () => {
-    saveTextFile.mockResolvedValue({ saved: true })
+    saveTextFile.mockResolvedValue({ saved: true, viaDialog: true })
     const dialog = await askTo('replace')
     await userEvent.click(
       within(dialog).getByRole('button', { name: 'Save a copy of what is here first' })
@@ -141,6 +141,26 @@ describe('saving a copy of what is here first', () => {
     expect(within(dialog).getByRole('button', { name: 'Replace all' })).toBeInTheDocument()
     // Nothing was replaced by saving.
     expect(useCalendarStore.getState().activities.map((a) => a.id)).toEqual(['a1'])
+  })
+
+  // On the web the browser is asked for a download, and nothing comes back to say whether
+  // it kept it: a download refused or blocked looks the same. So it says what Daylo knows,
+  // as the rescue screen does, and the button stays for another go.
+  it('on the web, says the browser was asked, and keeps the button', async () => {
+    saveTextFile.mockResolvedValue({ saved: true, viaDialog: false })
+    const dialog = await askTo('replace')
+    const status = within(dialog).getByRole('status')
+    await userEvent.click(within(dialog).getByRole('button', { name: /Save a copy/ }))
+
+    await waitFor(() =>
+      expect(status).toHaveTextContent(
+        /^Your browser was asked to save a copy as daylo-backup-\d{4}-\d{2}-\d{2}\.json\.$/
+      )
+    )
+    expect(within(dialog).queryByText('Saved a copy.')).not.toBeInTheDocument()
+    expect(
+      within(dialog).getByRole('button', { name: 'Save a copy of what is here first' })
+    ).toBeEnabled()
   })
 
   it('stays as it was when the picker is cancelled', async () => {
@@ -168,7 +188,7 @@ describe('saving a copy of what is here first', () => {
   })
 
   it('is offered again the next time, not left saying it saved', async () => {
-    saveTextFile.mockResolvedValue({ saved: true })
+    saveTextFile.mockResolvedValue({ saved: true, viaDialog: true })
     let dialog = await askTo('replace')
     await userEvent.click(within(dialog).getByRole('button', { name: /Save a copy/ }))
     await within(dialog).findByText('Saved a copy.')
@@ -261,7 +281,7 @@ describe('how many the merge says it adds', () => {
     const dialog = await askTo('merge')
     expect(paragraphs(dialog)).toEqual([
       '3 entries in this file are new and will be added to what is here.',
-      '2 of these have the same name as ones you already have. Their entries will be added to yours. Entries already here stay as they are.',
+      '2 of these have the same name as ones you already have. Their entries will be added to yours. Days you already have stay as they are.',
     ])
   })
 
@@ -286,9 +306,7 @@ describe('how many the merge says it adds', () => {
       [{ ...entry('x1', 'b1', '2026-09-10'), notes: 'Long one' }]
     )
     const dialog = await askTo('merge', withNote)
-    expect(paragraphs(dialog)).toEqual([
-      'Entries already here stay, and notes from the file are added to them.',
-    ])
+    expect(paragraphs(dialog)).toEqual(['There are no new entries in this file.'])
   })
 })
 
@@ -297,7 +315,7 @@ describe('how many the merge says it adds', () => {
 // Replace all, so one Enter too many replaces nothing.
 describe('saving the copy, without a mouse', () => {
   it('leaves the focus on Cancel and says it saved, as a status', async () => {
-    saveTextFile.mockResolvedValue({ saved: true })
+    saveTextFile.mockResolvedValue({ saved: true, viaDialog: true })
     const dialog = await askTo('replace')
     const status = within(dialog).getByRole('status')
     expect(status).toHaveTextContent('')
@@ -329,7 +347,7 @@ describe('a note too long to add, when nothing else is new', () => {
     const dialog = await askTo('merge', withNote('Another note'))
     expect(paragraphs(dialog)).toEqual([
       'Nothing new will be added from this file.',
-      '1 note from the file would make an entry too long to import again, and is left out.',
+      '1 note in the file is too long to add, and is left out.',
     ])
   })
 
@@ -347,8 +365,8 @@ describe('a note too long to add, when nothing else is new', () => {
     )
     const dialog = await askTo('merge', file)
     expect(paragraphs(dialog)).toEqual([
-      'Entries already here stay, and notes from the file are added to them.',
-      '1 note from the file would make an entry too long to import again, and is left out.',
+      'There are no new entries in this file.',
+      '1 note in the file is too long to add, and is left out.',
     ])
   })
 })

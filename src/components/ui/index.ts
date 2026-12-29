@@ -16,6 +16,7 @@ export {
   BellIcon,
   BroadcastIcon,
   CheckCircleIcon,
+  MegaphoneIcon,
   CheckIcon,
   ChevronLeftIcon,
   ChevronRightIcon,

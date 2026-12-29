@@ -365,6 +365,21 @@
   animation: check-bounce 150ms var(--ease-standard);
 }
 
+/* The fade over the bottom edge of a question that scrolls (ConfirmDialog): more of it waits
+   below. In forced colors (Windows' high contrast) a gradient is not drawn as one, and what
+   is left would only stand over the text, so it is not drawn at all; the system's own
+   scrollbar says there is more. */
+.more-below {
+  /* Short, and white at 60% where it starts: the half line under it still reads as text
+     that goes on. */
+  background-image: linear-gradient(to top, rgb(255 255 255 / 0.6), rgb(255 255 255 / 0));
+}
+@media (forced-colors: active) {
+  .more-below {
+    display: none;
+  }
+}
+
 /* Someone who asked their system for less movement gets the colour change and nothing
    else. The class stays on the element; only the movement goes. */
 @media (prefers-reduced-motion: reduce) {
@@ -523,3 +538,110 @@ body {
 .ripple-container:active::after {
   animation: ripple 400ms var(--ease-standard) forwards;
 }
+
+/*
+ * The what's new pill's signal (NoticePill, the visual what's new). A fixed halo is what
+ * tells it apart standing still; two waves go out at the start of each visit and stop, so
+ * nothing pulses for ever. A wave is a ring that grows and fades: transform and opacity
+ * only. With reduced motion there are no waves, and the halo stays.
+ */
+.news-signal {
+  position: relative;
+  box-shadow: 0 0 0 4px rgb(0 188 125 / 0.24);
+  --news-wave-x: 1.1;
+}
+@media (min-width: 1024px) {
+  .news-signal {
+    --news-wave-x: 1.07;
+  }
+}
+.news-signal.news-signal-alone {
+  --news-wave-x: 1.3;
+}
+.news-signal::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: 0 0 0 5px rgb(0 188 125 / 0.55);
+  opacity: 0;
+  pointer-events: none;
+  animation: news-wave 1500ms cubic-bezier(0.2, 0, 0.2, 1) 900ms 2;
+}
+@keyframes news-wave {
+  0% {
+    opacity: 0.9;
+    transform: scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(var(--news-wave-x), 1.3);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .news-signal::after {
+    animation: none;
+  }
+}
+
+/* ==== What is new, drawn (src/whatsNew): the sheet's Play again, and the ring ====
+   Only transform and opacity move, so the WebViews composite them without repainting.
+   The pill's halo and waves are elsewhere. */
+
+/* Play again arrives once the drawing has ended, fading in. */
+.news-replay-in {
+  animation: news-fade-in 250ms ease-out both;
+}
+
+@keyframes news-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+/* The ring around what is new (NewHere, HereRing): two pulses, and gone. It covers its
+   nearest positioned ancestor, a little wider than the row. */
+.news-ring {
+  position: absolute;
+  inset: 2px -8px;
+  border-radius: 12px;
+  border: 2px solid var(--color-emerald-500);
+  pointer-events: none;
+  opacity: 0;
+  animation: news-here 1100ms ease-out 250ms 2 both;
+}
+
+@keyframes news-here {
+  0% {
+    opacity: 0;
+    transform: scale(0.985);
+  }
+  25% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  70% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+/* With less movement asked for: nothing moves. The ring stands still and NewHere takes it
+   away after 2.4 s; Play again is not offered at all. */
+@media (prefers-reduced-motion: reduce) {
+  .news-replay-in,
+  .news-ring {
+    animation: none;
+  }
+
+  .news-ring {
+    opacity: 1;
+  }
+}
+
+/* ==== End of what is new, drawn ==== */

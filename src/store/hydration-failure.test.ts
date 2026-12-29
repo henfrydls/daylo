@@ -315,7 +315,6 @@ describe('a stored value that will not open', () => {
         'a log whose completed is a string',
         { activities: [whole], logs: [{ ...log, completed: 'yes' }] },
       ],
-      ['a log whose date is a number', { activities: [whole], logs: [{ ...log, date: 20261101 }] }],
       ['a log whose note is a number', { activities: [whole], logs: [{ ...log, notes: 7 }] }],
       ['a reminder hour that is a string', { activities: [whole], logs: [], reminderHour: '21' }],
       ['a year mode it does not know', { activities: [whole], logs: [], yearMode: 'grid' }],
@@ -336,12 +335,6 @@ describe('a stored value that will not open', () => {
       [
         'an activity updated on a day that is not a date',
         { activities: [{ ...whole, updatedAt: 'garbage' }], logs: [] },
-      ],
-      ['a log on an empty date', { activities: [whole], logs: [{ ...log, date: '' }] }],
-      ['a log on a date that is a word', { activities: [whole], logs: [{ ...log, date: 'x' }] }],
-      [
-        'a log on a day no calendar has',
-        { activities: [whole], logs: [{ ...log, date: '2026-02-30' }] },
       ],
       [
         'a log created on a day that is not a date',
@@ -364,6 +357,97 @@ describe('a stored value that will not open', () => {
       expect(useCalendarStore.getState()._hasHydrated).toBe(false)
       await settle()
       expect(localStorage.getItem(STORAGE_KEY)).toBe(stored)
+    })
+
+    /**
+     * A log on something that is not a day: an empty date, a year typed as 26 or with
+     * five digits. The form wrote these from 1.6.0 on (Also log for a date, with the field
+     * emptied or mistyped), and one of them used to send the whole state to the rescue
+     * screen. It is a tick on no day, so nothing can be drawn for it and nothing tells
+     * which day it was meant for: that log is dropped, every other record opens, and the
+     * next write leaves it off the disk.
+     */
+    it.each([
+      ['an empty date', ''],
+      ['a year typed as 26', '0026-12-29'],
+      ['a year with five digits', '12026-12-29'],
+      ['a word', 'x'],
+      ['a day no calendar has', '2026-02-30'],
+      ['a number', 20261101],
+    ])('opens a state with a log on %s, without that log', async (_, date) => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+      const kept = { ...log, id: 'm', date: '2026-11-02' }
+      localStorage.setItem(
+        STORAGE_KEY,
+        JSON.stringify({
+          state: { activities: [whole], logs: [log, { ...log, id: 'bad', date }, kept] },
+          version: 0,
+        })
+      )
+
+      await useCalendarStore.persist.rehydrate()
+
+      expect(useRescueStore.getState().failure).toBeNull()
+      expect(useCalendarStore.getState()._hasHydrated).toBe(true)
+      expect(useCalendarStore.getState().activities).toEqual([whole])
+      expect(useCalendarStore.getState().logs).toEqual([log, kept])
+      expect(warn.mock.calls.join(' ')).toContain('logs[1]')
+      await settle()
+      expect(JSON.parse(localStorage.getItem(STORAGE_KEY)!).state.logs).toEqual([log, kept])
+    })
+
+    // Only that log goes. Everything else on the disk is written back exactly as it was: the
+    // state the store writes, with that one log left out, byte for byte.
+    it('writes back everything else exactly as it was', async () => {
+      vi.spyOn(console, 'warn').mockImplementation(() => {})
+      const { partialize } = useCalendarStore.persist.getOptions()
+      const written = partialize!(useCalendarStore.getInitialState()) as Record<string, unknown>
+      const bad = { ...log, id: 'bad', date: '0026-12-29', notes: 'mistyped' }
+      const kept = { ...log, id: 'm', date: '2026-11-02', notes: 'Rain' }
+      const stateWith = (logs: unknown[]) => ({
+        ...written,
+        activities: [whole, { ...whole, id: 'b', name: 'Read' }],
+        logs,
+        yearMode: 'byActivity',
+        reminderEnabled: true,
+        reminderHour: 7,
+        reminderMinute: 45,
+        reminderTimeChosen: true,
+        reminderOffered: true,
+        firstOpenedAt: '2026-10-01',
+        firstDayKept: '2026-10-01',
+        feedbackInviteSeen: true,
+        checkinEnabled: false,
+        lastVersionRan: '1.6.5',
+      })
+      const original = JSON.stringify({ state: stateWith([log, bad, kept]), version: 0 })
+      const withoutIt = JSON.stringify({ state: stateWith([log, kept]), version: 0 })
+      localStorage.setItem(STORAGE_KEY, original)
+
+      await useCalendarStore.persist.rehydrate()
+      expect(useRescueStore.getState().failure).toBeNull()
+      // The first write after opening. To the year already on screen: every set is written,
+      // and nothing is left changed for the tests after this one.
+      useCalendarStore.getState().setSelectedYear(useCalendarStore.getState().selectedYear)
+      await settle()
+
+      expect(localStorage.getItem(STORAGE_KEY)).toBe(withoutIt)
+    })
+
+    // Only the date: a log that is wrong anywhere else still goes to the rescue screen. A
+    // good date with a field after it broken is in the list above (completed, notes,
+    // createdAt); this is a log broken before its date, whose date is also empty.
+    it('still refuses a log whose id is wrong, even on no day', async () => {
+      vi.spyOn(console, 'warn').mockImplementation(() => {})
+      const stored = JSON.stringify({
+        state: { activities: [whole], logs: [{ ...log, date: '', completed: true, id: 7 }] },
+        version: 0,
+      })
+      localStorage.setItem(STORAGE_KEY, stored)
+
+      await useCalendarStore.persist.rehydrate()
+
+      expect(useRescueStore.getState().failure).toEqual({ reason: 'unreadable', raw: stored })
     })
 
     /**
@@ -461,7 +545,7 @@ describe('a stored value that will not open', () => {
         await useCalendarStore.persist.rehydrate()
         const refused = useRescueStore.getState().failure !== null
         const asDefault =
-          (LOOKS as readonly string[]).includes(field) &&
+          [...LOOKS, 'news'].includes(field) &&
           !refused &&
           (useCalendarStore.getState() as unknown as Record<string, unknown>)[field] ===
             (useCalendarStore.getInitialState() as unknown as Record<string, unknown>)[field]
@@ -480,7 +564,7 @@ describe('a stored value that will not open', () => {
       localStorage.setItem(
         STORAGE_KEY,
         JSON.stringify({
-          state: { activities: [whole], logs: [log, { ...log, id: 'm', date: 'x' }] },
+          state: { activities: [whole], logs: [log, { ...log, id: 'm', completed: 'yes' }] },
           version: 0,
         })
       )
@@ -488,7 +572,7 @@ describe('a stored value that will not open', () => {
       await useCalendarStore.persist.rehydrate()
 
       expect(warn).toHaveBeenCalledTimes(1)
-      expect(warn.mock.calls[0].join(' ')).toContain('logs[1].date')
+      expect(warn.mock.calls[0].join(' ')).toContain('logs[1].completed')
     })
 
     /**

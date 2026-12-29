@@ -6,6 +6,7 @@ export interface ActivitySummary {
   activity: Activity
   /** The days it was actually done, as yyyy-MM-dd. */
   done: Set<string>
+  /** The days done in `year`: what is said beside the one year's grid or strip. */
   days: number
   streak: number
 }
@@ -16,11 +17,17 @@ export interface ActivitySummary {
  * Only completed logs count. An unticked log is a day somebody left a note on, which
  * toggleLog keeps on purpose, and treating it as done would inflate every figure that
  * reads this.
+ *
+ * The count is of `year` only, the year on screen: it is said beside that year's grid, and
+ * counting every year put 13 days beside a year with 10 in it. The days drawn and the run
+ * are of every year: the phone's strip of weeks can start in the year before, and a run
+ * through the new year is not cut in two.
  */
 export function summariseActivities(
   activities: Activity[],
   logs: ActivityLog[],
-  today: Date
+  today: Date,
+  year: number
 ): ActivitySummary[] {
   const doneByActivity = new Map<string, Set<string>>()
   for (const entry of logs) {
@@ -32,7 +39,10 @@ export function summariseActivities(
 
   return activities.map((activity) => {
     const done = doneByActivity.get(activity.id) ?? new Set<string>()
-    return { activity, done, days: done.size, streak: currentStreak(done, today) }
+    const inYear = `${year}-`
+    let days = 0
+    for (const date of done) if (date.startsWith(inYear)) days += 1
+    return { activity, done, days, streak: currentStreak(done, today) }
   })
 }
 

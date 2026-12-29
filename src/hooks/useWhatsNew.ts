@@ -1,73 +1,126 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useCalendarStore } from '../store'
 import { useSaveNotice } from '../store/saveNotice'
 import { isNewer } from '../lib/updater'
 import { justUpdated, RELEASE_IS_QUIET, RELEASE_NOTE, THIS_VERSION } from '../lib/whatsNew'
+import { newsPillDue, ownNews } from '../lib/news'
 
 /**
- * The pill that says what changed, in the first visit after an update (#194, #325).
+ * The pill that says what changed, after an update (#194, #325, and the visual what's new
+ * of 1.6.6). What it keeps is in the store's `news` (lib/news.ts).
  *
- * Decided once, when the stored state has been read, and then kept: the version is written
- * down as having run the moment the answer is known, so reading the store on every render
- * would take the pill away on the frame after it appeared.
- *
- * It is in the header for that visit only (the store's `_visit`, lib/notices.ts): it goes
- * when it is opened, or when the visit ends, opened or not. The next launch does not say it
- * again either.
+ * - It starts on the first launch after an update, with or without a habit: Settings marks
+ *   what is new in place even in a copy with none. A new installation has no news.
+ * - It is in the header until it is pressed, for up to three visits (the store's `_visit`,
+ *   the same visits as the update pill). Without an update offered, a visit counts at the
+ *   first press or key while the pill is in sight: a visit that starts by itself at midnight
+ *   with nobody there does not spend one.
+ * - With an update offered it has the first visit only, used or not. From the next one the
+ *   update pill has the header and this one is closed for good in this version, even if the
+ *   offer goes away after.
+ * - While an update is being taken, or the card that says a write failed is up, it is hidden:
+ *   it neither counts nor closes, and comes back after.
+ * - It needs a habit to be in the header, as before: the first day has its own door.
  */
 export interface WhatsNew {
   /** The pill is in the header. */
   up: boolean
-  /** It came up in this visit, opened or not: the update pill waits for the next one. */
+  /** It has been in the header in this visit: the update pill waits for the next one. */
   thisVisit: boolean
   version: string
   note: string
-  /** Opened: it leaves the header. */
+  /** Pressed: it leaves the header for good. */
   close: () => void
 }
 
-type State = 'unknown' | 'nothing' | { visit: number; opened: boolean }
+interface Around {
+  /** A newer version is offered, and its pill would be in the header. */
+  offer: boolean
+  /** An update is being taken: the card above the calendar says so, and this one hides. */
+  updating: boolean
+  hasActivities: boolean
+}
 
-export function useWhatsNew(): WhatsNew {
+export function useWhatsNew({ offer, updating, hasActivities }: Around): WhatsNew {
   const hasHydrated = useCalendarStore((s) => s._hasHydrated)
   const visit = useCalendarStore((s) => s._visit)
+  const stored = useCalendarStore((s) => s.news)
+  const countedIn = useCalendarStore((s) => s._newsCountedIn)
   const markVersionRan = useCalendarStore((s) => s.markVersionRan)
-  const [state, setState] = useState<State>('unknown')
+  const startNews = useCalendarStore((s) => s.startNews)
+  const countNewsVisit = useCalendarStore((s) => s.countNewsVisit)
+  const closeNews = useCalendarStore((s) => s.closeNews)
+  const saveNoticeShown = useSaveNotice((s) => s.shown)
+  const decided = useRef(false)
 
-  if (hasHydrated && state === 'unknown') {
-    const { _checkinStart, lastVersionRan, activities } = useCalendarStore.getState()
-    const due =
+  // Once the store is read: this version's news start if this launch is the first after an
+  // update, and the version is written down either way, so a new installation, or a version
+  // that ships in silence, is not told about itself on the next launch. Only ever upwards:
+  // going back to 1.6.3 for a while and then to 1.6.4 again must not tell 1.6.4's news twice.
+  useEffect(() => {
+    if (!hasHydrated || decided.current) return
+    decided.current = true
+    const { _checkinStart, lastVersionRan } = useCalendarStore.getState()
+    if (
       RELEASE_NOTE !== '' &&
       !RELEASE_IS_QUIET &&
-      // Not before the first habit exists: the first day has its own door in the calendar.
-      activities.length > 0 &&
-      // Not after a write has failed: the card that says so outranks everything, and
-      // closing it never brings something new up behind it.
-      !useSaveNotice.getState().shown &&
       justUpdated(_checkinStart, lastVersionRan, THIS_VERSION)
-    setState(due ? { visit, opened: false } : 'nothing')
-  }
-
-  // Written down whatever the answer, so a new installation, or a version that ships in
-  // silence, is not told about itself on the next launch either. Only ever upwards: going
-  // back to 1.6.3 for a while and then to 1.6.4 again must not tell 1.6.4's news twice.
-  useEffect(() => {
-    if (state === 'unknown') return
-    const { lastVersionRan } = useCalendarStore.getState()
+    ) {
+      startNews()
+    }
     if (lastVersionRan === null || isNewer(THIS_VERSION, lastVersionRan)) {
       markVersionRan(THIS_VERSION)
     }
-  }, [state, markVersionRan])
+  }, [hasHydrated, startNews, markVersionRan])
 
-  const close = useCallback(
-    () => setState((was) => (typeof was === 'object' ? { ...was, opened: true } : was)),
-    []
-  )
+  const own = ownNews(stored, THIS_VERSION)
+  // With an update offered, the first visit that counted was this pill's, and any later one
+  // belongs to the update pill.
+  const givenWay = own !== null && offer && own.visits > 0 && countedIn !== visit
+  const due =
+    own !== null &&
+    RELEASE_NOTE !== '' &&
+    !RELEASE_IS_QUIET &&
+    newsPillDue(own, countedIn, visit) &&
+    !givenWay
+  const hidden = updating || saveNoticeShown
+  const up = due && hasActivities && !hidden
 
-  const thisVisit = typeof state === 'object' && state.visit === visit
+  useEffect(() => {
+    if (givenWay && !updating) closeNews()
+  }, [givenWay, updating, closeNews])
+
+  // A visit counts with an offer as soon as the pill is in sight; without one, at the first
+  // press or key while it is.
+  const counted = countedIn === visit
+  useEffect(() => {
+    if (!up || counted) return
+    if (offer) {
+      countNewsVisit()
+      return
+    }
+    const used = () => countNewsVisit()
+    window.addEventListener('pointerdown', used, { capture: true, once: true })
+    window.addEventListener('keydown', used, { capture: true, once: true })
+    return () => {
+      window.removeEventListener('pointerdown', used, { capture: true })
+      window.removeEventListener('keydown', used, { capture: true })
+    }
+  }, [up, counted, offer, countNewsVisit])
+
+  // Which visit the pill was in the header in, so the update pill waits out that visit.
+  const [upIn, setUpIn] = useState<number | null>(null)
+  if (up && upIn !== visit) setUpIn(visit)
+
+  const close = useCallback(() => {
+    // The press is a use too: the visit counts before the pill closes.
+    countNewsVisit()
+    closeNews()
+  }, [countNewsVisit, closeNews])
+
   return {
-    up: thisVisit && !state.opened,
-    thisVisit,
+    up,
+    thisVisit: upIn === visit,
     version: THIS_VERSION,
     note: RELEASE_NOTE,
     close,

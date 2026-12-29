@@ -80,10 +80,12 @@ export const YearView = memo(function YearView({ onImport }: YearViewProps) {
     return map
   }, [yearDays, activities, logsByDate])
 
-  // Memoize completed logs count to avoid filtering in render
+  // The completions of the year on screen, beside its active days. It counted every year
+  // there is, so on the first of January it said 1 active day and 362 completions.
   const completedLogsCount = useMemo(() => {
-    return logs.filter((l) => l.completed).length
-  }, [logs])
+    const inYear = `${selectedYear}-`
+    return logs.filter((l) => l.completed && l.date.startsWith(inYear)).length
+  }, [logs, selectedYear])
 
   /** Days with at least one thing done. "Active" is the word the year summary uses. */
   const activeDays = useMemo(
@@ -116,8 +118,8 @@ export const YearView = memo(function YearView({ onImport }: YearViewProps) {
   }, [selectedYear, today])
 
   const activityRows = useMemo(
-    () => summariseActivities(activities, logs, stripEnd),
-    [activities, logs, stripEnd]
+    () => summariseActivities(activities, logs, stripEnd, selectedYear),
+    [activities, logs, stripEnd, selectedYear]
   )
 
   const handlePrevYear = useCallback(
@@ -473,7 +475,9 @@ export const YearView = memo(function YearView({ onImport }: YearViewProps) {
                 </div>
                 <div>
                   <span className="font-medium text-gray-700">{completedLogsCount}</span>{' '}
-                  {plural(completedLogsCount, 'completion', 'completions')} this year
+                  {plural(completedLogsCount, 'completion', 'completions')}{' '}
+                  {/* Another year is named, as Statistics names it. */}
+                  {selectedYear === today.getFullYear() ? 'this year' : `in ${selectedYear}`}
                 </div>
               </div>
               <div>

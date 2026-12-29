@@ -121,6 +121,38 @@ describe('YearView', () => {
     })
   })
 
+  // The summary under the year counts that year: from the first of January it said one
+  // active day beside every completion of the year before.
+  describe('the completions under the year', () => {
+    it('are those of the year on screen only', () => {
+      const logs: ActivityLog[] = [
+        { id: '1', activityId: 'a1', date: '2023-12-31', completed: true, createdAt: '2023' },
+        { id: '2', activityId: 'a1', date: '2024-01-01', completed: true, createdAt: '2024' },
+        { id: '3', activityId: 'a1', date: '2025-01-01', completed: true, createdAt: '2025' },
+      ]
+      useCalendarStore.setState({ activities: [AN_ACTIVITY], logs, selectedYear: 2024 })
+      render(<YearView />)
+
+      const summary = screen.getByText(/^completions? this year$/)
+      expect(summary.parentElement).toHaveTextContent('1 completion this year')
+    })
+
+    // Another year is named: "this year" over 2023's figure would say it is 2024's.
+    it('name the year when it is not this one', () => {
+      const logs: ActivityLog[] = [
+        { id: '1', activityId: 'a1', date: '2023-12-30', completed: true, createdAt: '2023' },
+        { id: '2', activityId: 'a1', date: '2023-12-31', completed: true, createdAt: '2023' },
+        { id: '3', activityId: 'a1', date: '2024-01-01', completed: true, createdAt: '2024' },
+      ]
+      useCalendarStore.setState({ activities: [AN_ACTIVITY], logs, selectedYear: 2023 })
+      render(<YearView />)
+
+      const summary = screen.getByText(/^completions? in 2023$/)
+      expect(summary.parentElement).toHaveTextContent('2 completions in 2023')
+      expect(screen.queryByText(/this year/)).not.toBeInTheDocument()
+    })
+  })
+
   describe('the first day', () => {
     const phone = () =>
       Object.defineProperty(window, 'matchMedia', {
@@ -991,6 +1023,35 @@ describe('YearView', () => {
       // the log four days earlier belongs to the one before it.
       expect(weeks[25]).toHaveAttribute('aria-label', 'Week of Dec 31: 0 of 7 days')
       expect(weeks[24]).toHaveAttribute('aria-label', 'Week of Dec 24: 1 of 7 days')
+    })
+
+    // The days beside a strip are those of the year being looked at, as everything else
+    // on the screen is.
+    it('counts beside a strip the days of the year being looked at', () => {
+      useCalendarStore.setState({
+        activities: [
+          {
+            id: 'a1',
+            name: 'Hiking',
+            color: '#8B5CF6',
+            createdAt: '2023-01-01',
+            updatedAt: '2023-01-01',
+          },
+        ],
+        logs: ['2023-12-27', '2024-01-03', '2024-01-04'].map((date) => ({
+          id: date,
+          activityId: 'a1',
+          date,
+          completed: true,
+          createdAt: date,
+        })),
+        selectedYear: 2023,
+      })
+      render(<YearView />)
+
+      fireEvent.click(screen.getByRole('button', { name: 'By activity' }))
+
+      expect(screen.getByTestId('strip-Hiking')).toHaveTextContent(/(?<!\d)1 day(?!s)/)
     })
 
     // The desktop grid is 365 buttons. Rendering it behind a phone layout would cost that

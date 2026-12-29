@@ -3,9 +3,18 @@ import { persist, createJSONStorage, type StateStorage } from 'zustand/middlewar
 import type { Activity, ActivityLog } from '../types'
 import type { Notice } from '../lib/notices'
 import { countVisit, spendVisits } from '../lib/updatePill'
+import {
+  closeNews as closeNewsOf,
+  countNewsVisit as countVisitOfNews,
+  keptNews,
+  ownNews,
+  seeNews as seeNewsOf,
+  startNews as startNewsFor,
+} from '../lib/news'
+import { THIS_VERSION } from '../lib/whatsNew'
 import { formatDate, generateId, parseDateString } from '../lib/dates'
 import { DEFAULT_DONE_COLOR, firstFreeColor } from '../lib/colors'
-import { activityFault, isPlainObject, logFault } from '../lib/recordShape'
+import { activityFault, isPlainObject, isValidDateFormat, logFault } from '../lib/recordShape'
 import { earliest, oldestDone } from '../lib/firstDay'
 import { mergeData } from '../lib/dataExport'
 import { todayShown } from '../lib/today'
@@ -85,7 +94,8 @@ export const LOOKS = ['doneColor', 'activitiesButton', 'weekStart'] as const
  *
  * - `activities` and `logs`, when present, are arrays, and every row passes activityFault
  *   or logFault (src/lib/recordShape.ts), the rules an import shares. Not the import's
- *   extra limits: a copy may hold what Daylo itself wrote and an import would refuse.
+ *   extra limits: a copy may hold what Daylo itself wrote and an import would refuse. A
+ *   log whose first fault is its date never gets here: merge drops it before asking.
  * - `reminderHour` is a whole hour, 0 to 23, and `reminderMinute` 0 to 59: they go to the
  *   notification plugin as they are.
  * - Every other field this build writes holds the type of its default, or null where
@@ -570,6 +580,11 @@ interface CalendarState {
    */
   _updateNoticeCountedIn: number | null
   /**
+   * The visit the what's new pill's count last went up in, or null. Not persisted: see
+   * lib/news.ts.
+   */
+  _newsCountedIn: number | null
+  /**
    * What the stored state says about the check-in, decided once while hydrating and not
    * persisted:
    *
@@ -603,6 +618,13 @@ interface CalendarState {
    * copy that has just been updated from one that is simply being opened again (#194).
    */
   lastVersionRan: string | null
+  /**
+   * What the visual what's new keeps here (lib/news.ts): the version it counts, the visits
+   * its pill has had, whether that pill is closed, and the marks in place already seen.
+   * Persisted. Typed as unknown on purpose: news from a newer version than this one is kept
+   * and written back as it is, whatever it holds. Read it through ownNews(). Never sent.
+   */
+  news: unknown
   /**
    * Whether Daylo asks GitHub about newer versions. On by default, and that default is
    * the decision: the alternative needed a line offering to turn it on, which is the kind
@@ -684,6 +706,14 @@ interface CalendarState {
   spendUpdateNotice: (version: string) => void
   /** This version has run here (#194). */
   markVersionRan: (version: string) => void
+  /** The first launch after an update: this version's news start, unless they have. */
+  startNews: () => void
+  /** The what's new pill was in the header, and counted, in this visit. */
+  countNewsVisit: () => void
+  /** The what's new pill is closed for good in this version. */
+  closeNews: () => void
+  /** A mark in place was seen or used: it does not come back in this version. */
+  seeNews: (id: string) => void
   setUpdatesEnabled: (enabled: boolean) => void
   /** Takes this session's notice, if nobody has taken it. */
   claimOffer: (kind: Notice) => void
@@ -835,6 +865,7 @@ export const useCalendarStore = create<CalendarState>()(
       _offerThisSession: null,
       _visit: 0,
       _updateNoticeCountedIn: null,
+      _newsCountedIn: null,
       // Nothing stored is what a new installation looks like: merge is only called when
       // there is something to merge.
       _checkinStart: 'new',
@@ -842,6 +873,7 @@ export const useCalendarStore = create<CalendarState>()(
       updateNoticeSeenFor: null,
       updateNoticeVisits: 0,
       lastVersionRan: null,
+      news: null,
       updatesEnabled: true,
 
       setReminder: (enabled, hour, minute) =>
@@ -884,6 +916,33 @@ export const useCalendarStore = create<CalendarState>()(
 
       spendUpdateNotice: (version) => set(spendVisits(version)),
       markVersionRan: (version) => set({ lastVersionRan: version }),
+
+      startNews: () =>
+        set((state) => {
+          const news = startNewsFor(state.news, THIS_VERSION)
+          return news === state.news ? {} : { news }
+        }),
+
+      countNewsVisit: () =>
+        set((state) => {
+          const own = ownNews(state.news, THIS_VERSION)
+          const counted = own && countVisitOfNews(own, state._newsCountedIn, state._visit)
+          return counted ? { news: counted.news, _newsCountedIn: counted.countedIn } : {}
+        }),
+
+      closeNews: () =>
+        set((state) => {
+          const own = ownNews(state.news, THIS_VERSION)
+          return own && !own.done ? { news: closeNewsOf(own) } : {}
+        }),
+
+      seeNews: (id) =>
+        set((state) => {
+          const own = ownNews(state.news, THIS_VERSION)
+          if (!own) return {}
+          const seen = seeNewsOf(own, id)
+          return seen === own ? {} : { news: seen }
+        }),
 
       setUpdatesEnabled: (enabled) => set({ updatesEnabled: enabled }),
 
@@ -992,6 +1051,11 @@ export const useCalendarStore = create<CalendarState>()(
         // its box had moved. Compared as text: both are YYYY-MM-DD. Imports do not come
         // through here and keep such ticks.
         if (date > todayShown()) return
+        // Nor anything that is not a day Daylo can draw: an empty date field, a year typed
+        // as 26 or with five digits. Written, it stopped Daylo from opening its data the
+        // next time, because the same rule (isValidDateFormat) is what a stored log is
+        // read with.
+        if (!isValidDateFormat(date)) return
 
         // Whatever else this does, the session has now touched a day, and the invitation
         // needs that. Unticking counts too: the app was used either way.
@@ -1172,6 +1236,7 @@ export const useCalendarStore = create<CalendarState>()(
         updateNoticeSeenFor: state.updateNoticeSeenFor,
         updateNoticeVisits: state.updateNoticeVisits,
         lastVersionRan: state.lastVersionRan,
+        news: state.news,
         updatesEnabled: state.updatesEnabled,
       }),
       // The default merge would do, except that it cannot say whether a field was absent
@@ -1234,6 +1299,25 @@ export const useCalendarStore = create<CalendarState>()(
         for (const look of LOOKS) {
           if (look in stored && typeof stored[look] !== 'string') delete stored[look]
         }
+        // A log on something that is not a day: an empty date, a year typed as 26 or with
+        // five digits. The form let these through from 1.6.0 to 1.6.5 (Also log for a date,
+        // with the field emptied or mistyped), and one of them used to send everything to the
+        // rescue screen. It is a tick on no day: nothing can be drawn for it and nothing says
+        // which day it was meant for. So that one log is dropped and everything else opens;
+        // the next write leaves it off the disk. Only a fault in the date: a log wrong
+        // anywhere before it (id, activityId) or with a good date and something else wrong
+        // is still refused below.
+        if (Array.isArray(stored.logs)) {
+          const onNoDay = stored.logs.flatMap((row, index) =>
+            logFault(row) === 'date' ? [index] : []
+          )
+          if (onNoDay.length > 0) {
+            console.warn(
+              `[Daylo] left out ${onNoDay.length} stored log(s) on no day: logs[${onNoDay.join('], logs[')}]`
+            )
+            stored.logs = stored.logs.filter((_, index) => !onNoDay.includes(index))
+          }
+        }
         // The right keys holding values this build cannot draw (#276). Thrown for the same reason as
         // above: the rescue screen comes up, and nothing is set, so nothing is written.
         const wrong = wrongField(stored as Record<string, unknown>)
@@ -1241,6 +1325,11 @@ export const useCalendarStore = create<CalendarState>()(
           // The one line that says why somebody is looking at the rescue screen.
           console.warn(`[Daylo] could not open the stored data: ${wrong} is not what it should be`)
           throw new Error(`What is stored under ${STORAGE_KEY} cannot be read at ${wrong}`)
+        }
+        // The what's new kept here (lib/news.ts): a value this build cannot read opens as no
+        // news, never as the rescue screen, and one from a newer version is kept as it is.
+        if ('news' in stored) {
+          stored.news = keptNews(stored.news, THIS_VERSION)
         }
         return {
           ...current,
