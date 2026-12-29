@@ -208,7 +208,7 @@ describe('the pill that says what changed', () => {
     await settle()
     await userEvent.click(pill()!)
 
-    await userEvent.click(await screen.findByRole('button', { name: 'All changes' }))
+    await userEvent.click(await screen.findByRole('link', { name: 'All changes' }))
 
     await waitFor(() =>
       expect(invoked).toHaveBeenCalledWith('plugin:opener|open_url', {

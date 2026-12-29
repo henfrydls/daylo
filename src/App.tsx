@@ -57,6 +57,8 @@ import { UpdateSheet } from './components/updates/UpdateSheet'
 import { NoticePill } from './components/updates/NoticePill'
 import { WhatsNewSheet } from './components/updates/WhatsNewSheet'
 import { useWhatsNew } from './hooks/useWhatsNew'
+import { useLocal } from './whatsNew/useLocal'
+import type { NewsTarget } from './whatsNew/types'
 import { HeaderStreak } from './components/streak/HeaderStreak'
 import { sendComment, sendRating, sendShown } from './lib/feedback'
 import { FEEDBACK_MAILTO, openMailto, shouldInviteFeedback } from './lib/feedbackInvite'
@@ -206,7 +208,9 @@ function App() {
   const [isBottomSheetOpen, setIsBottomSheetOpen] = useState(false)
   // One surface for everything there is to decide, and one flag for it. Reminders first
   // when that is what was asked for, which is the only thing the menu still chooses.
-  const [settings, setSettings] = useState<'closed' | 'open' | 'reminders'>('closed')
+  // Where Settings opens: its top, the reminder (the menu's Daily reminder), or what a
+  // version made new (the what's new sheet's Show me).
+  const [settings, setSettings] = useState<'closed' | 'open' | 'reminders' | NewsTarget>('closed')
   // Whether somebody went looking for the question, and whether they have closed it. The
   // question's own number lives in the dialog, because it lives exactly as long as the
   // dialog does.
@@ -317,6 +321,8 @@ function App() {
     hasActivities,
   })
   const whatsNewPillUp = whatsNew.up
+  // What the drawn news may read of this device: nothing is asked and nothing is sent.
+  const local = useLocal()
   const updatePillUp = offer !== null && hasActivities && !whatsNew.thisVisit
   const countUpdateNoticeVisit = useCalendarStore((state) => state.countUpdateNoticeVisit)
   const pillVersion = updatePillUp ? offer.version : null
@@ -1144,7 +1150,10 @@ function App() {
             isOpen={whatsNewOpen}
             version={whatsNew.version}
             note={whatsNew.note}
+            local={local}
             onClose={() => setWhatsNewOpen(false)}
+            // Show me: Settings, open where the new thing is (Settings' `at`).
+            onShowMe={(target) => setSettings(target)}
             fallbackFocus={cornerOfTheHeader}
           />
 
@@ -1218,7 +1227,7 @@ function App() {
               question of their own. */}
           <Settings
             isOpen={settings !== 'closed'}
-            at={settings === 'reminders' ? 'reminders' : undefined}
+            at={settings === 'closed' || settings === 'open' ? undefined : settings}
             // Back to the corner that opened it, whichever entry was tapped: the entry the
             // tap focused is gone by the time Settings closes, and without this the focus
             // fell on <body> and a screen reader started again from the top.
@@ -1226,6 +1235,12 @@ function App() {
               onScreen('[data-testid="more-options"] > button, [data-testid="settings-button"]')
             }
             onClose={() => setSettings('closed')}
+            // About's What's new row opens the same sheet the pill does, over the page.
+            onWhatsNew={() => {
+              setSettings('closed')
+              if (whatsNew.up) whatsNew.close()
+              setWhatsNewOpen(true)
+            }}
             onExport={openExport}
             onImport={openImport}
             onFeedback={askForFeedback}
