@@ -1,5 +1,6 @@
 import { test, expect, type Page } from './test'
 import { daySheetTakesPresses } from './day-sheet-takes-presses'
+import { emulateTextZoom, zoomText } from './large-text'
 
 /**
  * The pills in the header (#325), in Chromium: a newer version ("Update", and from 1024px
@@ -143,12 +144,26 @@ const phoneRow = (page: Page) =>
     const [title, pillBox, chip, corner] = boxes
     const overlap = (a: DOMRect | null, b: DOMRect | null) =>
       a !== null && b !== null && a.right > b.left + 0.5
+    // Cut: the word or the icon reaching past the inside of the box drawn around them. Not
+    // scrollWidth, which also counts the wave around What's new, a decoration drawn on
+    // purpose outside the pill (::after) that cuts nothing.
     const cut =
       pill === null
         ? null
         : [...pill.querySelectorAll<HTMLElement>('span')]
-            .filter((e) => e.getClientRects().length > 0)
-            .some((e) => e.scrollWidth > e.clientWidth + 0.5)
+            .filter((e) => e.getClientRects().length > 0 && e.children.length > 0)
+            .some((box) => {
+              const style = getComputedStyle(box)
+              const outer = box.getBoundingClientRect()
+              const left = outer.left + parseFloat(style.paddingLeft)
+              const right = outer.right - parseFloat(style.paddingRight)
+              return [...box.children]
+                .filter((child) => child.getClientRects().length > 0)
+                .some((child) => {
+                  const r = child.getBoundingClientRect()
+                  return r.left < left - 0.5 || r.right > right + 0.5
+                })
+            })
     return {
       pill: pill === null ? null : { name: pill.getAttribute('aria-label'), text: pill.innerText },
       cut,
@@ -249,7 +264,7 @@ for (const width of [320, 360, 390]) {
           expect(row.pill!.name).toEqual(
             kind === 'update'
               ? 'Daylo 99.0.0 is out. Update'
-              : expect.stringMatching(/^What's new in \d+\.\d+\.\d+$/)
+              : expect.stringMatching(/^See what's new in Daylo \d+\.\d+\.\d+$/)
           )
           // Its word whenever there is room for it, and only then.
           const shown = row.pill!.text === word
@@ -439,5 +454,62 @@ test.describe('the run that arrives after the pill', () => {
         expect(row.pill!.text.includes("What's new")).toBe(free >= withWord)
       })
     })
+  }
+})
+
+/**
+ * The owner's condition for the megaphone (29-dic): on a phone, "What's new" whole whenever
+ * it fits, and the circle with the megaphone only when the whole word does not. Never a cut
+ * word, never the pill over the title. With no run, a run of 5 and one of four digits, at
+ * 320 and 360px, and with the system's text at 100%, 130% and 150%.
+ */
+test.describe("What's new beside the run, with the system's text larger", () => {
+  for (const width of [320, 360]) {
+    for (const run of [0, 5, 1000]) {
+      test.describe(`at ${width}px, ${run === 0 ? 'no run' : `a run of ${run}`}`, () => {
+        test.use({ viewport: { width, height: 760 }, isMobile: true, hasTouch: true })
+
+        test('the whole word if it fits, else the megaphone alone, at 100, 130 and 150%', async ({
+          page,
+        }) => {
+          await page.addInitScript(emulateTextZoom, 1)
+          await seed(page, {
+            run: run === 0 ? 1 : run,
+            endsYesterday: run === 0,
+            lastVersionRan: '0.0.1',
+          })
+          await page.goto('/')
+          await page.addStyleTag({ content: DEJAVU })
+          await expect(page.locator('[data-testid="whats-new-pill"]:visible')).toBeVisible()
+          const found: Record<string, unknown> = {}
+          for (const scale of [1, 1.3, 1.5]) {
+            await zoomText(page, scale)
+            await still(page)
+            const row = await phoneRow(page)
+            const { free, withWord } = await room(page)
+            const word = row.pill!.text.includes("What's new")
+            found[`${scale * 100}%`] = {
+              cut: row.cut,
+              overlaps: row.overlaps,
+              offScreen: row.offScreen,
+              wordWhenItFits: word === free >= withWord,
+              megaphoneWhenNot:
+                word ||
+                (await page
+                  .locator('[data-testid="whats-new-pill"]:visible svg:visible')
+                  .evaluate((svg) => Math.round(svg.getBoundingClientRect().width))) === 20,
+            }
+          }
+          const fine = {
+            cut: false,
+            overlaps: [false, false, false],
+            offScreen: false,
+            wordWhenItFits: true,
+            megaphoneWhenNot: true,
+          }
+          expect(found).toEqual({ '100%': fine, '130%': fine, '150%': fine })
+        })
+      })
+    }
   }
 })
