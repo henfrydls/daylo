@@ -146,7 +146,7 @@ export function ConfirmDialog({
       />
       <div
         ref={dialogRef}
-        className={`relative bg-white rounded-t-xl sm:rounded-xl shadow-xl max-w-sm w-full mx-0 sm:mx-4 p-4 pb-[calc(1rem+var(--inset-bottom))] sm:px-6 sm:pt-6 sm:pb-[calc(1.5rem+var(--inset-bottom))] motion-safe:transition-[translate,scale,opacity] duration-[250ms] ${DIALOG_CURVE} ${
+        className={`relative bg-white rounded-t-xl sm:rounded-xl shadow-xl max-w-sm w-full mx-0 sm:mx-4 p-4 pb-[calc(1rem+var(--inset-bottom))] sm:px-6 sm:pt-6 sm:pb-[calc(1.5rem+var(--inset-bottom))] max-h-[90dvh] flex flex-col overflow-hidden motion-safe:transition-[translate,scale,opacity] duration-[250ms] ${DIALOG_CURVE} ${
           arrived
             ? 'translate-y-0 opacity-100 sm:scale-100'
             : 'translate-y-full opacity-0 sm:translate-y-0 sm:scale-95'
@@ -157,24 +157,32 @@ export function ConfirmDialog({
         aria-describedby="confirm-dialog-message"
         data-testid={testId}
       >
-        <div className="text-center">
-          {iconByVariant[variant]}
-          <h2
-            id="confirm-dialog-title"
-            className="text-base sm:text-lg font-semibold text-gray-900 mb-2"
-          >
-            {title}
-          </h2>
-          <div id="confirm-dialog-message" className="mb-4 space-y-2 text-sm text-gray-500 sm:mb-6">
-            {(Array.isArray(message) ? message : [message]).map((paragraph) => (
-              <p key={paragraph}>{paragraph}</p>
-            ))}
+        {/* What is asked scrolls, and the buttons that answer it stay in the window, as in
+            Modal. Without a height of its own, a phone held sideways with large text pushed
+            the confirm button below the bottom of the screen, where nothing could reach it. */}
+        <div className="flex-1 overflow-y-auto min-h-0 -mx-1 px-1">
+          <div className="text-center">
+            {iconByVariant[variant]}
+            <h2
+              id="confirm-dialog-title"
+              className="text-base sm:text-lg font-semibold text-gray-900 mb-2"
+            >
+              {title}
+            </h2>
+            <div
+              id="confirm-dialog-message"
+              className="mb-4 space-y-2 text-sm text-gray-500 sm:mb-6"
+            >
+              {(Array.isArray(message) ? message : [message]).map((paragraph) => (
+                <p key={paragraph}>{paragraph}</p>
+              ))}
+            </div>
           </div>
+
+          {children}
         </div>
 
-        {children}
-
-        <div className="flex flex-col sm:flex-row gap-2 sm:gap-3">
+        <div className="shrink-0 flex flex-col sm:flex-row gap-2 sm:gap-3">
           <Button
             ref={cancelRef}
             variant="ghost"
