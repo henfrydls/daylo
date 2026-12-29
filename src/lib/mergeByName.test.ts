@@ -449,6 +449,20 @@ describe('an activity joined by name and renamed afterwards', () => {
     expect(result.activities.map((a) => a.id)).toEqual(['a', 'b', 'c'])
   })
 
+  // The same, with a name that settles it: not one of the two picked by its entries, but
+  // the join by name, as before.
+  it('joins by name when its entries here are under two activities', () => {
+    const result = mergeData(
+      [activity('a', 'Gym'), activity('b', 'Read')],
+      [day('x1', 'a', '2026-10-01'), day('x2', 'b', '2026-10-02')],
+      [activity('c', 'Read')],
+      [day('x1', 'c', '2026-10-01'), day('x2', 'c', '2026-10-02'), day('x3', 'c', '2026-10-03')]
+    )
+    expect(result.activities.map((a) => a.id)).toEqual(['a', 'b'])
+    expect(daysOf(result.logs, 'b')).toEqual(['2026-10-01', '2026-10-02', '2026-10-03'])
+    expect(result.joinedByName).toBe(1)
+  })
+
   // The file holds the activity here under its own id too: its entries belong to that one,
   // and the other of the file is another habit.
   it('joins nothing to an activity the file also has under its own id', () => {
