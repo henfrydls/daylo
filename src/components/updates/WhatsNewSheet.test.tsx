@@ -12,6 +12,15 @@ import type { News } from '../../whatsNew/registry'
  * one sentence, All changes and Got it.
  */
 
+// Outside the app unless a test says otherwise, and the opener only recorded.
+let inTauri = false
+vi.mock('@tauri-apps/api/core', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@tauri-apps/api/core')>()),
+  isTauri: () => inTauri,
+}))
+const openLink = vi.fn(async () => 'opened' as const)
+vi.mock('../../lib/openLink', () => ({ openLink: (url: string) => openLink(url) }))
+
 // The repository's own files, unless a test puts others in their place.
 let replaced: ((version: string, local: Local) => News) | null = null
 vi.mock('../../whatsNew/registry', async (importOriginal) => {
@@ -49,6 +58,8 @@ beforeEach(() => {
   onShowMe.mockReset()
   replaced = null
   reduce = false
+  inTauri = false
+  openLink.mockClear()
   recorded = []
   Element.prototype.animate = function () {
     let finish = () => {}
@@ -235,7 +246,7 @@ describe('more than one thing drawn', () => {
         },
       ],
     ],
-    Drawing: () => <span data-part="thing" />,
+    draw: () => <span data-part="thing" />,
   })
 
   beforeEach(() => {
@@ -264,5 +275,52 @@ describe('more than one thing drawn', () => {
   it('has its All changes link even without a line of its own', () => {
     render(show('2.0.0'))
     expect(screen.getByTestId('whats-new-sheet-all')).toHaveAttribute('href', CHANGES_URL)
+  })
+})
+
+/**
+ * All changes opens the whole list wherever the sheet runs. It used to be a button calling
+ * openLink, which in a browser does nothing and leaves the work to an anchor: on the web
+ * build the button did nothing at all.
+ */
+describe('All changes', () => {
+  const click = (element: HTMLElement) => {
+    const event = new MouseEvent('click', { bubbles: true, cancelable: true })
+    element.dispatchEvent(event)
+    return event
+  }
+
+  it.each([
+    ['with nothing drawn', '1.6.5'],
+    ['with something drawn', '1.6.6'],
+  ])('is a link to the list in a new tab, %s', (_name, version) => {
+    render(show(version))
+    const all = screen.getByTestId('whats-new-sheet-all')
+    expect(all).toHaveRole('link')
+    expect(all).toHaveAttribute('href', CHANGES_URL)
+    expect(all).toHaveAttribute('target', '_blank')
+    expect(all).toHaveAttribute('rel', 'noopener noreferrer')
+  })
+
+  it.each([
+    ['with nothing drawn', '1.6.5'],
+    ['with something drawn', '1.6.6'],
+  ])('in a browser is left to the link, %s', (_name, version) => {
+    render(show(version))
+    const event = click(screen.getByTestId('whats-new-sheet-all'))
+    expect(event.defaultPrevented).toBe(false)
+    expect(openLink).not.toHaveBeenCalled()
+  })
+
+  // Inside the app an anchor would take the webview itself away from Daylo.
+  it.each([
+    ['with nothing drawn', '1.6.5'],
+    ['with something drawn', '1.6.6'],
+  ])('in the app is handed to the system, %s', (_name, version) => {
+    inTauri = true
+    render(show(version))
+    const event = click(screen.getByTestId('whats-new-sheet-all'))
+    expect(event.defaultPrevented).toBe(true)
+    expect(openLink).toHaveBeenCalledWith(CHANGES_URL)
   })
 })

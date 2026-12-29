@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useState, type MouseEvent } from 'react'
 import { isTauri } from '@tauri-apps/api/core'
 import { Button, Modal, RefreshIcon } from '../ui'
 import { CHANGES_URL } from '../../lib/whatsNew'
@@ -69,18 +69,24 @@ export function WhatsNewSheet({
 
   const scene = news.scenes[Math.min(at, news.scenes.length - 1)]
 
+  /**
+   * All changes is a real link to the whole list. In a browser the anchor opens it; inside
+   * the app an anchor would navigate the webview away from Daylo, so there the click is
+   * taken, now, before the webview follows it, and handed to the system (lib/openLink).
+   */
+  const follow = (event: MouseEvent<HTMLAnchorElement>) => {
+    if (!isTauri()) return
+    event.preventDefault()
+    void openLink(CHANGES_URL)
+  }
+
   const allChanges = (
     <a
       href={CHANGES_URL}
       target="_blank"
       rel="noopener noreferrer"
       data-testid="whats-new-sheet-all"
-      onClick={(event) => {
-        // Decided now, before the webview follows the link.
-        if (!isTauri()) return
-        event.preventDefault()
-        void openLink(CHANGES_URL)
-      }}
+      onClick={follow}
       className="font-medium whitespace-nowrap text-emerald-700 underline underline-offset-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
     >
       All changes
@@ -124,14 +130,17 @@ export function WhatsNewSheet({
           </div>
         ) : (
           <div className="flex gap-3">
-            <Button
-              variant="secondary"
-              onClick={() => void openLink(CHANGES_URL)}
-              className="flex-1"
+            {/* A link that looks like the secondary button it replaces. */}
+            <a
+              href={CHANGES_URL}
+              target="_blank"
+              rel="noopener noreferrer"
               data-testid="whats-new-sheet-all"
+              onClick={follow}
+              className="inline-flex min-h-[44px] flex-1 items-center justify-center rounded-lg bg-gray-100 px-4 py-2 text-sm font-medium text-gray-900 transition-colors duration-200 hover:bg-gray-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-gray-500 focus-visible:ring-offset-2 sm:min-h-0"
             >
               All changes
-            </Button>
+            </a>
             <Button onClick={onClose} className="flex-1" data-testid="whats-new-sheet-close">
               Got it
             </Button>
