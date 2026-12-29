@@ -20,7 +20,7 @@ const scene = (title: string, applies: Scene['applies'] = () => true): Scene => 
   applies,
   duration: 1000,
   gestures: [],
-  Drawing: () => null,
+  draw: () => null,
 })
 
 const files = (byVersion: Record<string, NewsFile>) =>

@@ -77,7 +77,8 @@ export interface Scene extends SceneBase {
   /** How long the one movement lasts, in ms. */
   duration: number
   gestures: readonly Gesture[]
-  Drawing: (props: DrawingProps) => ReactNode
+  /** Draws it: a plain function of the kit's pieces, called by the player. */
+  draw: (props: DrawingProps) => ReactNode
 }
 
 /** What a scene file exports: src/whatsNew/scenes/<version>.tsx. */

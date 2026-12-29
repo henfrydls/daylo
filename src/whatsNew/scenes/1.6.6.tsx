@@ -8,7 +8,7 @@ import type { DrawingProps, Scene } from '../types'
 const LETTERS = ['S', 'M', 'T', 'W', 'T', 'F', 'S']
 
 /** The person's month as it is today, and the two cards of "Week starts on" under it. */
-function WeekStart({ local, still }: DrawingProps) {
+function drawWeekStart({ local, still }: DrawingProps) {
   return (
     <>
       <MiniMonth local={local} from="sunday" still={still} />
@@ -35,7 +35,7 @@ export const scenes: Scene[] = [
     applies: () => true,
     duration: 3200,
     gestures: [tap(0.25, 'monday'), pick(0.93, 'sunday', 'monday'), shiftWeek(1.28)],
-    Drawing: WeekStart,
+    draw: drawWeekStart,
   },
 ]
 

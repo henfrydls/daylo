@@ -60,7 +60,6 @@ export function ScenePlayer({
     }
   }, [scene, reduced, run, delay])
 
-  const { Drawing } = scene
   return (
     <div
       ref={root}
@@ -72,14 +71,12 @@ export function ScenePlayer({
       {reduced ? (
         <div aria-hidden="true" className="flex flex-col gap-1.5">
           <span className="text-xs font-semibold text-gray-500">Before</span>
-          <Drawing local={local} still="before" />
+          {scene.draw({ local, still: 'before' })}
           <span className="mt-1.5 text-xs font-semibold text-gray-500">Now</span>
-          <Drawing local={local} still="now" />
+          {scene.draw({ local, still: 'now' })}
         </div>
       ) : (
-        <div aria-hidden="true">
-          <Drawing local={local} />
-        </div>
+        <div aria-hidden="true">{scene.draw({ local })}</div>
       )}
     </div>
   )

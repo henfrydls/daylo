@@ -50,7 +50,7 @@ const scene: Scene = {
   applies: () => true,
   duration: 3200,
   gestures: [tap(0.25, 'monday'), pick(0.93, 'sunday', 'monday'), shiftWeek(1.28)],
-  Drawing,
+  draw: Drawing,
 }
 
 interface Recorded {
