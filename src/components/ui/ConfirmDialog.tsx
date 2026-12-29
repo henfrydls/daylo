@@ -1,4 +1,4 @@
-import { useRef, type ReactNode, type Ref } from 'react'
+import { useLayoutEffect, useRef, useState, type ReactNode, type Ref } from 'react'
 import { createPortal } from 'react-dom'
 import { Button } from './Button'
 import {
@@ -37,6 +37,25 @@ interface ConfirmDialogProps {
   'data-testid'?: string
 }
 
+/**
+ * Whether `box` holds more than it shows. Measured again whenever the box or anything
+ * directly in it changes size: the window turning, the text size, a line appearing.
+ */
+function useOverflows(box: HTMLElement | null): boolean {
+  const [overflows, setOverflows] = useState(false)
+  useLayoutEffect(() => {
+    if (!box) return
+    const measure = () => setOverflows(box.scrollHeight > box.clientHeight + 1)
+    measure()
+    if (typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(measure)
+    observer.observe(box)
+    for (const child of box.children) observer.observe(child)
+    return () => observer.disconnect()
+  }, [box])
+  return overflows
+}
+
 export function ConfirmDialog({
   isOpen,
   onClose,
@@ -69,6 +88,13 @@ export function ConfirmDialog({
 
   // Cancel, the safer default, which is its first control, once the dialog is on the page.
   useFirstFocus(dialogRef, isOpen && shouldRender)
+
+  // What is asked, when it is taller than its box. Then a line over the buttons, like the
+  // one over Modal's footer, says there is more above them: on a phone held sideways with
+  // large text, the last lines and the button to save a copy were below the cut with
+  // nothing to say so, and the button to replace in plain sight.
+  const [asked, setAsked] = useState<HTMLDivElement | null>(null)
+  const askedOverflows = useOverflows(asked)
 
   if (!shouldRender) return null
 
@@ -160,7 +186,7 @@ export function ConfirmDialog({
         {/* What is asked scrolls, and the buttons that answer it stay in the window, as in
             Modal. Without a height of its own, a phone held sideways with large text pushed
             the confirm button below the bottom of the screen, where nothing could reach it. */}
-        <div className="flex-1 overflow-y-auto min-h-0 -mx-1 px-1">
+        <div ref={setAsked} className="flex-1 overflow-y-auto min-h-0 -mx-1 px-1">
           <div className="text-center">
             {iconByVariant[variant]}
             <h2
@@ -182,7 +208,11 @@ export function ConfirmDialog({
           {children}
         </div>
 
-        <div className="shrink-0 flex flex-col sm:flex-row gap-2 sm:gap-3">
+        <div
+          className={`shrink-0 flex flex-col sm:flex-row gap-2 sm:gap-3 ${
+            askedOverflows ? 'pt-4 mt-2 border-t border-gray-100' : ''
+          }`}
+        >
           <Button
             ref={cancelRef}
             variant="ghost"

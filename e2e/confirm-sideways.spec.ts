@@ -51,6 +51,20 @@ const answersOutside = (page: Page) =>
   )
 
 /**
+ * Whether what is asked is taller than its box, and whether the line over the buttons is
+ * drawn. The line says there is more above it: drawn when there is, and only then.
+ */
+const lineOverButtons = (page: Page) =>
+  page.getByTestId('confirm-dialog-confirm').evaluate((confirm) => {
+    const buttons = confirm.parentElement!
+    const asked = buttons.previousElementSibling!
+    return {
+      overflows: asked.scrollHeight > asked.clientHeight + 1,
+      line: parseFloat(getComputedStyle(buttons).borderTopWidth) > 0,
+    }
+  })
+
+/**
  * Scrolled to with the wheel over the question, as a person would, and not with
  * scrollIntoView: a box that clips without scrolling can still be scrolled by script, and a
  * test that did it that way would pass a dialog nobody can scroll.
@@ -113,6 +127,12 @@ for (const [width, height] of [
           await settle(page)
 
           expect(await answersOutside(page)).toEqual([])
+          const { overflows, line } = await lineOverButtons(page)
+          expect(line, 'the line over the buttons, drawn when what is asked overflows').toBe(
+            overflows
+          )
+          // Where growth saw it: Replace at 800x360 and 180% does not fit.
+          if (mode === 'replace' && width === 800 && scale === 1.8) expect(overflows).toBe(true)
 
           // The rest of what is asked can be scrolled to, the copy's button included, and
           // the answers are still where they were. Not all of it, by 0.9: the scrolled box
@@ -130,3 +150,38 @@ for (const [width, height] of [
     })
   }
 }
+
+// A question that fits draws no line over its buttons.
+test.describe('a question that fits', () => {
+  test.use({ viewport: { width: 800, height: 900 }, ...PHONE })
+
+  test('draws no line over the buttons', async ({ page }) => {
+    await openAt(page, IMPORT, 1)
+    await page.locator('input[type="file"]').setInputFiles(backup)
+    await page.getByRole('button', { name: 'Import Data' }).click()
+    await expect(page.getByRole('alertdialog')).toBeVisible()
+    await settle(page)
+
+    expect(await lineOverButtons(page)).toEqual({ overflows: false, line: false })
+  })
+
+  // Turned on its side while open: the line comes when the question stops fitting, and goes
+  // when it fits again.
+  test('draws it once the window is too short, and takes it away again', async ({ page }) => {
+    await openAt(page, IMPORT, 1.8)
+    await page.locator('input[type="file"]').setInputFiles(backup)
+    await page.getByRole('radio', { name: /Replace all/ }).check()
+    await page.getByRole('button', { name: 'Import Data' }).click()
+    await expect(page.getByRole('alertdialog')).toBeVisible()
+    await settle(page)
+    expect(await lineOverButtons(page)).toEqual({ overflows: false, line: false })
+
+    await page.setViewportSize({ width: 800, height: 360 })
+    await settle(page)
+    expect(await lineOverButtons(page)).toEqual({ overflows: true, line: true })
+
+    await page.setViewportSize({ width: 800, height: 900 })
+    await settle(page)
+    expect(await lineOverButtons(page)).toEqual({ overflows: false, line: false })
+  })
+})
