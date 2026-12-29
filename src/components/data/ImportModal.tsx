@@ -157,8 +157,8 @@ export function ImportModal({ isOpen, onClose }: ImportModalProps) {
   // picker. Not required: replacing works without it, as it always did.
   const handleSaveCopy = async () => {
     // The button is disabled while it saves and gone once a save window has saved it (on
-    // the web it stays): the focus would be lost with it. It waits on Cancel and not on Replace all, so one Enter too many replaces
-    // nothing.
+    // the web it stays): the focus would be lost with it. It waits on Cancel and not on
+    // Replace all, so one Enter too many replaces nothing.
     cancelRef.current?.focus()
     setCopy('saving')
     try {
