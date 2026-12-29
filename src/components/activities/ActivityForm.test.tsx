@@ -453,6 +453,48 @@ describe('ActivityForm', () => {
       expect(onClose).toHaveBeenCalled()
     })
 
+    // A date field that is empty, or holds a year Daylo cannot keep (typed as 26, or with
+    // five digits), is not a day. Logged as it was, it left a record that stopped Daylo
+    // from opening its data the next time.
+    it.each(['', '0026-12-29', '12026-12-29'])(
+      'will not create and log on %j, and says why',
+      async (value) => {
+        const user = userEvent.setup()
+        const onClose = vi.fn()
+        render(<ActivityForm isOpen={true} onClose={onClose} />)
+
+        await user.type(screen.getByTestId('activity-name-input'), 'Run')
+        await user.click(screen.getByTestId('log-for-date-checkbox'))
+        fireEvent.change(screen.getByTestId('selected-date-input'), { target: { value } })
+
+        expect(screen.getByTestId('activity-form-submit')).toBeDisabled()
+        expect(screen.getByTestId('selected-date-input')).toHaveAttribute('aria-invalid', 'true')
+        expect(screen.getByTestId('selected-date-problem')).toHaveTextContent(
+          'Pick a date to log it on, or untick the box.'
+        )
+        fireEvent.submit(screen.getByTestId('selected-date-input').closest('form')!)
+
+        expect(mockAddActivity).not.toHaveBeenCalled()
+        expect(mockToggleLog).not.toHaveBeenCalled()
+        expect(onClose).not.toHaveBeenCalled()
+      }
+    )
+
+    // Unticked, the date is not used, so whatever it holds does not stop the activity.
+    it('creates the activity when the box is unticked, whatever the date holds', async () => {
+      const user = userEvent.setup()
+      render(<ActivityForm isOpen={true} onClose={vi.fn()} />)
+
+      await user.type(screen.getByTestId('activity-name-input'), 'Run')
+      await user.click(screen.getByTestId('log-for-date-checkbox'))
+      fireEvent.change(screen.getByTestId('selected-date-input'), { target: { value: '' } })
+      await user.click(screen.getByTestId('log-for-date-checkbox'))
+      await user.click(screen.getByTestId('activity-form-submit'))
+
+      expect(mockAddActivity).toHaveBeenCalledWith('Run', undefined)
+      expect(mockToggleLog).not.toHaveBeenCalled()
+    })
+
     // Today itself has happened: the line is drawn after it, not on it.
     it('still logs today', async () => {
       const user = userEvent.setup()
