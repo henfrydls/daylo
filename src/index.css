@@ -568,3 +568,65 @@ body {
     animation: none;
   }
 }
+
+/* ==== What is new, drawn (src/whatsNew): the sheet's Play again, and the ring ====
+   Only transform and opacity move, so the WebViews composite them without repainting.
+   The pill's halo and waves are elsewhere. */
+
+/* Play again arrives once the drawing has ended, fading in. */
+.news-replay-in {
+  animation: news-fade-in 250ms ease-out both;
+}
+
+@keyframes news-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+/* The ring around what is new (NewHere, HereRing): two pulses, and gone. It covers its
+   nearest positioned ancestor, a little wider than the row. */
+.news-ring {
+  position: absolute;
+  inset: 2px -8px;
+  border-radius: 12px;
+  border: 2px solid var(--color-emerald-500);
+  pointer-events: none;
+  opacity: 0;
+  animation: news-here 1100ms ease-out 250ms 2 both;
+}
+
+@keyframes news-here {
+  0% {
+    opacity: 0;
+    transform: scale(0.985);
+  }
+  25% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  70% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+/* With less movement asked for: nothing moves. The ring stands still and NewHere takes it
+   away after 2.4 s; Play again is not offered at all. */
+@media (prefers-reduced-motion: reduce) {
+  .news-replay-in,
+  .news-ring {
+    animation: none;
+  }
+
+  .news-ring {
+    opacity: 1;
+  }
+}
+
+/* ==== End of what is new, drawn ==== */
