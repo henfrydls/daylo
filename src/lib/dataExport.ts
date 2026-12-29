@@ -1,6 +1,6 @@
 import type { Activity, ActivityLog } from '../types'
 import { LONGEST_NAME } from './limits'
-import { isTimestamp, isValidDateFormat } from './recordShape'
+import { isPlainObject, isTimestamp, isValidDateFormat } from './recordShape'
 import { generateId } from './dates'
 
 export interface ExportData {
@@ -133,6 +133,21 @@ export function parseImportFile(
 }
 
 /**
+ * What a file holds where activities and logs are looked for.
+ *
+ * A backup has them at its top. The copy the rescue screen saves (src/lib/rescueCopy.ts,
+ * from CouldNotOpen and ErrorBoundary) is what was on the disk as it was, the store's own
+ * `{ state: {...}, version }`, with them inside `state`; that screen says the copy can be
+ * imported later if it can be repaired. So a file with neither at its top and an object
+ * in `state` is read from there. Nothing is repaired: what is inside is checked like any
+ * other file.
+ */
+function storedCopyContents(data: unknown): unknown {
+  if (!isPlainObject(data) || 'activities' in data || 'logs' in data) return data
+  return isPlainObject(data.state) ? data.state : data
+}
+
+/**
  * Parse and validate imported JSON file content with detailed error messages
  */
 export function parseImportFileWithValidation(content: string): ValidationResult {
@@ -154,13 +169,13 @@ export function parseImportFileWithValidation(content: string): ValidationResult
   }
 
   // Validate structure
-  const structureResult = validateImportDataWithErrors(data)
+  const structureResult = validateImportDataWithErrors(storedCopyContents(data))
   if (!structureResult.valid) {
     return structureResult
   }
 
   // Sanitize and return data
-  const exportData = data as ExportData
+  const exportData = storedCopyContents(data) as ExportData
   const sanitizedActivities = exportData.activities.map(sanitizeActivity)
   const sanitizedLogs = exportData.logs.map(sanitizeActivityLog)
 
