@@ -136,6 +136,21 @@ describe('YearView', () => {
       const summary = screen.getByText(/^completions? this year$/)
       expect(summary.parentElement).toHaveTextContent('1 completion this year')
     })
+
+    // Another year is named: "this year" over 2023's figure would say it is 2024's.
+    it('name the year when it is not this one', () => {
+      const logs: ActivityLog[] = [
+        { id: '1', activityId: 'a1', date: '2023-12-30', completed: true, createdAt: '2023' },
+        { id: '2', activityId: 'a1', date: '2023-12-31', completed: true, createdAt: '2023' },
+        { id: '3', activityId: 'a1', date: '2024-01-01', completed: true, createdAt: '2024' },
+      ]
+      useCalendarStore.setState({ activities: [AN_ACTIVITY], logs, selectedYear: 2023 })
+      render(<YearView />)
+
+      const summary = screen.getByText(/^completions? in 2023$/)
+      expect(summary.parentElement).toHaveTextContent('2 completions in 2023')
+      expect(screen.queryByText(/this year/)).not.toBeInTheDocument()
+    })
   })
 
   describe('the first day', () => {

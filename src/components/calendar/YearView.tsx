@@ -475,7 +475,9 @@ export const YearView = memo(function YearView({ onImport }: YearViewProps) {
                 </div>
                 <div>
                   <span className="font-medium text-gray-700">{completedLogsCount}</span>{' '}
-                  {plural(completedLogsCount, 'completion', 'completions')} this year
+                  {plural(completedLogsCount, 'completion', 'completions')}{' '}
+                  {/* Another year is named, as Statistics names it. */}
+                  {selectedYear === today.getFullYear() ? 'this year' : `in ${selectedYear}`}
                 </div>
               </div>
               <div>
