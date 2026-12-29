@@ -60,6 +60,23 @@ export function CheckCircleIcon(props: IconProps) {
   )
 }
 
+/**
+ * Megaphone - What's new in this version (the visual what's new): the usual sign for news,
+ * tilted, so it is not read as the bell, the flame, the check or the update arrows.
+ */
+export function MegaphoneIcon(props: IconProps) {
+  return (
+    <svg {...createIconProps(props)}>
+      <path
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        strokeWidth={2}
+        d="M11 5.882V19.24a1.76 1.76 0 01-3.417.592l-2.147-6.15M18 13a3 3 0 100-6M5.436 13.683A4.001 4.001 0 017 6h1.832c4.1 0 7.625-1.234 9.168-3v14c-1.543-1.766-5.067-3-9.168-3H7a3.988 3.988 0 01-1.564-.317z"
+      />
+    </svg>
+  )
+}
+
 /** Exclamation in circle - Used for error states */
 export function ExclamationCircleIcon(props: IconProps) {
   return (

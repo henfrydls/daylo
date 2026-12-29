@@ -22,7 +22,18 @@ import { count } from '../../lib/plural'
 import { focusAsDriven } from '../../lib/quietFocus'
 import { DONE_COLORS, doneColor } from '../../lib/colors'
 import { DAY_CIRCLE } from '../calendar/rings'
-import { WEEK_STARTS, inWeekOrder, weekStartsOn, type WeekStartsOn } from '../../lib/weekStart'
+import {
+  WEEK_STARTS,
+  inWeekOrder,
+  weekStartsOn,
+  type WeekStart,
+  type WeekStartsOn,
+} from '../../lib/weekStart'
+import { HereRing, NewHere } from '../../whatsNew/NewHere'
+import { newsFor } from '../../whatsNew/registry'
+import { useLocal } from '../../whatsNew/useLocal'
+import type { NewsTarget } from '../../whatsNew/types'
+import { ownNews } from '../../lib/news'
 
 /** How long the panel takes to arrive and to leave. */
 const TAKES = 250
@@ -45,7 +56,9 @@ interface SettingsProps {
    * Opened to look at the reminder: the menu's "Daily reminder". The section is brought
    * into view and its switch takes the focus, so the entry lands somewhere of its own.
    */
-  at?: 'reminders'
+  at?: 'reminders' | NewsTarget
+  /** About's What's new row: the sheet the pill opens, with what this version drew. */
+  onWhatsNew?: () => void
   /**
    * Where the focus goes on closing when what opened Settings has left the page: a tap on
    * a menu entry focuses the entry, and the menu takes it away a moment later.
@@ -198,6 +211,7 @@ export function Settings({
   canCheckIn,
   updates,
   version,
+  onWhatsNew,
 }: SettingsProps): ReactNode {
   const { shouldRender, isVisible } = useAnimatedPresence(isOpen, TAKES)
   const arrived = useArrival(isVisible)
@@ -228,6 +242,29 @@ export function Settings({
     const toggle = remindersRef.current?.querySelector<HTMLElement>('[role="switch"]')
     if (toggle) focusAsDriven(toggle)
   }, [toReminder])
+
+  // What this version made new, marked where it is (the visual what's new): New beside it the
+  // first times Settings opens after the update, until it is used or has been in sight for
+  // 1.5 s, which counts once Settings closes, not while somebody is looking at it.
+  const local = useLocal()
+  const storedNews = useCalendarStore((s) => s.news)
+  const seeNews = useCalendarStore((s) => s.seeNews)
+  const drawn = newsFor(THIS_VERSION, local).scenes.map((scene) => scene.id)
+  const own = ownNews(storedNews, THIS_VERSION)
+  const newHere = (id: NewsTarget) => own !== null && drawn.includes(id) && !own.seen.includes(id)
+  const viewed = useRef(new Set<NewsTarget>())
+  useEffect(() => {
+    if (isOpen) return
+    for (const id of viewed.current) seeNews(id)
+    viewed.current.clear()
+  }, [isOpen, seeNews])
+  const news = (id: NewsTarget) => ({
+    show: newHere(id),
+    onViewed: () => viewed.current.add(id),
+    onUsed: () => seeNews(id),
+    // Opened on it from Show me: in sight, its choice focused, and the ring pulses twice.
+    shown: isOpen && shouldRender && at === id,
+  })
 
   if (!shouldRender) return null
 
@@ -383,7 +420,7 @@ export function Settings({
 
           <Section title="Calendar">
             <DoneColorRow />
-            <WeekStartRow />
+            <WeekStartRow news={news('week-start')} />
             {hasSidebar ? null : <ActivitiesButtonRow />}
           </Section>
 
@@ -476,7 +513,21 @@ export function Settings({
             {/* What changed in this version, for whoever did not open the pill that said
                 it, and the way to the whole list (#194). There in every version with a note,
                 including one that shipped in silence: nobody is interrupted by a row. */}
-            {RELEASE_NOTE === '' ? null : (
+            {RELEASE_NOTE === '' ? null : onWhatsNew ? (
+              <button
+                type="button"
+                data-testid="settings-whats-new"
+                onClick={onWhatsNew}
+                aria-haspopup="dialog"
+                className="flex min-h-[48px] w-full items-center justify-between gap-3 py-3 text-left text-gray-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+              >
+                <span className="min-w-0">
+                  <span className="block">What&apos;s new in {THIS_VERSION}</span>
+                  <span className="mt-0.5 block text-sm text-gray-500">{RELEASE_NOTE}</span>
+                </span>
+                <ChevronRightIcon className="h-5 w-5 shrink-0 text-gray-400" aria-hidden="true" />
+              </button>
+            ) : (
               <a
                 href={CHANGES_URL}
                 target="_blank"
@@ -643,12 +694,49 @@ const WEEK_LETTERS = ['S', 'M', 'T', 'W', 'T', 'F', 'S']
  * neither. With the phone's text large enough that the letters would not fit beside the
  * tick, they are not drawn, and they keep their row so the name stays clear of the tick.
  */
-function WeekStartRow() {
+interface NewsMark {
+  show: boolean
+  onViewed: () => void
+  onUsed: () => void
+  shown: boolean
+}
+
+function WeekStartRow({ news }: { news: NewsMark }) {
   const chosen = weekStartsOn(useCalendarStore((s) => s.weekStart))
   const setWeekStart = useCalendarStore((s) => s.setWeekStart)
+  const choose = (day: WeekStart) => {
+    setWeekStart(day)
+    news.onUsed()
+  }
+  const row = useRef<HTMLFieldSetElement>(null)
+  // Show me: brought into sight, with the focus on the choice made, ready for the arrows.
+  useEffect(() => {
+    if (!news.shown) return
+    row.current?.scrollIntoView?.({ block: 'center' })
+    const checked = row.current?.querySelector<HTMLElement>('input:checked')
+    if (checked) focusAsDriven(checked)
+  }, [news.shown])
   return (
-    <fieldset className="pb-3" data-testid="week-start">
-      <legend className="pt-3 text-gray-900">Week starts on</legend>
+    <fieldset
+      ref={row}
+      className="relative pb-3"
+      data-testid="week-start"
+      aria-describedby={news.show ? 'week-start-new' : undefined}
+    >
+      {news.shown && !news.show ? <HereRing /> : null}
+      <legend className="pt-3 text-gray-900">
+        Week starts on{' '}
+        {/* Out of the group's name, which stays "Week starts on": New is its description,
+            read through aria-describedby, which reaches hidden text by its id. */}
+        <span aria-hidden="true">
+          <NewHere
+            id="week-start"
+            show={news.show}
+            onViewed={news.onViewed}
+            describedById="week-start-new"
+          />
+        </span>
+      </legend>
       <div className="mt-3 grid grid-cols-2 gap-3">
         {WEEK_STARTS.map((day) => {
           const on = weekStartsOn(day.id) === chosen
@@ -659,9 +747,9 @@ function WeekStartRow() {
                 name="week-start"
                 value={day.id}
                 checked={on}
-                onChange={() => setWeekStart(day.id)}
+                onChange={() => choose(day.id)}
                 // The same for a day from a later build, which shows Sunday chosen (#322).
-                onClick={() => setWeekStart(day.id)}
+                onClick={() => choose(day.id)}
                 className="peer sr-only"
                 data-testid={`week-start-${day.id}`}
               />

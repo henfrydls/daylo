@@ -110,6 +110,8 @@ beforeEach(() => {
     _visit: 0,
     // The version before this one ran here last: this launch is the first after updating.
     lastVersionRan: '0.9.0',
+    news: null,
+    _newsCountedIn: null,
   })
 })
 
@@ -167,18 +169,24 @@ describe('the pill that says what changed', () => {
   it('comes up in the first launch after an update, and the version is written down', async () => {
     const { unmount } = render(<App />)
     await settle()
-    expect(pill()).toHaveAccessibleName(`What's new in ${THIS_VERSION}`)
+    expect(pill()).toHaveAccessibleName(`See what's new in Daylo ${THIS_VERSION}`)
     expect(pill()).toHaveTextContent("What's new")
     expect(useCalendarStore.getState().lastVersionRan).toBe(THIS_VERSION)
+    expect(useCalendarStore.getState().news).toEqual({
+      version: THIS_VERSION,
+      visits: 0,
+      done: false,
+      seen: [],
+    })
     // Nothing opens by itself.
     expect(sheet()).not.toBeInTheDocument()
 
-    // The next launch says nothing, opened or not.
+    // The next launch, not pressed, it is there again: its visit was not used.
     unmount()
-    useCalendarStore.setState({ _visit: 0 })
+    useCalendarStore.setState({ _visit: 0, _newsCountedIn: null })
     render(<App />)
     await settle()
-    expect(pill()).not.toBeInTheDocument()
+    expect(pill()).toBeInTheDocument()
   })
 
   it('opens the note in a sheet when pressed, and leaves the header', async () => {
@@ -200,7 +208,7 @@ describe('the pill that says what changed', () => {
     await settle()
     await userEvent.click(pill()!)
 
-    await userEvent.click(await screen.findByRole('button', { name: 'All changes' }))
+    await userEvent.click(await screen.findByRole('link', { name: 'All changes' }))
 
     await waitFor(() =>
       expect(invoked).toHaveBeenCalledWith('plugin:opener|open_url', {
@@ -209,17 +217,41 @@ describe('the pill that says what changed', () => {
     )
   })
 
-  // The first visit only: coming back after more than half an hour away is the next one.
-  it('goes when the visit ends, opened or not', async () => {
+  // Three visits in which somebody did something, and the fourth has no pill.
+  it('stays for three visits that were used, and not the fourth', async () => {
     render(<App />)
     await settle()
-    expect(pill()).toBeInTheDocument()
-
-    await awayFor(29)
-    expect(pill()).toBeInTheDocument()
-
-    await awayFor(31)
+    for (let used = 1; used <= 3; used++) {
+      expect(pill()).toBeInTheDocument()
+      await userEvent.keyboard('{Shift}')
+      expect(useCalendarStore.getState().news).toMatchObject({ visits: used })
+      // A second use in the same visit counts nothing.
+      await userEvent.keyboard('{Shift}')
+      expect(useCalendarStore.getState().news).toMatchObject({ visits: used })
+      await awayFor(31)
+    }
     expect(pill()).not.toBeInTheDocument()
+  })
+
+  // A press anywhere is a use, as a key is.
+  it('counts a visit at a press anywhere', async () => {
+    render(<App />)
+    await settle()
+    await userEvent.pointer({ keys: '[MouseLeft]', target: document.body })
+    expect(useCalendarStore.getState().news).toMatchObject({ visits: 1 })
+    expect(pill()).toBeInTheDocument()
+  })
+
+  // A visit that starts with nobody there (midnight with the window open) spends nothing.
+  it('counts no visit in which nothing was pressed', async () => {
+    render(<App />)
+    await settle()
+    await awayFor(31)
+    await awayFor(31)
+    await awayFor(31)
+    await awayFor(31)
+    expect(useCalendarStore.getState().news).toMatchObject({ visits: 0 })
+    expect(pill()).toBeInTheDocument()
   })
 
   // Opened, it stays open until it is closed, whatever the visit does under it.
@@ -238,10 +270,12 @@ describe('the pill that says what changed', () => {
     expect(sheet()).not.toBeInTheDocument()
   })
 
-  it('goes when the day changes', async () => {
+  // A new day is a new visit: the one that was used is counted, and the pill stays.
+  it('stays when the day changes', async () => {
     render(<App />)
     await settle()
     expect(pill()).toBeInTheDocument()
+    await userEvent.keyboard('{Shift}')
 
     vi.useFakeTimers({ toFake: ['Date'] })
     const tomorrow = new Date()
@@ -254,22 +288,42 @@ describe('the pill that says what changed', () => {
     await settle()
     vi.useRealTimers()
 
+    expect(pill()).toBeInTheDocument()
+    expect(useCalendarStore.getState().news).toMatchObject({ visits: 1 })
+  })
+
+  it('does not come back once pressed, not even in the next launch', async () => {
+    const { unmount } = render(<App />)
+    await settle()
+    await userEvent.click(pill()!)
+    await userEvent.click(await screen.findByRole('button', { name: 'Got it' }))
+    await waitFor(() => expect(sheet()).not.toBeInTheDocument())
+    expect(useCalendarStore.getState().news).toMatchObject({ done: true, visits: 1 })
+
+    unmount()
+    useCalendarStore.setState({ _visit: 0, _newsCountedIn: null })
+    render(<App />)
+    await settle()
     expect(pill()).not.toBeInTheDocument()
   })
 
-  it('says nothing to a new installation, and still writes the version down', async () => {
+  it('says nothing to a new installation, keeps no news, and still writes the version down', async () => {
     useCalendarStore.setState({ _checkinStart: 'new', lastVersionRan: null })
     render(<App />)
     await settle()
     expect(pill()).not.toBeInTheDocument()
+    expect(useCalendarStore.getState().news).toBeNull()
     expect(useCalendarStore.getState().lastVersionRan).toBe(THIS_VERSION)
   })
 
-  it('says nothing before the first habit exists', async () => {
+  // The news start all the same, for the mark in Settings; the pill waits for a habit.
+  it('says nothing before the first habit exists, and spends no visit', async () => {
     useCalendarStore.setState({ activities: [] })
     render(<App />)
     await settle()
     expect(pill()).not.toBeInTheDocument()
+    await userEvent.keyboard('{Shift}')
+    expect(useCalendarStore.getState().news).toMatchObject({ visits: 0, done: false })
   })
 
   it('says nothing when the same version opens again', async () => {
@@ -297,8 +351,9 @@ describe('the pill that says what changed', () => {
 })
 
 describe('beside the rest', () => {
-  // The card that says a write failed is drawn over the header; the pill stays under it.
-  it('stays where it is when a write fails after it came up', async () => {
+  // The card that says a write failed outranks everything: the pill hides under it, and
+  // nothing is spent while it does.
+  it('hides when a write fails after it came up, and spends nothing', async () => {
     render(<App />)
     await settle()
     expect(pill()).toBeInTheDocument()
@@ -306,14 +361,22 @@ describe('beside the rest', () => {
     act(() => useSaveNotice.getState().show())
     await settle()
     expect(screen.getByTestId('save-notice')).toBeInTheDocument()
-    expect(pill()).toBeInTheDocument()
+    expect(pill()).not.toBeInTheDocument()
+    expect(useCalendarStore.getState().news).toMatchObject({ visits: 0, done: false })
   })
 
-  it('does not come up once a write has failed in that session', async () => {
+  // Hidden behind the card that says a write failed: it neither counts nor closes.
+  it('hides while a write has failed, counting nothing, and comes back after', async () => {
     useSaveNotice.setState({ up: true, shown: true })
     render(<App />)
     await settle()
     expect(pill()).not.toBeInTheDocument()
+    await userEvent.keyboard('{Shift}')
+    expect(useCalendarStore.getState().news).toMatchObject({ visits: 0, done: false })
+
+    act(() => useSaveNotice.setState({ up: false, shown: false }))
+    await settle()
+    expect(pill()).toBeInTheDocument()
   })
 
   // Not one of the notices of a visit (#325, lib/notices.ts): it holds nothing back.
@@ -359,7 +422,8 @@ describe('beside the rest', () => {
 
 describe('with a newer version out as well', () => {
   // One pill at a time, and what changed first: the newer version waits for the next
-  // visit, unspent, with the dot on the corner meanwhile.
+  // visit, unspent, with the dot on the corner meanwhile. Then it has the header, and what
+  // changed is closed for good in this version.
   it('holds the update pill back for that visit, unspent, with the dot', async () => {
     platform.published = '9.9.9'
     render(<App />)
@@ -382,6 +446,24 @@ describe('with a newer version out as well', () => {
     await awayFor(31)
     expect(screen.queryAllByTestId('update-pill')).not.toEqual([])
     expect(useCalendarStore.getState().updateNoticeVisits).toBe(1)
+  })
+
+  // With an offer, the first visit is what changed's, used or not; the second is the
+  // update's, and what changed does not come back even when the offer goes.
+  it('has the first visit only, used or not, and then closes for good', async () => {
+    platform.published = '9.9.9'
+    render(<App />)
+    await settle()
+    await pastTheLeaving()
+    expect(pill()).toBeInTheDocument()
+    expect(useCalendarStore.getState().news).toMatchObject({ visits: 1 })
+
+    await awayFor(31)
+    await pastTheLeaving()
+    expect(pill()).not.toBeInTheDocument()
+    expect(screen.queryAllByTestId('update-pill')).not.toEqual([])
+    expect(useCalendarStore.getState().news).toMatchObject({ done: true })
+    expect(useCalendarStore.getState().updateNoticeSeenFor).toBe('9.9.9')
   })
 
   // Once an update is being taken, the card above the calendar narrates it, and the pill
@@ -408,5 +490,7 @@ describe('with a newer version out as well', () => {
 
     expect(screen.getByTestId('update-notice')).toBeInTheDocument()
     expect(pill()).not.toBeInTheDocument()
+    // Hidden, not spent: it neither counts nor closes while the update is being taken.
+    expect(useCalendarStore.getState().news).toMatchObject({ done: false })
   })
 })
