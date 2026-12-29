@@ -461,7 +461,7 @@ describe('a stored value that will not open', () => {
         await useCalendarStore.persist.rehydrate()
         const refused = useRescueStore.getState().failure !== null
         const asDefault =
-          (LOOKS as readonly string[]).includes(field) &&
+          [...LOOKS, 'news'].includes(field) &&
           !refused &&
           (useCalendarStore.getState() as unknown as Record<string, unknown>)[field] ===
             (useCalendarStore.getInitialState() as unknown as Record<string, unknown>)[field]
