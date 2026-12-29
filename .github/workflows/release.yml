@@ -189,6 +189,11 @@ jobs:
         uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # Windows is linked with /Brepro, which writes no build time or random id into
+          # Daylo.exe: the test build of this commit makes the same file, so it can be sent
+          # to Microsoft before the tag (docs/RELEASING.md, step 4b). test-build.yml checks
+          # that both say the same.
+          RUSTFLAGS: ${{ startsWith(matrix.platform, 'windows') && '-C link-arg=/Brepro' || '' }}
           # The updater refuses anything not signed by the key whose public half is in
           # tauri.conf.json. If these are missing the build fails here rather than
           # publishing an update nobody can install.

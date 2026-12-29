@@ -141,9 +141,16 @@ Nothing is offered to anybody yet, and the files that will be are already on the
 page. This is the time to install them: Linux and Windows, then the phone, then the Mac.
 
 Microsoft Defender has quarantined `Daylo.exe` after an update before, and its verdict is
-per file: a "not malware" for one version does not carry over to the next, and a test build
-of the same commit is not the same file (the linker writes the build time into it). Send the
-exe from **this release**, not the installer, for both architectures:
+per file: a "not malware" for one version does not carry over to the next. Windows is linked
+with `/Brepro`, which keeps the build time and a random id out of the file, so the test build
+of the tagged commit makes the same `Daylo.exe` as the release: measured on 2026-12-28, for
+x64 and arm64, and `test-build.yml` refuses to run if the two workflows stop linking alike.
+The exe can therefore be sent from a test build before the tag, and compared with the
+release's afterwards.
+
+Send the exe as the installer puts it on disk, not the installer, and not the one in
+`src-tauri/target/<target>/release/`: the bundler writes the kind of package into the exe it
+packs, so that one is a different file. For both architectures, from the release:
 
 ```bash
 gh release download v1.3.0 --pattern 'Daylo_*-setup.exe' --dir submit
@@ -154,6 +161,11 @@ gh release download v1.3.0 --pattern 'Daylo_*-setup.exe' --dir submit
 Submit `submit/x64/Daylo.exe` and `submit/arm64/Daylo.exe` at
 <https://www.microsoft.com/en-us/wdsi/filesubmission> as a software developer, saying it is
 an incorrectly detected file. The answer for 1.6.4 came in less than a day.
+
+Or from the test build of the commit that will be tagged, before tagging: download its
+`daylo-windows-x64-<sha>` and `daylo-windows-arm64-<sha>` artifacts and run the same `7z x`
+on the setup exe in each. After the tag, `sha256sum` both and check they match the
+release's; if they do not, send the release's.
 
 ### 5. Promote it
 
