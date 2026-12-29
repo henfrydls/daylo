@@ -3,6 +3,31 @@
 What changed in each release, for the people who use Daylo. Earlier versions are not
 listed: this file starts at 1.1.2, when the first change worth warning about arrived.
 
+## 1.6.6
+
+**The week can start on Monday.** Settings has a new choice under Completed days, Week
+starts on, with Sunday and Monday. Daylo always started the week on Sunday, which is not
+how many people count theirs. With Monday chosen, the month begins its rows on Monday, the
+year puts Monday at the top, and each activity's weeks run from Monday to Sunday. Sunday
+stays the default, so nothing moves for anyone who does not choose, and your days, streaks
+and percentages are the same either way.
+
+**Importing a backup no longer makes a second copy of an activity you already have.** If
+you made "Read" again after reinstalling and then imported your backup with Merge, you used
+to end up with two "Read", the old days in one and the new days in the other. Now the
+backup's days are added to the "Read" you already have, as long as there is only one of
+that name on each side. A day that is in both keeps how you left it here, and a note from
+the backup is added to yours instead of being dropped. Importing the same file again adds
+nothing new.
+
+**Importing a backup says what it is doing, in plain words.** A file that cannot be imported
+now says why and what to look for instead, such as the daylo-backup file ending in .json, where
+it used to show a technical message. Before importing, the question starts with the count: how
+many activities and entries will be added, or that everything in the file is already there, or,
+when replacing, how many will replace how many. Before replacing everything, Daylo now offers
+to save a copy of what is there first. When the import is done, it says how many activities and
+entries you have now, where it used to close without a word.
+
 ## 1.6.5
 
 **News about Daylo now waits in a small green button at the top, and nothing opens by itself.**
