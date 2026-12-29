@@ -87,10 +87,28 @@ export function NoticePill({ kind, version, onOpen, fit = false }: NoticePillPro
     // The row (the screen turning), the run (a day added), and the copy with the word (the
     // font arriving).
     const observer = new ResizeObserver(measure)
-    observer.observe(row)
-    observer.observe(withWord)
-    for (const other of row.children) if (other !== button) observer.observe(other)
-    return () => observer.disconnect()
+    const observeAll = () => {
+      observer.disconnect()
+      observer.observe(row)
+      observer.observe(withWord)
+      for (const other of row.children) if (other !== button) observer.observe(other)
+    }
+    observeAll()
+    // And what the row gains or loses after the pill came: the run arrives with the second
+    // day ticked while the pill is up, and a child nobody watched left the pill with its word
+    // over the title (29-dic).
+    const children =
+      typeof MutationObserver === 'undefined'
+        ? null
+        : new MutationObserver(() => {
+            observeAll()
+            measure()
+          })
+    children?.observe(row, { childList: true })
+    return () => {
+      observer.disconnect()
+      children?.disconnect()
+    }
   }, [fit, kind, version])
 
   const iconOnly = fit && !roomForWord

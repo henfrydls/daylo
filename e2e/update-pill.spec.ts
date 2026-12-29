@@ -1,4 +1,5 @@
 import { test, expect, type Page } from './test'
+import { daySheetTakesPresses } from './day-sheet-takes-presses'
 
 /**
  * The pills in the header (#325), in Chromium: a newer version ("Update", and from 1024px
@@ -17,9 +18,16 @@ const DEJAVU = "body{font-family:'DejaVu Sans',sans-serif}"
  * A copy with one habit, a run of `run` days up to today, and `lastVersionRan` as given:
  * an older version makes this launch the first after an update.
  */
-async function seed(page: Page, { run, lastVersionRan }: { run: number; lastVersionRan?: string }) {
+async function seed(
+  page: Page,
+  {
+    run,
+    lastVersionRan,
+    endsYesterday = false,
+  }: { run: number; lastVersionRan?: string; endsYesterday?: boolean }
+) {
   await page.addInitScript(
-    ([days, last]) => {
+    ([days, last, fromYesterday]) => {
       if (sessionStorage.getItem('seeded')) return
       sessionStorage.setItem('seeded', '1')
       const date = (back: number) => {
@@ -41,7 +49,7 @@ async function seed(page: Page, { run, lastVersionRan }: { run: number; lastVers
         logs: Array.from({ length: days as number }, (_, back) => ({
           id: `l${back}`,
           activityId: 'a1',
-          date: date(back),
+          date: date(fromYesterday ? back + 1 : back),
           completed: true,
           createdAt: '2020-01-01T00:00:00.000Z',
         })),
@@ -54,7 +62,7 @@ async function seed(page: Page, { run, lastVersionRan }: { run: number; lastVers
       if (last !== null) state.lastVersionRan = last
       localStorage.setItem('simple-calendar-storage', JSON.stringify({ state, version: 0 }))
     },
-    [run, lastVersionRan ?? null] as const
+    [run, lastVersionRan ?? null, endsYesterday] as const
   )
 }
 
@@ -384,6 +392,52 @@ test.describe('on a desktop', () => {
         Math.round(document.querySelector('header')!.getBoundingClientRect().height)
       )
       expect(height).toBe(77)
+    })
+  }
+})
+
+/**
+ * The run that arrives after the pill (the owner's report, 29-dic): a copy with yesterday
+ * done has no run in the header, so the pill measured a row with room for its word. Ticking
+ * today brings the run in, a child the row did not have when the pill was measured, and the
+ * pill kept its word and sat over "Daylo". It measures again whenever the row gains or
+ * loses something.
+ */
+test.describe('the run that arrives after the pill', () => {
+  for (const width of [320, 360]) {
+    test.describe(`at ${width}px`, () => {
+      test.use({ viewport: { width, height: 760 }, isMobile: true, hasTouch: true })
+
+      test('ticking today with the pill up leaves nothing over anything', async ({ page }) => {
+        await seed(page, { run: 1, endsYesterday: true, lastVersionRan: '0.0.1' })
+        await page.goto('/')
+        await page.addStyleTag({ content: DEJAVU })
+        await expect(page.locator('[data-testid="whats-new-pill"]:visible')).toBeVisible()
+        await expect(page.locator('[data-testid="streak-chip"]:visible')).toHaveCount(0)
+
+        const today = await page.evaluate(() => {
+          const d = new Date()
+          const pad = (n: number) => String(n).padStart(2, '0')
+          return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
+        })
+        await page.locator(`button[aria-label^="${today},"]:visible`).first().click()
+        await daySheetTakesPresses(page)
+        await page.getByTestId('quicklog-activity-checkbox').first().check()
+        await page.keyboard.press('Escape')
+        await expect(page.locator('[data-testid="quicklog-modal"]')).toBeHidden()
+        await expect(page.locator('[data-testid="streak-chip"]:visible')).toContainText('2')
+        await still(page)
+
+        const row = await phoneRow(page)
+        const { free, withWord } = await room(page)
+        expect(row).toMatchObject({
+          cut: false,
+          overlaps: [false, false, false],
+          offScreen: false,
+          row: 44,
+        })
+        expect(row.pill!.text.includes("What's new")).toBe(free >= withWord)
+      })
     })
   }
 })
