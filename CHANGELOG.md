@@ -3,6 +3,58 @@
 What changed in each release, for the people who use Daylo. Earlier versions are not
 listed: this file starts at 1.1.2, when the first change worth warning about arrived.
 
+## 1.6.6
+
+**The week can start on Monday.** Settings has a new choice under Completed days, Week
+starts on, with Sunday and Monday. Daylo always started the week on Sunday, which is not
+how many people count theirs. With Monday chosen, the month begins its rows on Monday, the
+year puts Monday at the top, and each activity's weeks run from Monday to Sunday. Sunday
+stays the default, so nothing moves for anyone who does not choose, and your days, streaks
+and percentages are the same either way.
+
+**Importing a backup no longer makes a second copy of an activity you already have.** If you
+made "Read" again after reinstalling and then imported your backup with Merge, you used to end
+up with two "Read", the old days in one and the new days in the other. Now the backup's days
+are added to the "Read" you already have, as long as there is only one of that name on each
+side. A day that is in both keeps how you left it here. Importing the same file again adds
+nothing new.
+
+**Importing a backup says what it is doing, in plain words.** A file that cannot be imported
+now says why and what to look for instead, such as the daylo-backup file ending in .json, where
+it used to show a technical message. Before importing, the question starts with the count: how
+many activities and entries will be added, or that the file has nothing new, or, when
+replacing, how many will replace how many. Before replacing everything, Daylo now offers to
+save a copy of what is there first. When the import is done, it says how many activities and
+entries you have now, where it used to close without a word.
+
+**What's new now shows you what changed.** After an update, the button at the top says What's
+new, or shows a small megaphone where the words do not fit, and opening it plays a short
+picture of the change on your own calendar, with a button that takes you straight to the
+setting. Before, it was one line of text and a link to this list. The setting that changed is
+marked New in Settings until you have seen it. The button stays for your next three visits
+instead of one, and goes as soon as you open it. With less movement chosen on your device, the
+picture stands still.
+
+**Daylo opens your data even if a day was logged with an empty date.** Creating an activity
+with "Also log for a date" let you clear the date, or type a year with two or five digits, and
+the next time Daylo could not open your data at all. Now the form waits for a real date before
+it creates and logs, and if your data already holds such an entry, Daylo opens everything else
+and leaves that one entry out, since it does not belong to any day. The copy Daylo lets you save
+when it cannot open your data can now also be imported later, once it is repaired.
+
+**Looking at another year, its totals are for that year.** On a computer, the line under the
+year said how many completions there were "this year" but counted every year you have used
+Daylo. Next to each activity in "By activity", on a computer and on a phone, the days counted
+were also those of every year. Now they count only the year you are looking at, and when you
+look at another year the line under it says so, for example "N completions in 2025". Statistics
+says so too: "in 2025" under the active days, and the month card is named, for example
+"December 2025", where it used to say "this year" and "This Month".
+
+**With a phone held sideways and large text, you can reach the buttons of a question.**
+Before importing, Daylo asks you to confirm, and with the phone on its side and the text size
+turned up, the button to confirm could end up below the bottom of the screen, where you could
+not reach it. Now the question scrolls inside its box and the buttons stay on screen.
+
 ## 1.6.5
 
 **News about Daylo now waits in a small green button at the top, and nothing opens by itself.**
