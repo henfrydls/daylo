@@ -370,7 +370,11 @@ export function ImportModal({ isOpen, onClose }: ImportModalProps) {
             <input
               ref={fileInputRef}
               type="file"
-              accept=".json"
+              // Not ".json" alone: Android 7, 8 and 9 do not know it, the picker got an
+              // empty list of types and the app could close (#205). These are the types a
+              // backup is given on those phones. The name still decides what gets in, once
+              // a file is chosen (importProblemBefore).
+              accept=".json,application/json,text/plain,application/octet-stream"
               onChange={handleFileChange}
               className="sr-only"
             />

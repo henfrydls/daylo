@@ -2,6 +2,8 @@
 // DevTools protocol (on the emulator's userdebug image a release build is expected to as
 // well, see android-measure-play-build.sh). Usage: node cdp-eval.mjs <port> '<expression>'
 // Needs Node 22 or later for the global WebSocket. Prints the value returned, as JSON.
+// With CDP_USER_GESTURE=1 the expression runs as if the person had tapped: a file input's
+// click() opens the picker only then (android-measure-import-picker.sh).
 const [port, expression] = process.argv.slice(2)
 if (!port || !expression) {
   console.error('usage: node cdp-eval.mjs <port> <expression>')
@@ -23,7 +25,12 @@ ws.onopen = () =>
     JSON.stringify({
       id: 1,
       method: 'Runtime.evaluate',
-      params: { expression, awaitPromise: true, returnByValue: true },
+      params: {
+        expression,
+        awaitPromise: true,
+        returnByValue: true,
+        userGesture: process.env.CDP_USER_GESTURE === '1',
+      },
     })
   )
 ws.onmessage = (event) => {

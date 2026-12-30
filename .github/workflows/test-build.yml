@@ -75,6 +75,10 @@ on:
         description: 'Measure that a tap on the daily reminder opens today, and that logging today moves it to tomorrow, on an emulator, instead of the installers'
         type: boolean
         default: false
+      measure_import_picker:
+        description: 'Measure that choosing a backup opens the file picker and hands the file over on Android 8, 9 and 14, on emulators, instead of the installers'
+        type: boolean
+        default: false
 
 # Declared for the whole workflow rather than per job, so a job added later cannot quietly
 # inherit the repository defaults. Nothing here publishes: it reads the code, builds it,
@@ -104,6 +108,7 @@ jobs:
       && !inputs.measure_play_build
       && !inputs.measure_insets
       && !inputs.measure_reminder_tap
+      && !inputs.measure_import_picker
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -189,6 +194,7 @@ jobs:
       && !inputs.measure_play_build
       && !inputs.measure_insets
       && !inputs.measure_reminder_tap
+      && !inputs.measure_import_picker
     strategy:
       fail-fast: false
       matrix:
@@ -312,6 +318,7 @@ jobs:
       && !inputs.measure_play_build
       && !inputs.measure_insets
       && !inputs.measure_reminder_tap
+      && !inputs.measure_import_picker
     runs-on: ubuntu-latest
     timeout-minutes: 60
 
@@ -813,6 +820,7 @@ jobs:
       && !inputs.measure_play_build
       && !inputs.measure_insets
       && !inputs.measure_reminder_tap
+      && !inputs.measure_import_picker
     runs-on: ubuntu-24.04
     name: Test build (snap)
     timeout-minutes: 30
@@ -908,7 +916,7 @@ jobs:
   # when it runs alone only the test leg is built.
   build-measure-apks:
     name: Measurement APK (${{ matrix.which }})
-    if: github.event_name == 'workflow_dispatch' && (inputs.measure_reminder || inputs.measure_sheet_gestures || inputs.measure_insets || inputs.measure_reminder_tap)
+    if: github.event_name == 'workflow_dispatch' && (inputs.measure_reminder || inputs.measure_sheet_gestures || inputs.measure_insets || inputs.measure_reminder_tap || inputs.measure_import_picker)
     runs-on: ubuntu-latest
     timeout-minutes: 60
     strategy:
@@ -1210,6 +1218,69 @@ jobs:
         with:
           name: reminder-tap-measurement
           path: measure-reminder-tap/
+          retention-days: 7
+          if-no-files-found: warn
+
+  # ── Choosing a backup on older Android (#205, #357) ─────────────────────────────
+  #
+  # WHY IT EXISTS: `accept=".json"` is turned into the picker's intent by wry
+  # (RustWebChromeClient.showFilePicker), through MimeTypeMap. Android 8 and 9 do not map
+  # "json", the list of types comes out empty, and wry reads its first entry. This opens the
+  # picker with the list 1.6.6 had and with this branch's, and reads whether Daylo stays up,
+  # whether the picker opens and lists a backup in Downloads, and whether the page gets it.
+  # How, and why through a probe input rather than Daylo's own button, is at the top of
+  # android-measure-import-picker.sh.
+  #
+  # Run it with:
+  #
+  #   gh workflow run "Test build" --ref <branch> -f measure_import_picker=true
+  #
+  # API 26 and 28 are the versions in question (Android 7 has no x86_64 google_apis image
+  # that boots on these runners reliably, and 8 shares its MimeTypeMap). 34 is the
+  # reference, where both lists are expected to work. Each level is its own leg and does not
+  # cancel the others.
+  #
+  # WHAT IT IS NOT: a check. It runs only when asked for and publishes nothing.
+  measure-import-picker:
+    name: Import picker measurement (API ${{ matrix.api }})
+    needs: build-measure-apks
+    if: github.event_name == 'workflow_dispatch' && inputs.measure_import_picker
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [26, 28, 34]
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Fetch the test APK
+        uses: actions/download-artifact@v4
+        with:
+          name: measure-apk-test
+          path: apks
+
+      # 22 for the global WebSocket cdp-eval.mjs talks to the WebView with.
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Measure
+        uses: ./.github/actions/android-emulator-measure
+        with:
+          api-level: ${{ matrix.api }}
+          script: bash .github/scripts/android-measure-import-picker.sh apks/daylo-test.apk measure-import-picker
+          out: measure-import-picker
+
+      - name: Upload what was measured
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: import-picker-measurement-api-${{ matrix.api }}
+          path: measure-import-picker/
           retention-days: 7
           if-no-files-found: warn
 

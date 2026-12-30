@@ -392,3 +392,28 @@ describe('the import mode choice', () => {
     for (const radio of radios) expect(radio).toHaveClass('app-radio')
   })
 })
+
+/**
+ * What the system's file picker is asked for (#205, #357). Android 7, 8 and 9 do not know
+ * ".json": the picker turned it into an empty list of types, which offered nothing, and the
+ * app could close. The types a backup is given on those phones go with it, so the picker
+ * has one it knows. What is actually let in is still decided by the name, once a file is
+ * chosen (importProblemBefore): a text file not named .json is refused as before.
+ */
+describe('what the file picker is asked for', () => {
+  const accepted = () =>
+    (document.querySelector('input[type="file"]') as HTMLInputElement).accept
+      .split(',')
+      .map((type) => type.trim())
+
+  it('names the types a backup is given on older Android, and still .json', () => {
+    render(<ImportModal isOpen onClose={vi.fn()} />)
+
+    expect(accepted()).toEqual([
+      '.json',
+      'application/json',
+      'text/plain',
+      'application/octet-stream',
+    ])
+  })
+})
