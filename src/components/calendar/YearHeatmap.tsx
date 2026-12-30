@@ -1,4 +1,4 @@
-import { memo, useCallback, useMemo, useRef, useState } from 'react'
+import { memo, useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { KeyboardEvent, PointerEvent, FocusEvent } from 'react'
 import { buildYearGrid } from '../../lib/yearGrid'
 import { formatDate, formatDisplayDate } from '../../lib/dates'
@@ -7,6 +7,11 @@ import { EMPTY_IN_FORCED_COLORS, getHeatmapColor } from '../../lib/colors'
 import { weekStartsOn, type WeekStartsOn } from '../../lib/weekStart'
 import { useCalendarStore } from '../../store'
 import type { HeatmapLevel } from '../../types'
+
+/** A column of the year: an 11px day and the 3px gap after it. */
+const WEEK = 14
+/** How many weeks after today's are in view when the year opens on it. */
+const WEEKS_AFTER_TODAY = 2
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 
@@ -81,6 +86,35 @@ export const YearHeatmap = memo(function YearHeatmap({
   // The app's day, not the clock's: see useTodayDate.
   const today = useToday()
   const gridRef = useRef<HTMLDivElement>(null)
+  const scrollerRef = useRef<HTMLDivElement>(null)
+
+  // It opens on today (#357). From 1024 to 1150px wide, and from 640 to 852, the year is
+  // wider than its card, and it opened on January: from the summer on, today was out of
+  // view with nothing to say it was there. So in this year it is scrolled until today's
+  // column is in view, two weeks before the right edge, with the weeks before it filling
+  // the rest. In another year, January. Where it all fits, the browser keeps it at 0.
+  //
+  // Only on opening and on a change of year, so the person's own scrolling stays where they
+  // put it: a day logged or chosen, a new day, a resize leave it alone. Set at once, not
+  // scrolled to, and on the heatmap itself, not with scrollIntoView, which would also move
+  // the page; nothing is focused. Before paint, so January is never seen first.
+  useLayoutEffect(() => {
+    const scroller = scrollerRef.current
+    if (!scroller) return
+    const cell = today.startsWith(`${year}-`)
+      ? scroller.querySelector<HTMLElement>(`[data-date="${today}"]`)
+      : null
+    if (!cell) {
+      scroller.scrollLeft = 0
+      return
+    }
+    // From the layout, not from getBoundingClientRect: the view opens with a scale that
+    // the rectangles include (726px measured for 672). The scroller is `relative`, so it
+    // is the cell's offsetParent, and offsetLeft does not move with scrolling.
+    const todayEnds = cell.offsetLeft + cell.offsetWidth
+    scroller.scrollLeft = Math.max(0, todayEnds + WEEKS_AFTER_TODAY * WEEK - scroller.clientWidth)
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- on a change of year only, on purpose: see above
+  }, [year])
   const [tip, setTip] = useState<{ text: string; x: number; y: number } | null>(null)
   // The one cell that answers to Tab. The arrows move it, so the grid is a single stop on
   // the way through the page rather than three hundred and seventy-one.
@@ -138,10 +172,25 @@ export const YearHeatmap = memo(function YearHeatmap({
 
   return (
     <div className="w-full">
-      <div className="flex gap-2 overflow-x-auto pb-1" data-testid="year-heatmap">
-        {/* The weekday column sits outside the scrolling grid so it does not slide away */}
+      {/* Room for the rings, which are 2px shadows around a day and are clipped by the
+          heatmap: 2px on the right of the grid, which comes out of the gap after the
+          letters so the year starts to scroll at the same width as before (it fits from
+          1151 and 853px), and 2px above a row with no month names over it. The scroll
+          padding is the letters and a ring: the arrows scroll a focused day into view
+          only as far as the edge, which is under the letters, and left a day there. */}
+      <div
+        ref={scrollerRef}
+        className={`relative flex scroll-pl-[18px] overflow-x-auto pb-1 ${
+          showMonthLabels ? '' : 'pt-[2px]'
+        }`}
+        data-testid="year-heatmap"
+      >
+        {/* The weekday column is in the heatmap that scrolls, and sticks to its left edge so
+            it does not slide away: the year opens scrolled to today, and the letters were
+            gone from the first look. White behind them and the 6px after them, which used
+            to be the gap, so the days scroll under them and not through them. */}
         <div
-          className={`grid shrink-0 text-[10px] leading-[11px] text-gray-400 ${
+          className={`sticky left-0 z-10 grid shrink-0 bg-white pr-1.5 text-[10px] leading-[11px] text-gray-400 ${
             showMonthLabels ? 'pt-[18px]' : ''
           }`}
           style={{ gridTemplateRows: 'repeat(7, 11px)', rowGap: '3px' }}
@@ -153,7 +202,7 @@ export const YearHeatmap = memo(function YearHeatmap({
           ))}
         </div>
 
-        <div>
+        <div className="pr-[2px]">
           {showMonthLabels ? (
             <div
               className="grid text-[10px] leading-[14px] text-gray-500"

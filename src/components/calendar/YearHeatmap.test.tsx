@@ -245,3 +245,90 @@ describe('an empty day under forced colors', () => {
     }
   })
 })
+
+/**
+ * Opening on today (#357). jsdom lays nothing out, so the heatmap is given a width of 300px
+ * and today's day a right edge 700px in (offsetLeft 689 and 11 wide), and the test reads
+ * what was written to scrollLeft.
+ * The real layout, at the widths where the year is cut, is read in
+ * e2e/year-opens-on-today.spec.ts.
+ */
+describe('opening on today', () => {
+  const written: number[] = []
+  const originals = {
+    scrollLeft: Object.getOwnPropertyDescriptor(Element.prototype, 'scrollLeft')!,
+    clientWidth: Object.getOwnPropertyDescriptor(Element.prototype, 'clientWidth')!,
+    offsetLeft: Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetLeft')!,
+    offsetWidth: Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetWidth')!,
+  }
+
+  beforeEach(() => {
+    written.length = 0
+    Object.defineProperty(Element.prototype, 'scrollLeft', {
+      configurable: true,
+      get: () => 0,
+      set: (value: number) => written.push(value),
+    })
+    Object.defineProperty(Element.prototype, 'clientWidth', {
+      configurable: true,
+      get: () => 300,
+    })
+    Object.defineProperty(HTMLElement.prototype, 'offsetLeft', {
+      configurable: true,
+      get(this: HTMLElement) {
+        return this.getAttribute('data-date') === '2026-03-04' ? 689 : 0
+      },
+    })
+    Object.defineProperty(HTMLElement.prototype, 'offsetWidth', {
+      configurable: true,
+      get: () => 11,
+    })
+  })
+
+  afterEach(() => {
+    Object.defineProperty(Element.prototype, 'scrollLeft', originals.scrollLeft)
+    Object.defineProperty(Element.prototype, 'clientWidth', originals.clientWidth)
+    Object.defineProperty(HTMLElement.prototype, 'offsetLeft', originals.offsetLeft)
+    Object.defineProperty(HTMLElement.prototype, 'offsetWidth', originals.offsetWidth)
+  })
+
+  // Today's right edge, two weeks after it (14px a week), less the width: the rest of what
+  // shows is the weeks before it.
+  it('scrolls so today is in view, two weeks before the right edge', () => {
+    paint()
+    expect(written).toEqual([700 + 2 * 14 - 300])
+  })
+
+  it('starts another year on January', () => {
+    paint({ year: 2025 })
+    expect(written).toEqual([0])
+  })
+
+  it('leaves it where it is when the days, the choice or the activity change', () => {
+    const { rerender } = paint()
+    rerender(
+      <YearHeatmap
+        year={2026}
+        dayData={dayData({ '2026-03-04': [3, 4], '2026-03-03': [1, 1] })}
+        habitsOn={() => 3}
+        selectedDate="2026-03-03"
+        onSelectDate={onSelectDate}
+      />
+    )
+    expect(written).toHaveLength(1)
+  })
+
+  it('opens on today again when it comes back to this year', () => {
+    const { rerender } = paint({ year: 2025 })
+    rerender(
+      <YearHeatmap
+        year={2026}
+        dayData={dayData({})}
+        habitsOn={() => 3}
+        selectedDate={null}
+        onSelectDate={onSelectDate}
+      />
+    )
+    expect(written).toEqual([0, 700 + 2 * 14 - 300])
+  })
+})
