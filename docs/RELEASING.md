@@ -193,6 +193,13 @@ release note as a leftover, because the note it compares against is now this rel
 and that refusal is kept on purpose: passing would mean writing `latest.json` again with every
 platform, undoing a platform left out by hand.
 
+Nor run the whole release workflow again on a published tag: it would upload every installer
+and signature again while `latest.json` kept the old signatures, and installed copies would
+reject the update. Its first job stops it (`node scripts/release-state.js rebuild <tag>`),
+before anything is made or uploaded. While the release is still a prerelease, running it
+again is how a failed attempt is retried, and that still works. Re-running a single build
+job after promoting is not stopped by that check, because it does not run again: do not.
+
 ### If Microsoft takes days: promote without Windows
 
 Linux, macOS and Android do not have to wait for Windows. While the release is still a

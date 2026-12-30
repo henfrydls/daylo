@@ -11,6 +11,7 @@
  *   node scripts/release-state.js served <tag>   the last step of release.yml
  *   node scripts/release-state.js before <tag>   promote.yml, before promoting
  *   node scripts/release-state.js after <tag>    promote.yml, after promoting
+ *   node scripts/release-state.js rebuild <tag>  release.yml, before the release is made
  *
  *   node scripts/release-state.js platforms <tag> <file>
  *                                                promote.yml, what installed copies are
@@ -227,6 +228,23 @@ export function judgeAfterPromotion({ tag, latest, copies }) {
   return problems
 }
 
+/**
+ * Whether this tag may be built again. A run of release.yml uploads every installer and
+ * signature again, with --clobber, while latest.json keeps the signatures of the first
+ * build: once the release is published, installed copies would be offered files whose
+ * signatures do not match and reject the update. While it is a prerelease nobody is
+ * offered it, so building again, as after a failed attempt, is still fine. `release` is
+ * null when there is none yet.
+ */
+export function judgeRebuild({ tag, release }) {
+  if (release === null || release.prerelease || release.draft) return []
+  return [
+    `${tag} is already published. Building it again would replace its installers while ` +
+      'latest.json keeps the signatures of the first build, and updates would be rejected. ' +
+      'Make a new version instead.',
+  ]
+}
+
 // ---------------------------------------------------------------------------------------
 // The thin part that touches the world.
 
@@ -285,6 +303,33 @@ async function releaseOf(repo, tag) {
   }
 }
 
+/** The release, or null only when GitHub answers that there is none: any other failure throws. */
+async function releaseOrNone(repo, tag) {
+  const { execFileSync } = await import('node:child_process')
+  let text
+  try {
+    text = execFileSync('gh', ['api', `repos/${repo}/releases/tags/${tag}`], {
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'pipe'],
+    })
+  } catch (error) {
+    if (!/HTTP 404/.test(String(error.stderr ?? ''))) throw error
+    // GitHub answers 404 too for a repository it cannot read, which says nothing about
+    // the release: "could not ask" must not pass as "there is none". The repository is
+    // read on its own, and that throws if it cannot be.
+    execFileSync('gh', ['api', `repos/${repo}`, '--jq', '.id'], {
+      stdio: ['ignore', 'pipe', 'pipe'],
+    })
+    return null
+  }
+  const raw = JSON.parse(text)
+  return {
+    prerelease: raw.prerelease,
+    draft: raw.draft,
+    assets: raw.assets.map((a) => ({ name: a.name, digest: a.digest })),
+  }
+}
+
 /** The CDN in front of these addresses takes a moment to agree with the API. */
 async function untilNoProblems(ask) {
   let problems = []
@@ -301,9 +346,9 @@ async function untilNoProblems(ask) {
 
 async function main() {
   const [mode, tag, file] = process.argv.slice(2)
-  if (!['served', 'before', 'after', 'platforms'].includes(mode) || !tag) {
+  if (!['served', 'before', 'after', 'platforms', 'rebuild'].includes(mode) || !tag) {
     throw new Error(
-      'Usage: node scripts/release-state.js served|before|after <tag>, or platforms <tag> [file]'
+      'Usage: node scripts/release-state.js served|before|after|rebuild <tag>, or platforms <tag> [file]'
     )
   }
   const repo = process.env.GITHUB_REPOSITORY ?? 'henfrydls/daylo'
@@ -313,7 +358,10 @@ async function main() {
   const own = (name) => `${site}/download/${tag}/${name}`
 
   let problems
-  if (mode === 'served') {
+  if (mode === 'rebuild') {
+    // Asked once: what GitHub's API says about a release does not lag as the CDN does.
+    problems = judgeRebuild({ tag, release: await releaseOrNone(repo, tag) })
+  } else if (mode === 'served') {
     const { prerelease } = await releaseOf(repo, tag)
     console.log(`${tag} is ${prerelease ? 'a prerelease' : 'published'}.`)
     problems = await untilNoProblems(async () =>

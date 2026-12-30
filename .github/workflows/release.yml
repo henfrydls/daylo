@@ -74,6 +74,19 @@ jobs:
             src-tauri/gen/android/app/src/play/AndroidManifest.xml || status=1
           exit "$status"
 
+      # Before the release is made or found. Re-running this workflow on a tag that is
+      # already published would upload every installer again while latest.json kept the old
+      # signatures, and every installed copy would reject the update. A prerelease is fine:
+      # that is how a failed attempt is retried. Known limit: re-running single jobs does
+      # not run this one again, so a build job (build, build-android, snap) re-run after
+      # promotion is not stopped here. Re-running release-summary after promotion, as
+      # docs/RELEASING.md does for Windows, is fine: it uploads no installer.
+      - name: The tag is not published yet
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+        run: node scripts/release-state.js rebuild "$TAG"
+
       - name: Create it, or find the one an earlier attempt made
         id: make
         env:
