@@ -99,7 +99,12 @@ function main() {
     console.log(verdict.says)
     return
   }
-  console.error(`::error file=${FOLDER}/${version}.tsx::${verdict.says}`)
+  // On the file to change: NEWS-OF when it is what fails, the scene file otherwise.
+  const at =
+    verdict.says.includes('NEWS-OF') && !verdict.says.includes('scene')
+      ? 'changelog.d/NEWS-OF'
+      : `${FOLDER}/${version}.tsx`
+  console.error(`::error file=${at}::${verdict.says}`)
   process.exit(1)
 }
 

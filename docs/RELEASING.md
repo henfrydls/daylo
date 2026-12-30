@@ -60,6 +60,23 @@ Only the version it names is silent. A `SILENT` left behind from an older releas
 nothing to the next one, so there is nothing to remember to delete. The row in Settings is
 there either way: nobody is interrupted by a row.
 
+**A version in silence can carry the last news**, for whoever jumped over the version they
+are of. Somebody who goes from 1.6.5 straight to a silent 1.6.7 never saw what 1.6.6
+brought. `changelog.d/NEWS-OF` names that version on its first line, and its note follows:
+
+```bash
+{ echo 1.6.6; git show v1.6.6:changelog.d/RELEASE-NOTE.md; } > changelog.d/NEWS-OF
+```
+
+Then the pill, its sheet and the marks New in Settings are 1.6.6's, and say so, with
+1.6.6's part of the changelog. Whoever comes from before 1.6.6 sees them; whoever comes
+from 1.6.6 sees nothing, and a pill 1.6.6 left in the header closes. A new installation
+sees nothing. The folder of scenes keeps `1.6.6.tsx` and only it. The row in Settings stays
+this version's, with this version's note.
+
+`NEWS-OF` is read only in a version in silence. The next version with news of its own
+fails the check of the scenes until it is deleted, so that it says its own.
+
 It is written by hand rather than taken from `changelog.d/`, and that is not laziness. The
 fragments are written to be read on a page: each spends its best sentences on _why_
 something changed, which is what makes a changelog worth reading and the first thing that
