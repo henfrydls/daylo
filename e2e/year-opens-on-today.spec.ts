@@ -225,11 +225,37 @@ test.describe("today's ring on the last week of the year", () => {
   }
 
   // The room for the ring is taken from the gap after the letters, so the year starts to
-  // scroll at the same width as before: it fits from 1151 and from 853px.
-  for (const width of [1151, 853]) {
-    test(`still fits at ${width}px`, async ({ page }) => {
-      await openTheYear(page, width, 'sunday', '2026-12-30')
-      expect((await where(page)).overflows).toBe(false)
+  // scroll at the same width as before. The width itself depends on the font of the
+  // letters (with DejaVu Sans, the CI's, main already scrolled by 1px at 1151 and 853px),
+  // so what is checked is the space the letters and the days leave: the gap after the
+  // letters and the room on the right add up to the 8px gap there was before.
+  for (const mode of ['All activities', 'By activity']) {
+    test(`the gaps still add up to 8px, ${mode}`, async ({ page }) => {
+      await openTheYear(page, 1100, 'sunday', '2026-12-30')
+      await page.getByRole('button', { name: mode }).first().click()
+      await page.waitForFunction(() =>
+        document.getAnimations().every((animation) => animation.playState !== 'running')
+      )
+      const gaps = await page.getByTestId('year-heatmap').evaluateAll((all) =>
+        all.map((scroller) => {
+          scroller.scrollLeft = 0
+          const letters = scroller.querySelector('[data-testid="weekday-letters"]')!
+          const lettersEnd =
+            letters.getBoundingClientRect().right -
+            parseFloat(getComputedStyle(letters).paddingRight)
+          const days = [...scroller.querySelectorAll('[data-date]')].map((day) =>
+            day.getBoundingClientRect()
+          )
+          const first = Math.min(...days.map((day) => day.left))
+          const last = Math.max(...days.map((day) => day.right))
+          // The end of what scrolls, from the grid's own box: scrollWidth is rounded to a
+          // whole pixel.
+          const end = letters.nextElementSibling!.getBoundingClientRect().right
+          return first - lettersEnd + (end - last)
+        })
+      )
+      expect(gaps.length).toBeGreaterThan(0)
+      for (const gap of gaps) expect(gap).toBeCloseTo(8, 1)
     })
   }
 })
