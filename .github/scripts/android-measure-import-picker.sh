@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Choosing a backup on Android 7, 8 and 9 (#205, #357), on the CI emulator: does the
+# Choosing a backup on older Android (#205, #357), on the CI emulator: does the
 # system's file picker open, list the backup and hand it to the page, for the accept list
 # 1.6.6 had and for the one this branch has?
 #

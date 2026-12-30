@@ -1235,8 +1235,8 @@ jobs:
   #
   #   gh workflow run "Test build" --ref <branch> -f measure_import_picker=true
   #
-  # API 26 and 28 are the versions in question (Android 7 has no x86_64 google_apis image
-  # that boots on these runners reliably, and 8 shares its MimeTypeMap). 34 is the
+  # API 26 and 28 are the older versions measured (Android 8 and 9; Android 7 is not
+  # measured). 34 is the
   # reference, where both lists are expected to work. Each level is its own leg and does not
   # cancel the others.
   #
