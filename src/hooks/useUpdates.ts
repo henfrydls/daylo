@@ -178,17 +178,26 @@ export function useUpdates(): Updates {
   // On opening, and when the window comes back. Twice for the same reason the check-in is
   // sent twice: a phone is closed and opened again, which remounts this, while a desktop
   // is left running for days and never remounts anything.
+  //
+  // "Comes back" is two signals. A minimised window becomes visible again, but a window
+  // that was only covered by another one never stopped being visible, and all it hears
+  // when it is brought forward is the focus. Both together, as when a minimised window
+  // is restored, still ask once: the first sets askedAt and the second is inside the hour.
   useEffect(() => {
     if (!hasHydrated || !enabled || !supported) return
 
     void look(false)
-    const onVisible = () => {
+    const onBack = () => {
       if (document.visibilityState !== 'visible') return
       if (Date.now() - askedAt.current < ASK_AGAIN_AFTER) return
       void look(false)
     }
-    document.addEventListener('visibilitychange', onVisible)
-    return () => document.removeEventListener('visibilitychange', onVisible)
+    document.addEventListener('visibilitychange', onBack)
+    window.addEventListener('focus', onBack)
+    return () => {
+      document.removeEventListener('visibilitychange', onBack)
+      window.removeEventListener('focus', onBack)
+    }
   }, [hasHydrated, enabled, supported, look])
 
   const act = useCallback(() => {
