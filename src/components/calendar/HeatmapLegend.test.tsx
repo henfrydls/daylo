@@ -38,3 +38,16 @@ describe('HeatmapLegend', () => {
     ).toBeInTheDocument()
   })
 })
+
+// Windows' high contrast paints every background in the system's colour, and these fills
+// are what the eye reads here. jsdom applies no stylesheet, so this reads the class; the
+// computed colours are read in a real engine in e2e/forced-colors.spec.ts.
+describe('the legend under forced colors', () => {
+  it('keeps the colours of its five boxes', () => {
+    render(<HeatmapLegend />)
+
+    for (const box of screen.getAllByRole('listitem')) {
+      expect(box.className).toContain('forced-color-adjust-none')
+    }
+  })
+})

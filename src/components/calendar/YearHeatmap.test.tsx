@@ -205,3 +205,17 @@ describe('one activity on its own', () => {
     expect(screen.getByRole('group', { name: 'Hiking in 2026' })).toBeInTheDocument()
   })
 })
+
+// Windows' high contrast paints every background in the system's colour, and these fills
+// are what the eye reads here. jsdom applies no stylesheet, so this reads the class; the
+// computed colours are read in a real engine in e2e/forced-colors.spec.ts.
+describe('the year under forced colors', () => {
+  it('keeps the colour of every day, in the total and in one activity', () => {
+    const { unmount } = paint()
+    for (const day of cells()) expect(day.className).toContain('forced-color-adjust-none')
+    unmount()
+
+    paint({ activity: { name: 'Hiking', color: '#8B5CF6', done: new Set(['2026-03-04']) } })
+    for (const day of cells()) expect(day.className).toContain('forced-color-adjust-none')
+  })
+})

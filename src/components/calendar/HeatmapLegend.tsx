@@ -6,7 +6,9 @@ interface HeatmapLegendProps {
 }
 
 export const HeatmapLegend = memo(function HeatmapLegend({ compact = false }: HeatmapLegendProps) {
-  const swatch = compact ? 'w-[11px] h-[11px]' : 'w-[14px] h-[14px]'
+  // forced-color-adjust-none: Windows' high contrast paints every background in the
+  // system's colour, and five boxes of the same colour say nothing about the year above.
+  const swatch = `${compact ? 'w-[11px] h-[11px]' : 'w-[14px] h-[14px]'} forced-color-adjust-none`
 
   return (
     <div

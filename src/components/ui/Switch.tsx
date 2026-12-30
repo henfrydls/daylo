@@ -41,9 +41,12 @@ export function Switch({
       data-testid={testId}
       className="group flex h-11 w-11 shrink-0 items-center justify-center rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 disabled:opacity-50"
     >
+      {/* forced-color-adjust-none, inherited by the knob: Windows' high contrast paints
+          every background in the system's colour, and the track and the knob were gone
+          with theirs, leaving nothing to say whether it is on. */}
       <span
         aria-hidden="true"
-        className={`flex h-6 w-11 items-center rounded-full p-0.5 transition-colors duration-150 ${
+        className={`flex h-6 w-11 items-center rounded-full p-0.5 transition-colors duration-150 forced-color-adjust-none ${
           checked ? 'bg-emerald-500' : 'bg-gray-300'
         }`}
       >

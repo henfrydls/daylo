@@ -152,3 +152,16 @@ describe('the strip, by the day the week starts on (#348)', () => {
     expect(blocks()[24]).toHaveAttribute('data-days', '1')
   })
 })
+
+// Windows' high contrast paints every background in the system's colour, and these fills
+// are what the eye reads here. jsdom applies no stylesheet, so this reads the class; the
+// computed colours are read in a real engine in e2e/forced-colors.spec.ts.
+describe('the strip under forced colors', () => {
+  it('keeps the colour of every block', () => {
+    paint()
+
+    for (const block of blocks()) {
+      expect(block.className).toContain('forced-color-adjust-none')
+    }
+  })
+})

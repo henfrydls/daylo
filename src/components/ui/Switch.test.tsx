@@ -41,3 +41,15 @@ describe('Switch', () => {
     expect(screen.getByRole('switch').className).toContain('h-11')
   })
 })
+
+// Windows' high contrast paints every background in the system's colour, and these fills
+// are what the eye reads here. jsdom applies no stylesheet, so this reads the class; the
+// computed colours are read in a real engine in e2e/forced-colors.spec.ts.
+describe('the switch under forced colors', () => {
+  it('keeps the colours of its track and its knob', () => {
+    render(<Switch checked onChange={vi.fn()} label="Daily reminder" />)
+
+    const track = screen.getByRole('switch').firstElementChild as HTMLElement
+    expect(track.className).toContain('forced-color-adjust-none')
+  })
+})

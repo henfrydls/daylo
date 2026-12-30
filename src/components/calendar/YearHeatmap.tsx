@@ -213,7 +213,10 @@ export const YearHeatmap = memo(function YearHeatmap({
                       onSelectDate(key)
                     }}
                     style={activity && wasDone ? { backgroundColor: activity.color } : undefined}
-                    className={`h-[11px] w-[11px] rounded-[2px] ${
+                    // forced-color-adjust-none: Windows' high contrast paints every
+                    // background in the system's colour, and the whole year was one
+                    // colour. Its rings are shadows, which it also drops, so they stay too.
+                    className={`h-[11px] w-[11px] rounded-[2px] forced-color-adjust-none ${
                       activity ? getHeatmapColor(0) : getHeatmapColor(level)
                     } ${
                       isSelected

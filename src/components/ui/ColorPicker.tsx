@@ -166,6 +166,9 @@ export const ColorPicker = memo(function ColorPicker({
         aria-label={`Select ${label?.toLowerCase() || 'color'}`}
       >
         {visibleColors.map((color) => (
+          // forced-color-adjust-none: Windows' high contrast paints every background in
+          // the system's colour, and every swatch looked the same. The selection ring is a
+          // shadow, which it also drops, so it stays too.
           <button
             key={color.value}
             type="button"
@@ -174,6 +177,7 @@ export const ColorPicker = memo(function ColorPicker({
               ${sizeClasses[size]}
               rounded-full
               transition-all
+              forced-color-adjust-none
               focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-emerald-500
               ${
                 isSelected(color.value)

@@ -79,7 +79,9 @@ export const ActivityWeekStrip = memo(function ActivityWeekStrip({
         {blocks.map((block) => (
           <i
             key={formatDate(block.start)}
-            className="h-[22px] rounded-[3px]"
+            // forced-color-adjust-none: in Windows' high contrast every block took the
+            // system's background, and the strip was a row of identical boxes.
+            className="h-[22px] rounded-[3px] forced-color-adjust-none"
             style={
               block.days === 0
                 ? { backgroundColor: 'var(--color-gray-100)' }
