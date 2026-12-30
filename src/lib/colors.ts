@@ -1,3 +1,13 @@
+/**
+ * An empty day, week or legend box under forced colors (Windows' high contrast): the
+ * system's background and a thin gray border, at the same size, since the border is drawn
+ * inside the box. The fills that carry meaning keep Daylo's colours there
+ * (`forced-color-adjust-none`), and Daylo's light gray for "nothing" was then the brightest
+ * thing on a dark high-contrast screen, ahead of the days that were done.
+ */
+export const EMPTY_IN_FORCED_COLORS =
+  'forced-colors:bg-[Canvas] forced-colors:border forced-colors:border-[GrayText]'
+
 export const HEATMAP_COLORS = {
   0: 'bg-gray-100', // --level-0: #F3F4F6
   1: 'bg-emerald-100', // --level-1: #D1FAE5

@@ -1,4 +1,5 @@
 import { memo } from 'react'
+import { EMPTY_IN_FORCED_COLORS } from '../../lib/colors'
 
 interface HeatmapLegendProps {
   /** Beside a row heading rather than in the page header: smaller type, smaller swatches. */
@@ -6,7 +7,9 @@ interface HeatmapLegendProps {
 }
 
 export const HeatmapLegend = memo(function HeatmapLegend({ compact = false }: HeatmapLegendProps) {
-  const swatch = compact ? 'w-[11px] h-[11px]' : 'w-[14px] h-[14px]'
+  // forced-color-adjust-none: Windows' high contrast paints every background in the
+  // system's colour, and five boxes of the same colour say nothing about the year above.
+  const swatch = `${compact ? 'w-[11px] h-[11px]' : 'w-[14px] h-[14px]'} forced-color-adjust-none`
 
   return (
     <div
@@ -19,7 +22,7 @@ export const HeatmapLegend = memo(function HeatmapLegend({ compact = false }: He
       </span>
       <div className="flex gap-1" role="list" aria-labelledby="legend-less legend-more">
         <div
-          className={`${swatch} rounded-sm border border-gray-200 bg-gray-100`}
+          className={`${swatch} rounded-sm border border-gray-200 bg-gray-100 ${EMPTY_IN_FORCED_COLORS}`}
           role="listitem"
           aria-label="No activity: 0%"
         />

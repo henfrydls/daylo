@@ -241,3 +241,17 @@ describe('ActivityList', () => {
     })
   })
 })
+
+// Windows' high contrast paints every background in the system's colour, and the dot was
+// the only thing that said which colour an activity wears. The computed colour is read in a
+// real engine in e2e/high-contrast-fills.spec.ts.
+describe('the colour dot under forced colors', () => {
+  it('keeps its colour', () => {
+    setupStore(makeActivities(2))
+    render(<ActivityList />)
+    for (const item of screen.getAllByTestId('activity-item')) {
+      const dot = item.querySelector('[style*="background-color"]') as HTMLElement
+      expect(dot.className).toContain('forced-color-adjust-none')
+    }
+  })
+})

@@ -270,8 +270,10 @@ export const ActivityList = memo(function ActivityList() {
                 data-activity-id={activity.id}
               >
                 <div className="flex items-center gap-2 sm:gap-3 min-w-0 flex-1">
+                  {/* forced-color-adjust-none: in Windows' high contrast the dot took the
+                      system's background, and nothing said which colour is whose. */}
                   <div
-                    className="w-4 h-4 rounded-full flex-shrink-0"
+                    className="w-4 h-4 rounded-full flex-shrink-0 forced-color-adjust-none"
                     style={{ backgroundColor: activity.color }}
                     aria-hidden="true"
                   />
