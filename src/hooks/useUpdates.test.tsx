@@ -517,6 +517,57 @@ describe('coming back to the window', () => {
 
     expect(check).toHaveBeenCalledTimes(2)
   })
+
+  // A desktop window that was only covered by another one never stops being visible, so
+  // the page hears no visibilitychange when it is brought forward again. Focus is what it
+  // hears then.
+  it('asks again when a covered window gets the focus back after an hour', async () => {
+    renderHook(() => useUpdates())
+    await settle()
+
+    vi.setSystemTime(new Date('2026-09-27T11:00:01Z'))
+    act(() => window.dispatchEvent(new Event('focus')))
+    await settle()
+
+    expect(check).toHaveBeenCalledTimes(2)
+  })
+
+  it('does not ask again when the focus comes back within the hour', async () => {
+    renderHook(() => useUpdates())
+    await settle()
+
+    act(() => window.dispatchEvent(new Event('focus')))
+    await settle()
+
+    expect(check).toHaveBeenCalledOnce()
+  })
+
+  // Bringing back a minimised window sends both, one after the other.
+  it('asks once when the window comes back with both signals', async () => {
+    renderHook(() => useUpdates())
+    await settle()
+
+    vi.setSystemTime(new Date('2026-09-27T11:00:01Z'))
+    act(() => {
+      document.dispatchEvent(new Event('visibilitychange'))
+      window.dispatchEvent(new Event('focus'))
+    })
+    await settle()
+
+    expect(check).toHaveBeenCalledTimes(2)
+  })
+
+  it('stops listening for the focus once it is gone', async () => {
+    const { unmount } = renderHook(() => useUpdates())
+    await settle()
+    unmount()
+
+    vi.setSystemTime(new Date('2026-09-27T11:00:01Z'))
+    act(() => window.dispatchEvent(new Event('focus')))
+    await settle()
+
+    expect(check).toHaveBeenCalledOnce()
+  })
 })
 
 /**
