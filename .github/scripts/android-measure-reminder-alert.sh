@@ -24,10 +24,12 @@
 # Observables, named before measuring:
 #   F1  Day 1, 09:00, nothing in the shade: the reminder is posted and alerts. The control.
 #   S1  Day 1 again: Daylo updated (adb install -r) at 08:55, which re-arms the reminder for
-#       09:00 and leaves the shade alone, as a restart does. At 09:00 it is posted again,
-#       with the first still in the shade, and does NOT alert again. Opening Daylo does not
-#       serve for this: arming from the app takes the reminder off the shade first, so the
-#       next post is a new one and alerts, before this change and after (second run).
+#       09:00. At 09:00 it is posted again: whether the first was still in the shade, and
+#       whether it alerted. Said, not counted. Android clears an app's notifications when
+#       the app is updated (third run, 52859599172), as arming from the app does when it
+#       is opened (second run) and a restart does, so no way of posting the reminder twice
+#       on one day found here leaves the first in the shade: each of them alerts, before
+#       this change and after. The same-day rule is the plugin's unit test.
 #   F2  Day 2, 09:00, with day 1's still in the shade, Daylo not opened: the reminder is
 #       posted and alerts.
 #   T1  After F2, Daylo has one notification in the shade, not two.
@@ -37,7 +39,7 @@
 # could come at any time in the hour after 09:00 (first run).
 # The network rule is measurement A's, from android-measure-common.sh.
 #
-# Exits 0 only when F1, S1, F2 and T1 pass and the network guard held.
+# Exits 0 only when F1, F2 and T1 pass and the network guard held.
 
 set -uo pipefail
 
@@ -196,10 +198,7 @@ if alarm_moves_to armed-again "$DAY1" 30; then
     sleep 3
     read_records s1
     n2=$(alerts s1)
-    if [ "$(records before-s1)" != 1 ]; then set_result S1 "NOT MEASURED  (the first was no longer in the shade; see record-before-s1.txt)"
-    elif [ "$(record_id s1)" = "$(record_id before-s1)" ]; then set_result S1 "NOT MEASURED  (not posted again: same record $(record_id s1))"
-    elif [ "$n2" = "$n1" ]; then set_result S1 "PASS  (posted again, no new alert: still $n2; $(records s1) in the shade)"
-    else set_result S1 "FAIL  (alerted again the same day: $n1 -> $n2)"; fi
+    set_result S1 "INFO  ($(records before-s1) in the shade before, $n1 -> $n2 alerts, $(records s1) in the shade after)"
   else
     set_result S1 "NOT MEASURED  (the alarm did not fire again; see alarm-s1-fired.txt)"
   fi
@@ -241,5 +240,5 @@ checkin_logcat_guard || guard_ok=false
 } | tee "$OUT/summary.txt"
 
 $guard_ok || exit 1
-for id in F1 S1 F2 T1; do r="R_$id"; [[ "${!r:-}" == PASS* ]] || exit 1; done
+for id in F1 F2 T1; do r="R_$id"; [[ "${!r:-}" == PASS* ]] || exit 1; done
 exit 0
