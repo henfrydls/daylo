@@ -172,17 +172,25 @@ export const YearHeatmap = memo(function YearHeatmap({
 
   return (
     <div className="w-full">
+      {/* Room for the rings, which are 2px shadows around a day and are clipped by the
+          heatmap: 2px on the right of the grid, which comes out of the gap after the
+          letters so the year starts to scroll at the same width as before (it fits from
+          1151 and 853px), and 2px above a row with no month names over it. The scroll
+          padding is the letters and a ring: the arrows scroll a focused day into view
+          only as far as the edge, which is under the letters, and left a day there. */}
       <div
         ref={scrollerRef}
-        className="relative flex overflow-x-auto pb-1"
+        className={`relative flex scroll-pl-[18px] overflow-x-auto pb-1 ${
+          showMonthLabels ? '' : 'pt-[2px]'
+        }`}
         data-testid="year-heatmap"
       >
         {/* The weekday column is in the heatmap that scrolls, and sticks to its left edge so
             it does not slide away: the year opens scrolled to today, and the letters were
-            gone from the first look. White behind them and the 8px after them, which used
+            gone from the first look. White behind them and the 6px after them, which used
             to be the gap, so the days scroll under them and not through them. */}
         <div
-          className={`sticky left-0 z-10 grid shrink-0 bg-white pr-2 text-[10px] leading-[11px] text-gray-400 ${
+          className={`sticky left-0 z-10 grid shrink-0 bg-white pr-1.5 text-[10px] leading-[11px] text-gray-400 ${
             showMonthLabels ? 'pt-[18px]' : ''
           }`}
           style={{ gridTemplateRows: 'repeat(7, 11px)', rowGap: '3px' }}
@@ -194,7 +202,7 @@ export const YearHeatmap = memo(function YearHeatmap({
           ))}
         </div>
 
-        <div>
+        <div className="pr-[2px]">
           {showMonthLabels ? (
             <div
               className="grid text-[10px] leading-[14px] text-gray-500"

@@ -15,8 +15,13 @@ import { test, expect, type Page } from './test'
 // year opened without.
 const TODAY = '2026-12-23'
 
-async function openTheYear(page: Page, width: number, weekStart: 'sunday' | 'monday' = 'sunday') {
-  await page.clock.setFixedTime(new Date(`${TODAY}T12:00:00`))
+async function openTheYear(
+  page: Page,
+  width: number,
+  weekStart: 'sunday' | 'monday' = 'sunday',
+  today = TODAY
+) {
+  await page.clock.setFixedTime(new Date(`${today}T12:00:00`))
   await page.addInitScript((weekStart) => {
     if (sessionStorage.getItem('seeded')) return
     sessionStorage.setItem('seeded', '1')
@@ -179,4 +184,79 @@ test('a year that fits does not move', async ({ page }) => {
   const at = await where(page)
   expect(at.overflows).toBe(false)
   expect(at.scrollLeft).toBe(0)
+})
+
+/**
+ * Today's ring, and any ring, is a 2px shadow around the day, and the heatmap clips what
+ * lies outside it. On the last week of the year, the week of these days, the ring was cut on
+ * the right; on a row with no month names above it, on the top. Read on 2026-12-30, at the
+ * widths of the two ranges and in both modes, once the heatmap is scrolled as far as it goes.
+ */
+test.describe("today's ring on the last week of the year", () => {
+  for (const width of [1100, 700]) {
+    for (const mode of ['All activities', 'By activity']) {
+      test(`${width}px, ${mode}`, async ({ page }) => {
+        await openTheYear(page, width, 'sunday', '2026-12-30')
+        await page.getByRole('button', { name: mode }).first().click()
+        await page.waitForFunction(() =>
+          document.getAnimations().every((animation) => animation.playState !== 'running')
+        )
+        const rings = await page.getByTestId('year-heatmap').evaluateAll((all) =>
+          all.map((scroller) => {
+            const box = scroller.getBoundingClientRect()
+            const day = scroller.querySelector('[data-date="2026-12-30"]')!.getBoundingClientRect()
+            // The top from the first row of the same week, the Sunday: a ring there, today
+            // on a Sunday or a day chosen, is the one the top edge would cut.
+            const first = scroller
+              .querySelector('[data-date="2026-12-27"]')!
+              .getBoundingClientRect()
+            return {
+              right: box.left + scroller.clientWidth - (day.right + 2),
+              top: first.top - 2 - box.top,
+            }
+          })
+        )
+        for (const ring of rings) {
+          expect(ring.right).toBeGreaterThanOrEqual(-0.5)
+          expect(ring.top).toBeGreaterThanOrEqual(-0.5)
+        }
+      })
+    }
+  }
+
+  // The room for the ring is taken from the gap after the letters, so the year starts to
+  // scroll at the same width as before: it fits from 1151 and from 853px.
+  for (const width of [1151, 853]) {
+    test(`still fits at ${width}px`, async ({ page }) => {
+      await openTheYear(page, width, 'sunday', '2026-12-30')
+      expect((await where(page)).overflows).toBe(false)
+    })
+  }
+})
+
+/**
+ * The letters stick to the left edge, so a day can lie under them. The arrows move the
+ * focus a week at a time, and the browser scrolls a focused day into view only as far as the
+ * edge of the heatmap, which is under the letters. So the heatmap keeps the letters' width
+ * (and the ring's) as scroll padding, and the day with the focus is always to their right.
+ */
+test('the day with the focus is never under the letters', async ({ page }) => {
+  await openTheYear(page, 1100, 'sunday', '2026-12-30')
+  await page.locator('[data-testid="day-cell"][data-date="2026-12-30"]').click()
+  const scroller = page.getByTestId('year-heatmap').first()
+  const start = await scroller.evaluate((el) => el.scrollLeft)
+  expect(start).toBeGreaterThan(0)
+
+  let scrolled = false
+  for (let press = 0; press < 60 && !scrolled; press++) {
+    await page.keyboard.press('ArrowLeft')
+    const at = await scroller.evaluate((el) => {
+      const day = document.activeElement!.getBoundingClientRect()
+      const letters = el.querySelector('[data-testid="weekday-letters"]')!.getBoundingClientRect()
+      return { scrollLeft: el.scrollLeft, gap: day.left - 2 - letters.right }
+    })
+    expect(at.gap, `after ${press + 1} presses`).toBeGreaterThanOrEqual(-0.5)
+    scrolled = at.scrollLeft !== start
+  }
+  expect(scrolled).toBe(true)
 })
