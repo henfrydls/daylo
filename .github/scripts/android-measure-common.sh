@@ -73,6 +73,13 @@ NETWORK_GUARD=held
 network_off() {
   local where=$1
   sh_ cmd connectivity airplane-mode enable >/dev/null 2>&1 || true
+  # `cmd connectivity airplane-mode` is from Android 9 (API 28). On 8 the setting stayed 0
+  # and the guard stopped the run with the network already unreachable (run 52841991735):
+  # there it is set, and announced, the old way. What follows still reads it and pings.
+  if [ "$(sh_ settings get global airplane_mode_on)" != 1 ]; then
+    sh_ settings put global airplane_mode_on 1 >/dev/null 2>&1 || true
+    sh_ am broadcast -a android.intent.action.AIRPLANE_MODE --ez state true >/dev/null 2>&1 || true
+  fi
   sh_ svc wifi disable >/dev/null 2>&1 || true
   sh_ svc data disable >/dev/null 2>&1 || true
   sleep 3

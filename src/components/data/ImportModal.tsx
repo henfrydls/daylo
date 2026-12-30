@@ -12,6 +12,15 @@ import { importProblemBefore, importProblemOf, type ImportProblem } from '../../
 import type { Activity, ActivityLog } from '../../types'
 import { count } from '../../lib/plural'
 import { useMediaQuery } from '../../hooks/useMediaQuery'
+import { onAndroidApp } from '../../lib/reminders'
+
+// What the file picker is asked for. In the Android app, not ".json" alone: older Android
+// does not know it, on Android 9 the picker got an empty list of types and the app closed
+// (#205). These are the types a backup is given on those phones. Elsewhere ".json" alone,
+// because on Windows, macOS and Linux the types become the dialog's filter, and text and
+// any file would offer far more than backups. Either way the name decides what gets in
+// once a file is chosen (importProblemBefore).
+const BACKUP_TYPES_ON_ANDROID = '.json,application/json,text/plain,application/octet-stream'
 
 interface ImportModalProps {
   isOpen: boolean
@@ -370,7 +379,7 @@ export function ImportModal({ isOpen, onClose }: ImportModalProps) {
             <input
               ref={fileInputRef}
               type="file"
-              accept=".json"
+              accept={onAndroidApp() ? BACKUP_TYPES_ON_ANDROID : '.json'}
               onChange={handleFileChange}
               className="sr-only"
             />

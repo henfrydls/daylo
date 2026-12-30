@@ -4,6 +4,14 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { ImportModal } from './ImportModal'
 import { useCalendarStore } from '../../store'
+import { onAndroidApp } from '../../lib/reminders'
+
+// Off the Android app unless a test says otherwise: the rest of this file is the desktop
+// and the web.
+vi.mock('../../lib/reminders', async (original) => ({
+  ...(await original<typeof import('../../lib/reminders')>()),
+  onAndroidApp: vi.fn(() => false),
+}))
 
 const NOW = '2026-09-14T12:00:00.000Z'
 
@@ -390,5 +398,44 @@ describe('the import mode choice', () => {
     const radios = screen.getAllByRole('radio')
     expect(radios).toHaveLength(2)
     for (const radio of radios) expect(radio).toHaveClass('app-radio')
+  })
+})
+
+/**
+ * What the system's file picker is asked for (#205, #357). Older Android does not know
+ * ".json": on Android 9 the picker turned it into an empty list of types and the app
+ * closed. In the Android app the types a backup is given on those phones go with it, so
+ * the picker has one it knows. What is actually let in is still decided by the name, once
+ * a file is chosen (importProblemBefore): a text file not named .json is refused as before.
+ *
+ * Only there: on Windows, macOS and Linux the types become the dialog's filter, and text
+ * and any file would offer far more than backups.
+ */
+describe('what the file picker is asked for', () => {
+  const accepted = () =>
+    (document.querySelector('input[type="file"]') as HTMLInputElement).accept
+      .split(',')
+      .map((type) => type.trim())
+
+  afterEach(() => {
+    vi.mocked(onAndroidApp).mockReturnValue(false)
+  })
+
+  it('in the Android app, names the types a backup is given on older Android, and .json', () => {
+    vi.mocked(onAndroidApp).mockReturnValue(true)
+    render(<ImportModal isOpen onClose={vi.fn()} />)
+
+    expect(accepted()).toEqual([
+      '.json',
+      'application/json',
+      'text/plain',
+      'application/octet-stream',
+    ])
+  })
+
+  it('on the desktop and the web, asks for .json alone, as before', () => {
+    render(<ImportModal isOpen onClose={vi.fn()} />)
+
+    expect(accepted()).toEqual(['.json'])
   })
 })
