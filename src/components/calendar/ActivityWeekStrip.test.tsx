@@ -155,13 +155,35 @@ describe('the strip, by the day the week starts on (#348)', () => {
 
 // Windows' high contrast paints every background in the system's colour, and these fills
 // are what the eye reads here. jsdom applies no stylesheet, so this reads the class; the
-// computed colours are read in a real engine in e2e/forced-colors.spec.ts.
+// computed colours are read in a real engine in e2e/high-contrast-fills.spec.ts.
 describe('the strip under forced colors', () => {
   it('keeps the colour of every block', () => {
     paint()
 
     for (const block of blocks()) {
       expect(block.className).toContain('forced-color-adjust-none')
+    }
+  })
+})
+
+// An empty day under forced colors is an outline: the system's background and a thin gray
+// border. Daylo's own light gray was the brightest thing on a dark high-contrast screen.
+const EMPTY_IN_FORCED_COLORS = [
+  'forced-colors:bg-[Canvas]',
+  'forced-colors:border',
+  'forced-colors:border-[GrayText]',
+]
+const isAnOutline = (el: Element) =>
+  EMPTY_IN_FORCED_COLORS.every((c) => el.className.split(/\s+/).includes(c))
+
+describe('an empty week under forced colors', () => {
+  it('is an outline, and a week with days in it is not', () => {
+    paint()
+    const all = blocks()
+    expect(all.some((b) => b.getAttribute('data-days') === '0')).toBe(true)
+    expect(all.some((b) => b.getAttribute('data-days') !== '0')).toBe(true)
+    for (const block of all) {
+      expect(isAnOutline(block)).toBe(block.getAttribute('data-days') === '0')
     }
   })
 })

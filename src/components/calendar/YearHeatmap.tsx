@@ -3,7 +3,7 @@ import type { KeyboardEvent, PointerEvent, FocusEvent } from 'react'
 import { buildYearGrid } from '../../lib/yearGrid'
 import { formatDate, formatDisplayDate } from '../../lib/dates'
 import { useToday } from '../../lib/today'
-import { getHeatmapColor } from '../../lib/colors'
+import { EMPTY_IN_FORCED_COLORS, getHeatmapColor } from '../../lib/colors'
 import { weekStartsOn, type WeekStartsOn } from '../../lib/weekStart'
 import { useCalendarStore } from '../../store'
 import type { HeatmapLevel } from '../../types'
@@ -218,7 +218,7 @@ export const YearHeatmap = memo(function YearHeatmap({
                     // colour. Its rings are shadows, which it also drops, so they stay too.
                     className={`h-[11px] w-[11px] rounded-[2px] forced-color-adjust-none ${
                       activity ? getHeatmapColor(0) : getHeatmapColor(level)
-                    } ${
+                    } ${(activity ? !wasDone : level === 0) ? EMPTY_IN_FORCED_COLORS : ''} ${
                       isSelected
                         ? 'shadow-[0_0_0_1px_#fff,0_0_0_2px_var(--color-emerald-600)]'
                         : key === today

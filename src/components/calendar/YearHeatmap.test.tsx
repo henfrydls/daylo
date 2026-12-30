@@ -208,7 +208,7 @@ describe('one activity on its own', () => {
 
 // Windows' high contrast paints every background in the system's colour, and these fills
 // are what the eye reads here. jsdom applies no stylesheet, so this reads the class; the
-// computed colours are read in a real engine in e2e/forced-colors.spec.ts.
+// computed colours are read in a real engine in e2e/high-contrast-fills.spec.ts.
 describe('the year under forced colors', () => {
   it('keeps the colour of every day, in the total and in one activity', () => {
     const { unmount } = paint()
@@ -217,5 +217,31 @@ describe('the year under forced colors', () => {
 
     paint({ activity: { name: 'Hiking', color: '#8B5CF6', done: new Set(['2026-03-04']) } })
     for (const day of cells()) expect(day.className).toContain('forced-color-adjust-none')
+  })
+})
+
+// An empty day under forced colors is an outline: the system's background and a thin gray
+// border. Daylo's own light gray was the brightest thing on a dark high-contrast screen.
+const EMPTY_IN_FORCED_COLORS = [
+  'forced-colors:bg-[Canvas]',
+  'forced-colors:border',
+  'forced-colors:border-[GrayText]',
+]
+const isAnOutline = (el: Element) =>
+  EMPTY_IN_FORCED_COLORS.every((c) => el.className.split(/\s+/).includes(c))
+
+describe('an empty day under forced colors', () => {
+  it('is an outline in the total, and a day with something done is not', () => {
+    paint()
+    for (const day of cells()) {
+      expect(isAnOutline(day)).toBe(day.getAttribute('data-date') !== '2026-03-04')
+    }
+  })
+
+  it('is an outline in one activity, and a day it was done is not', () => {
+    paint({ activity: { name: 'Hiking', color: '#8B5CF6', done: new Set(['2026-03-05']) } })
+    for (const day of cells()) {
+      expect(isAnOutline(day)).toBe(day.getAttribute('data-date') !== '2026-03-05')
+    }
   })
 })
