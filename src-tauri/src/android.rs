@@ -552,6 +552,11 @@ const NOTIFICATION_ID_EXTRA: &str = "NotificationId";
 /// and came back the next day from the recent apps after Android had ended the process would
 /// be taken to the day sheet again, by a tap made the day before.
 ///
+/// The intent is the latest the activity was handed, not the one it was made with:
+/// MainActivity.onNewIntent sets it. When Android had ended the process with the task kept,
+/// the activity is made again with the intent the task started with and the tap comes after,
+/// through onNewIntent, before the page asks (#357).
+///
 /// The extra is read and not removed. Asking twice is for the caller to prevent (see
 /// `launch_notification` in lib.rs), because removing it here would change what the plugin
 /// itself reads from the same intent.
