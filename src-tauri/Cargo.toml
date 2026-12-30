@@ -19,7 +19,6 @@ tauri-build = { version = "2", features = [] }
 # build for a reason that looks unrelated to whatever prompted the update. The pair moves
 # together or not at all.
 tauri = { version = "~2.10", features = [] }
-tauri-plugin-shell = "2"
 # For the anonymous check-in, and chosen over reqwest for two measured reasons. reqwest is
 # already in the lock as somebody else's dependency, but there is no TLS backend in the
 # tree at all — no rustls, no native-tls, no openssl — so either way the whole stack gets
