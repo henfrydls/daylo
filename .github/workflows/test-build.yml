@@ -79,6 +79,10 @@ on:
         description: 'Measure that choosing a backup opens the file picker and hands the file over on Android 8, 9 and 14, on emulators, instead of the installers'
         type: boolean
         default: false
+      measure_reminder_alert:
+        description: 'Measure whether the daily reminder alerts again the next day, on an emulator, instead of the installers'
+        type: boolean
+        default: false
 
 # Declared for the whole workflow rather than per job, so a job added later cannot quietly
 # inherit the repository defaults. Nothing here publishes: it reads the code, builds it,
@@ -109,6 +113,7 @@ jobs:
       && !inputs.measure_insets
       && !inputs.measure_reminder_tap
       && !inputs.measure_import_picker
+      && !inputs.measure_reminder_alert
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -195,6 +200,7 @@ jobs:
       && !inputs.measure_insets
       && !inputs.measure_reminder_tap
       && !inputs.measure_import_picker
+      && !inputs.measure_reminder_alert
     strategy:
       fail-fast: false
       matrix:
@@ -319,6 +325,7 @@ jobs:
       && !inputs.measure_insets
       && !inputs.measure_reminder_tap
       && !inputs.measure_import_picker
+      && !inputs.measure_reminder_alert
     runs-on: ubuntu-latest
     timeout-minutes: 60
 
@@ -821,6 +828,7 @@ jobs:
       && !inputs.measure_insets
       && !inputs.measure_reminder_tap
       && !inputs.measure_import_picker
+      && !inputs.measure_reminder_alert
     runs-on: ubuntu-24.04
     name: Test build (snap)
     timeout-minutes: 30
@@ -916,7 +924,7 @@ jobs:
   # when it runs alone only the test leg is built.
   build-measure-apks:
     name: Measurement APK (${{ matrix.which }})
-    if: github.event_name == 'workflow_dispatch' && (inputs.measure_reminder || inputs.measure_sheet_gestures || inputs.measure_insets || inputs.measure_reminder_tap || inputs.measure_import_picker)
+    if: github.event_name == 'workflow_dispatch' && (inputs.measure_reminder || inputs.measure_sheet_gestures || inputs.measure_insets || inputs.measure_reminder_tap || inputs.measure_import_picker || inputs.measure_reminder_alert)
     runs-on: ubuntu-latest
     timeout-minutes: 60
     strategy:
@@ -1281,6 +1289,57 @@ jobs:
         with:
           name: import-picker-measurement-api-${{ matrix.api }}
           path: measure-import-picker/
+          retention-days: 7
+          if-no-files-found: warn
+
+  # ── The reminder alerts again the next day (#357) ───────────────────────────────
+  #
+  # WHY IT EXISTS: the notification plugin posts the reminder under the same id every day,
+  # built with setOnlyAlertOnce(true), so a day's reminder posted while the day before's is
+  # still in the shade is an update and makes no sound. This moves the emulator's clock
+  # across two days and reads, from dumpsys notification, whether each post alerted. What
+  # each line of summary.txt reads is at the top of android-measure-reminder-alert.sh.
+  #
+  # Run it with:
+  #
+  #   gh workflow run "Test build" --ref <branch> -f measure_reminder_alert=true
+  #
+  # WHAT IT IS NOT: a check. It runs only when asked for and publishes nothing.
+  measure-reminder-alert:
+    name: Reminder alert measurement (emulator)
+    needs: build-measure-apks
+    if: github.event_name == 'workflow_dispatch' && inputs.measure_reminder_alert
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Fetch the test APK
+        uses: actions/download-artifact@v4
+        with:
+          name: measure-apk-test
+          path: apks
+
+      # 22 for the global WebSocket cdp-eval.mjs talks to the WebView with.
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Measure
+        uses: ./.github/actions/android-emulator-measure
+        with:
+          script: bash .github/scripts/android-measure-reminder-alert.sh apks/daylo-test.apk measure-reminder-alert
+          out: measure-reminder-alert
+
+      - name: Upload what was measured
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: reminder-alert-measurement
+          path: measure-reminder-alert/
           retention-days: 7
           if-no-files-found: warn
 
