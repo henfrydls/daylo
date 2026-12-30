@@ -28,6 +28,12 @@
 #   K1  Daylo force-stopped, then the tap: today's sheet is open.
 #   K2  Daylo force-stopped, then a plain launch: no sheet. The launch intent of K1 is not
 #       answered twice.
+#   D1  Daylo opened from the launcher, sent home, its process ended by Android with the
+#       task kept in the recent apps, then the tap: today's sheet is open. Android makes the
+#       activity again from the task, with the intent it first had, and hands it the tap
+#       through onNewIntent (#357).
+#   D2  Daylo started by the tap, sent home, its process ended the same way, then a plain
+#       launch: no sheet. The tap of the day before is not answered again (#357).
 #   N1  The notification channel is called "Daily reminder" in the phone's settings, as far
 #       as dumpsys shows it: the first three letters, "Dai", where it used to be "Def".
 #   P1  Asking for the notification permission while it is granted gets an answer
@@ -40,8 +46,13 @@
 # The network rule is measurement A's, from android-measure-common.sh: the radio is off
 # before the install and the check-in host must not appear in logcat outside a failed try.
 #
+# D1 and D2 need the process gone and the task still there. Android ends a process in the
+# background as `am kill` does; when it would not, the process is killed from inside the
+# app's own sandbox (run-as), which Android sees the same way. When the process outlives
+# both, or the task is gone, the line is NOT MEASURED, and the run fails.
+#
 # Exits 0 only when every observable that could be measured passed, at least C0, W1, K1,
-# K2, A2, N1 and P1 were measured, and the network guard held.
+# K2, D1, D2, A2, N1 and P1 were measured, and the network guard held.
 
 set -uo pipefail
 
@@ -262,12 +273,80 @@ else
 fi
 shot 04-plain-after-stop
 
+# Sends Daylo home and ends its process the way Android does in the background, keeping
+# its task. Says what it did in kill-<tag>.txt, and fails when the process outlived it or
+# the task did not.
+end_in_background() {
+  local tag=$1 pid
+  sh_ input keyevent KEYCODE_HOME
+  sleep 3
+  {
+    echo "before: pid=$(sh_ pidof "$PKG")"
+    sh_ am kill "$PKG"
+    sleep 2
+    pid=$(sh_ pidof "$PKG")
+    if [ -n "$pid" ]; then
+      echo "am kill left pid=$pid; run-as kill"
+      sh_ run-as "$PKG" kill -9 "$pid"
+      sleep 2
+    fi
+    echo "after: pid=$(sh_ pidof "$PKG")"
+    sh_ dumpsys activity recents | grep -E "Recent #|realActivity=$PKG" | head -20
+  } >"$OUT/kill-$tag.txt" 2>&1
+  [ -z "$(sh_ pidof "$PKG")" ] || return 1
+  grep -q "realActivity=$PKG" "$OUT/kill-$tag.txt"
+}
+
+# The launcher's own intent: what tapping Daylo's icon sends.
+plain_launch() {
+  sh_ am start -W -n "$ACTIVITY" -a android.intent.action.MAIN \
+    -c android.intent.category.LAUNCHER -f 0x10200000 >>"$OUT/am.txt" 2>&1
+}
+
+# D1: from the launcher, ended in the background, then the tap.
+sh_ am force-stop "$PKG"
+sleep 2
+plain_launch
+attach && sleep 8
+if end_in_background d1; then
+  tap_the_reminder
+  if attach; then
+    if reading=$(sheet_opens_on_today 20); then set_result D1 "PASS  ($reading)"
+    else set_result D1 "FAIL  ($reading)"; fi
+  else
+    set_result D1 "FAIL  (no DevTools socket after the tap)"
+  fi
+else
+  set_result D1 "NOT MEASURED  (the process outlived the kill, or the task did not; see kill-d1.txt)"
+fi
+shot 05-tap-after-background-end
+
+# D2: started by the tap, ended in the background, then a plain launch.
+sh_ am force-stop "$PKG"
+sleep 2
+tap_the_reminder
+attach && sheet_opens_on_today 20 >"$OUT/d2-first-tap.txt" 2>&1
+if end_in_background d2; then
+  plain_launch
+  if attach; then
+    sleep 10
+    reading=$(js "$SHEET_JS" 2>&1)
+    if grep -q '"open":false' <<<"$reading"; then set_result D2 "PASS  (no sheet: $reading)"
+    else set_result D2 "FAIL  (the sheet opened by itself: $reading)"; fi
+  else
+    set_result D2 "FAIL  (no DevTools socket after the launch)"
+  fi
+else
+  set_result D2 "NOT MEASURED  (the process outlived the kill, or the task did not; see kill-d2.txt)"
+fi
+shot 06-plain-after-background-end
+
 adb logcat -d >"$OUT/logcat.txt" 2>&1 || true
 guard_ok=true
 checkin_logcat_guard || guard_ok=false
 [ "$NETWORK_GUARD" = held ] || guard_ok=false
 
-ALL="C0 A1 W1 A2 A3 K1 K2 N1 P1"
+ALL="C0 A1 W1 A2 A3 K1 K2 D1 D2 N1 P1"
 {
   echo "The reminder's tap and its day (#192), $(date -u '+%Y-%m-%d %H:%M UTC')"
   cat "$OUT/device.txt"
@@ -278,6 +357,6 @@ ALL="C0 A1 W1 A2 A3 K1 K2 N1 P1"
 } | tee "$OUT/summary.txt"
 
 $guard_ok || exit 1
-for id in C0 W1 A2 K1 K2 N1 P1; do r="R_$id"; [[ "${!r:-}" == PASS* ]] || exit 1; done
+for id in C0 W1 A2 K1 K2 D1 D2 N1 P1; do r="R_$id"; [[ "${!r:-}" == PASS* ]] || exit 1; done
 for id in A1 A3; do r="R_$id"; [[ "${!r:-}" == PASS* || "${!r:-}" == NOT\ MEASURED* ]] || exit 1; done
 exit 0
