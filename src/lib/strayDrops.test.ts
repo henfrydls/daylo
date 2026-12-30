@@ -12,9 +12,9 @@ let stop: () => void
 let zone: HTMLDivElement
 let outside: HTMLDivElement
 
-const drag = (type: 'dragover' | 'drop') => {
+const drag = (type: 'dragover' | 'drop', types: string[] = ['Files']) => {
   const event = new Event(type, { bubbles: true, cancelable: true })
-  const dataTransfer = { dropEffect: 'copy' as string }
+  const dataTransfer = { dropEffect: 'copy' as string, types }
   Object.defineProperty(event, 'dataTransfer', { value: dataTransfer })
   return { event, dataTransfer }
 }
@@ -65,5 +65,55 @@ describe('once stopped', () => {
     outside.dispatchEvent(event)
     expect(event.defaultPrevented).toBe(false)
     stop = () => {}
+  })
+})
+
+describe('text dragged into a field', () => {
+  // Text or a link dragged into a note or a name is the field's to take, as it always was.
+  const fields = () => {
+    const input = document.createElement('input')
+    const area = document.createElement('textarea')
+    const editable = document.createElement('div')
+    editable.setAttribute('contenteditable', 'true')
+    document.body.append(input, area, editable)
+    return [input, area, editable]
+  }
+
+  it('is left to the field', () => {
+    for (const field of fields()) {
+      for (const type of ['dragover', 'drop'] as const) {
+        const { event } = drag(type, ['text/plain'])
+        field.dispatchEvent(event)
+        expect(event.defaultPrevented, `${type} on ${field.tagName}`).toBe(false)
+      }
+      field.remove()
+    }
+  })
+
+  it('but a file dragged into a field is still kept out', () => {
+    for (const field of fields()) {
+      const { event } = drag('drop', ['Files', 'text/uri-list'])
+      field.dispatchEvent(event)
+      expect(event.defaultPrevented, field.tagName).toBe(true)
+      field.remove()
+    }
+  })
+
+  it('and a link let go outside a field is kept out, since it would open in place of the app', () => {
+    for (const type of ['dragover', 'drop'] as const) {
+      const { event } = drag(type, ['text/uri-list', 'text/plain'])
+      outside.dispatchEvent(event)
+      expect(event.defaultPrevented, type).toBe(true)
+    }
+  })
+
+  it('and a checkbox is not a field that takes text', () => {
+    const box = document.createElement('input')
+    box.type = 'checkbox'
+    document.body.append(box)
+    const { event } = drag('drop', ['text/plain'])
+    box.dispatchEvent(event)
+    expect(event.defaultPrevented).toBe(true)
+    box.remove()
   })
 })
