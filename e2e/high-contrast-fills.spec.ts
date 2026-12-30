@@ -1,4 +1,5 @@
 import { test, expect, type Page } from './test'
+import { asTheAndroidApp } from './large-text'
 
 /**
  * Windows' high contrast, which the WebView2 of the Store copy follows, paints every
@@ -25,7 +26,7 @@ const DONE = {
   a2: [0, 2, 8, 40],
 }
 
-test.beforeEach(async ({ page }) => {
+async function twoActivities(page: Page) {
   const logs = Object.entries(DONE).flatMap(([activityId, ago]) =>
     ago.map((n) => ({
       id: `${activityId}-${n}`,
@@ -53,7 +54,7 @@ test.beforeEach(async ({ page }) => {
       })
     )
   }, logs)
-})
+}
 
 const fills = (page: Page, selector: string) =>
   page.locator(selector).evaluateAll((all) => all.map((el) => getComputedStyle(el).backgroundColor))
@@ -74,6 +75,7 @@ async function keepsItsColours(page: Page, selector: string, several = true) {
 
 test.describe('on a desktop', () => {
   test.beforeEach(async ({ page }) => {
+    await twoActivities(page)
     await page.setViewportSize({ width: 1280, height: 900 })
     await page.goto('/')
     await expect(page.locator('[data-testid="app-header"]')).toBeVisible()
@@ -93,28 +95,36 @@ test.describe('on a desktop', () => {
     await page.getByTestId('add-activity-button').click()
     await keepsItsColours(page, '[role="radiogroup"] [role="radio"][aria-label$="color"]')
   })
-
-  test('the switches, on and off', async ({ page }) => {
-    await page.locator('[data-testid="settings-button"]:visible').click()
-    const tracks = '[role="switch"] > span'
-    await expect(page.locator(tracks).first()).toBeVisible()
-    // Settings has switches in both states as it opens; that is what tells them apart.
-    const states = await page
-      .locator('[role="switch"]')
-      .evaluateAll((all) => all.map((el) => el.getAttribute('aria-checked')))
-    expect(new Set(states)).toEqual(new Set(['true', 'false']))
-
-    await keepsItsColours(page, tracks)
-    // The knob is white in both states: one colour, kept.
-    await keepsItsColours(page, `${tracks} > span`, false)
-  })
 })
 
 test('on a phone, the weeks of each activity', async ({ page }) => {
+  await twoActivities(page)
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto('/')
   await expect(page.locator('[data-testid="app-header"]')).toBeVisible()
   await page.getByRole('button', { name: 'Year', exact: true }).click()
   await page.getByRole('button', { name: 'By activity' }).click()
   await keepsItsColours(page, '[data-testid="week-block"]')
+})
+
+// The switches are only in the app: reminders and the check-in. The Android app as e2e
+// knows it has the reminder on and the check-in off, so both states are there.
+test('in the app, the switches on and off', async ({ page }) => {
+  await asTheAndroidApp(page, { reminderOn: true, checkin: true })
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/')
+  await expect(page.locator('[data-testid="app-header"]')).toBeVisible()
+  await page.locator('[aria-label="More options"]:visible').click()
+  await page.getByRole('menu').getByText('Settings', { exact: true }).click()
+
+  const tracks = '[role="switch"] > span'
+  await expect(page.locator(tracks).first()).toBeVisible()
+  const states = await page
+    .locator('[role="switch"]')
+    .evaluateAll((all) => all.map((el) => el.getAttribute('aria-checked')))
+  expect(new Set(states)).toEqual(new Set(['true', 'false']))
+
+  await keepsItsColours(page, tracks)
+  // The knob is white in both states: one colour, kept.
+  await keepsItsColours(page, `${tracks} > span`, false)
 })
