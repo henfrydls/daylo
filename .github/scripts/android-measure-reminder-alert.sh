@@ -13,22 +13,27 @@
 # of the one still in the shade, and an update with that flag makes no sound and does not
 # show on top of the screen.
 #
-# Whether a post alerted is read from Daylo's NotificationRecord in dumpsys notification,
-# which keeps when the notification last alerted audibly (mLastAudiblyAlertedMs, or as this
-# Android version spells it; the whole record is kept as record-<tag>.txt). The emulator
-# runs with -noaudio, so F1 is the control: the first reminder of all, which nothing can
-# keep quiet, must read as alerted, or nothing here tells anything apart.
+# Whether a post alerted is read from Daylo's NotificationRecord in dumpsys notification:
+# mInterruptionTimeMs, when it last interrupted (sound and heads-up), and mUpdateTimeMs,
+# when it was last posted. API 34 keeps no audible-alert time (first run, 52855899458),
+# and an update with setOnlyAlertOnce does not interrupt. The whole record is kept as
+# record-<tag>.txt. F1 is the control: the first reminder of all, which nothing can keep
+# quiet, must read as having interrupted, or nothing here tells anything apart.
 #
 # Observables, named before measuring:
 #   F1  Day 1, 09:00, nothing in the shade: the reminder is posted and alerts. The control.
 #   S1  Day 1 again, after Daylo was opened and armed the reminder for 09:00 once more
-#       (as opening the app, changing the hour or a restart can do): it is posted again,
-#       with the first still in the shade, and does NOT alert again.
+#       (as opening the app, changing the hour or a restart can do): it is posted again
+#       (mUpdateTimeMs moves), with the first still in the shade, and does NOT interrupt
+#       again (mInterruptionTimeMs stays). Daylo's process is ended as Android ends it in
+#       the background, not force-stopped, which would clear the shade and the alarm.
 #   F2  Day 2, 09:00, with day 1's still in the shade, Daylo not opened: the reminder is
 #       posted and alerts.
 #   T1  After F2, Daylo has one notification in the shade, not two.
 #
 # The clock is set as root (google_apis images are userdebug), with automatic time off.
+# Exact alarms are allowed with appops, as on a phone that granted them; inexact, the ring
+# could come at any time in the hour after 09:00 (first run).
 # The network rule is measurement A's, from android-measure-common.sh.
 #
 # Exits 0 only when F1, S1, F2 and T1 pass and the network guard held.
@@ -63,7 +68,7 @@ DAY3=2027-01-06
 set_clock() {
   local d=$1 t=$2
   sh_ date "${d:5:2}${d:8:2}${t:0:2}${t:3:2}${d:0:4}.${t:6:2}" >>"$OUT/clock.txt" 2>&1
-  echo "asked $d $t, reads $(sh_ date '+%Y-%m-%d %H:%M:%S')" >>"$OUT/clock.txt"
+  echo "asked $d $t, reads $(sh_ date +%Y-%m-%d_%H:%M:%S)" >>"$OUT/clock.txt"
 }
 now_ms() { echo $(( $(sh_ date +%s) * 1000 )); }
 
@@ -94,10 +99,10 @@ read_records() {
     keep' "$OUT/dumpsys-notification-$tag.txt" >"$OUT/record-$tag.txt"
 }
 records() { grep -c "NotificationRecord(.*pkg=$PKG" "$OUT/record-$1.txt" || true; }
-# When the record last alerted audibly, in ms; empty when this Android version does not say.
-audible_ms() {
-  grep -ioE "lastAudiblyAlerted(Ms)?=[0-9-]+" "$OUT/record-$1.txt" | head -1 | grep -oE "[0-9-]+$"
-}
+# A field of the (first) record, in ms; empty when the record does not have it.
+field_ms() { grep -oE "$2=[0-9-]+" "$OUT/record-$1.txt" | head -1 | grep -oE "[0-9-]+$"; }
+interrupted_ms() { field_ms "$1" mInterruptionTimeMs; }
+posted_ms() { field_ms "$1" mUpdateTimeMs; }
 
 # Waits for the alarm to fire, which the plugin shows as the reminder and then re-arms for
 # the next day.
@@ -126,6 +131,7 @@ adb logcat -c
 adb uninstall "$PKG" >/dev/null 2>&1 || true
 adb install "$APK" >"$OUT/install.txt" 2>&1 || { log "install failed"; exit 1; }
 sh_ pm grant "$PKG" android.permission.POST_NOTIFICATIONS
+sh_ appops set "$PKG" SCHEDULE_EXACT_ALARM allow
 
 # The reminder on at 09:00, one activity, every notice seen and the check-in off.
 sh_ am start -W -n "$ACTIVITY" >/dev/null
@@ -147,8 +153,17 @@ js "(() => {
 sleep 20
 sh_ am force-stop "$PKG"
 
-# Opened again, from the seeded state: it arms today's reminder at 09:00.
+# Opened again in a new process, which arms the reminder at launch, then sent home. A
+# process still in memory would only be brought to the front, and arm nothing (first run).
+# Ended as Android ends one in the background: a force-stop would also clear the shade and
+# take the alarm off.
 open_and_leave() {
+  local pid
+  sh_ am kill "$PKG"
+  sleep 2
+  pid=$(sh_ pidof "$PKG")
+  [ -n "$pid" ] && { sh_ run-as "$PKG" kill -9 "$pid"; sleep 2; }
+  [ -z "$(sh_ pidof "$PKG")" ] || { log "Daylo's process outlived the kill"; return 1; }
   sh_ am start -W -n "$ACTIVITY" >/dev/null
   attach || return 1
   sleep 8
@@ -171,10 +186,10 @@ set_clock "$DAY1" 08:59:50
 if fire f1 "$DAY2"; then
   sleep 3
   read_records f1
-  a1=$(audible_ms f1)
-  if [ -z "$a1" ]; then set_result F1 "NOT MEASURED  (the record says nothing of alerting; see record-f1.txt)"
-  elif [ "$a1" -ge "$before" ]; then set_result F1 "PASS  (alerted at $a1; $(records f1) in the shade)"
-  else set_result F1 "FAIL  (no alert since $before: $a1; the control did not alert, see record-f1.txt)"; fi
+  a1=$(interrupted_ms f1)
+  if [ -z "$a1" ]; then set_result F1 "NOT MEASURED  (the record says nothing of interrupting; see record-f1.txt)"
+  elif [ "$a1" -ge "$before" ]; then set_result F1 "PASS  (interrupted at $a1; $(records f1) in the shade)"
+  else set_result F1 "FAIL  (no interruption since $before: $a1; the control did not alert, see record-f1.txt)"; fi
 else
   set_result F1 "FAIL  (the alarm did not fire and move to $DAY2; see alarm-f1-fired.txt)"
 fi
@@ -187,10 +202,12 @@ if alarm_moves_to armed-again "$DAY1"; then
   if fire s1 "$DAY2"; then
     sleep 3
     read_records s1
-    s1=$(audible_ms s1)
-    if [ -z "${a1:-}" ] || [ -z "$s1" ]; then set_result S1 "NOT MEASURED  (no alert time to compare)"
-    elif [ "$s1" = "$a1" ]; then set_result S1 "PASS  (no new alert: still $s1; $(records s1) in the shade)"
-    else set_result S1 "FAIL  (alerted again the same day: $a1 -> $s1)"; fi
+    s1=$(interrupted_ms s1)
+    p1=$(posted_ms s1)
+    if [ -z "${a1:-}" ] || [ -z "$s1" ] || [ -z "$p1" ]; then set_result S1 "NOT MEASURED  (no times to compare)"
+    elif [ "$p1" -le "$a1" ]; then set_result S1 "NOT MEASURED  (not posted again: last post $p1)"
+    elif [ "$s1" = "$a1" ]; then set_result S1 "PASS  (posted again at $p1, no new interruption: still $s1; $(records s1) in the shade)"
+    else set_result S1 "FAIL  (interrupted again the same day: $a1 -> $s1)"; fi
   else
     set_result S1 "NOT MEASURED  (the alarm did not fire again; see alarm-s1-fired.txt)"
   fi
@@ -205,10 +222,10 @@ set_clock "$DAY2" 08:59:50
 if fire f2 "$DAY3"; then
   sleep 3
   read_records f2
-  a2=$(audible_ms f2)
-  if [ -z "$a2" ]; then set_result F2 "NOT MEASURED  (the record says nothing of alerting; see record-f2.txt)"
-  elif [ "$a2" -ge "$before" ]; then set_result F2 "PASS  (alerted at $a2)"
-  else set_result F2 "FAIL  (no alert on day 2: last alert $a2, the day began at $before)"; fi
+  a2=$(interrupted_ms f2)
+  if [ -z "$a2" ]; then set_result F2 "NOT MEASURED  (the record says nothing of interrupting; see record-f2.txt)"
+  elif [ "$a2" -ge "$before" ]; then set_result F2 "PASS  (interrupted at $a2, posted at $(posted_ms f2))"
+  else set_result F2 "FAIL  (posted at $(posted_ms f2) without interrupting: last interruption $a2)"; fi
   n=$(records f2)
   if [ "$n" = 1 ]; then set_result T1 "PASS  (one in the shade)"
   else set_result T1 "FAIL  ($n in the shade)"; fi
