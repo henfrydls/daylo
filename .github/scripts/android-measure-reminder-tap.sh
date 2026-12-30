@@ -87,10 +87,12 @@ tap_the_reminder() {
 }
 
 # What the page shows: whether the day sheet is open, its title, and whether that title is
-# today's date as the sheet writes it (date-fns 'MMM d, yyyy', en-US).
+# today's as the sheet writes it: \"Today · Dec 30\" (src/lib/dates.ts, date-fns 'MMM d',
+# en-US) It was 'MMM d, yyyy' when this was written, and W1 and K1 read every
+# tap as a failure after that (run 52850880350).
 SHEET_JS="(() => {
   const m = document.querySelector('[data-testid=\"quicklog-modal\"]')
-  const want = new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
+  const want = 'Today · ' + new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
   if (!m) return { open: false, want }
   const title = (document.getElementById('quicklog-title') || {}).textContent || null
   return { open: true, title, want, today: title === want }
@@ -291,10 +293,11 @@ end_in_background() {
       sleep 2
     fi
     echo "after: pid=$(sh_ pidof "$PKG")"
-    sh_ dumpsys activity recents | grep -E "Recent #|realActivity=$PKG" | head -20
+    sh_ dumpsys activity recents | grep -E "Recent #" | head -20
   } >"$OUT/kill-$tag.txt" 2>&1
   [ -z "$(sh_ pidof "$PKG")" ] || return 1
-  grep -q "realActivity=$PKG" "$OUT/kill-$tag.txt"
+  # API 34 lists a task as "Recent #1: Task{... type=standard A=10192:com.daylo.app}".
+  grep -Eq "Recent #.*type=standard A=[0-9]+:$PKG\}" "$OUT/kill-$tag.txt"
 }
 
 # The launcher's own intent: what tapping Daylo's icon sends.
