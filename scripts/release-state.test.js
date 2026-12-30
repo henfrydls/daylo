@@ -5,6 +5,7 @@ import {
   judgeAfterPromotion,
   judgeBeforePromotion,
   judgeServed,
+  judgeRebuild,
   isOlder,
   offeredPlatforms,
 } from './release-state.js'
@@ -333,5 +334,26 @@ describe('the platforms installed copies are offered', () => {
 
   it('are known, with no problem, when the manifest is read', () => {
     expect(offeredPlatforms(manifest()).problems).toEqual([])
+  })
+})
+
+describe('building a tag again', () => {
+  it('goes on when there is no release yet, as the first time', () => {
+    expect(judgeRebuild({ tag: TAG, release: null })).toEqual([])
+  })
+
+  it('goes on while the release is still a prerelease, as when an attempt failed', () => {
+    expect(judgeRebuild({ tag: TAG, release: { prerelease: true, draft: false } })).toEqual([])
+  })
+
+  it('stops once the release is published, before anything is uploaded again', () => {
+    const problems = judgeRebuild({ tag: TAG, release: { prerelease: false, draft: false } })
+    expect(problems).toHaveLength(1)
+    expect(problems[0]).toContain(TAG)
+    expect(problems[0]).toContain('published')
+  })
+
+  it('goes on with a draft, which nobody has been offered', () => {
+    expect(judgeRebuild({ tag: TAG, release: { prerelease: false, draft: true } })).toEqual([])
   })
 })
