@@ -87,8 +87,8 @@ tap_the_reminder() {
 }
 
 # What the page shows: whether the day sheet is open, its title, and whether that title is
-# today's as the sheet writes it: \"Today · Dec 30\" (src/lib/dates.ts, date-fns 'MMM d',
-# en-US) It was 'MMM d, yyyy' when this was written, and W1 and K1 read every
+# today's as the sheet writes it: "Today · Dec 30" (src/lib/dates.ts, date-fns 'MMM d',
+# en-US). It was 'MMM d, yyyy' when this was written, and W1 and K1 read every
 # tap as a failure after that (run 52850880350).
 SHEET_JS="(() => {
   const m = document.querySelector('[data-testid=\"quicklog-modal\"]')

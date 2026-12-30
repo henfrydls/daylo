@@ -1,5 +1,6 @@
 package com.daylo.app
 
+import android.content.Intent
 import android.content.res.Configuration
 import android.os.Bundle
 import android.webkit.JavascriptInterface
@@ -35,6 +36,24 @@ class MainActivity : TauriActivity() {
     // Dark icons on light status bar background (like Instagram)
     val controller = WindowInsetsControllerCompat(window, window.decorView)
     controller.isAppearanceLightStatusBars = true
+  }
+
+  // The intent the activity is asked for is the latest one, not the first (#357). Daylo is
+  // singleTask, so a tap on the reminder, or on Daylo's icon, while its task is in the
+  // recent apps comes here and not to onCreate. When Android had ended the process in the
+  // background, it first makes the activity again with the intent the task started with,
+  // and then hands the new one here: getIntent kept the old one, and the page, which asks
+  // for it as it loads (launch_notification_id in android.rs), read that. A tap on the
+  // reminder after a launch from the icon did not open today, and a launch from the icon
+  // after Daylo had been started by a tap opened today's sheet by itself.
+  //
+  // Set before super, which passes the intent on to the plugins, so nothing they do reads
+  // the old one. A tap with Daylo in memory reaches the page through the notification
+  // plugin's event as before; launch_notification answers once a process, so this changes
+  // nothing for it.
+  override fun onNewIntent(intent: Intent) {
+    setIntent(intent)
+    super.onNewIntent(intent)
   }
 
   // Called before the first page is loaded, so the bridge is there for the page's first
