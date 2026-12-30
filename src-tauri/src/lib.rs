@@ -370,7 +370,11 @@ pub fn run() {
         }
     };
 
-    let builder = builder.plugin(tauri_plugin_shell::init());
+    // No shell plugin. Its script put a click listener on the body that opened every
+    // target="_blank" link without looking at whether the click had already been taken,
+    // and every such link in Daylo is taken by openLink(), which asks the opener: each one
+    // opened twice. The opener's own listener does look. Nothing else here used the shell
+    // plugin. See scripts/links-open-once.test.js.
 
     // The dialog goes everywhere it can open: the desktop and Android. What each platform
     // registers is also what tells the frontend where it is running, so the two sides
@@ -409,9 +413,9 @@ pub fn run() {
     let builder = builder
         .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_notification::init())
-        // Also here, and not only on the desktop, because the shell plugin's `open` cannot
-        // do it: it goes through the `open` crate, which maps Android to its unix module
-        // and reaches for `xdg-open`, a program no Android has. The opener plugin has
+        // Also here, and not only on the desktop, because opening anything on Android needs
+        // a plugin with Kotlin of its own: the `open` crate, which the shell plugin used,
+        // maps Android to its unix module and reaches for `xdg-open`. The opener plugin has
         // Kotlin of its own and sends an ACTION_VIEW intent, which is how a mailto: finds
         // a mail app there — and how the app learns it did not, because a phone with none
         // rejects with the system's own exception.
@@ -467,8 +471,7 @@ mod plugin_config {
     /// Every plugin this app registers, on any platform. The list is here so that a block
     /// for something we do not register cannot sit in the config being ignored until the
     /// day somebody registers it.
-    const REGISTERED: [&str; 8] = [
-        "shell",
+    const REGISTERED: [&str; 7] = [
         "dialog",
         "opener",
         "fs",
@@ -537,7 +540,6 @@ mod plugin_config {
     fn every_block_is_one_its_plugin_accepts() {
         let mut refused = Vec::new();
         for result in [
-            accepts(&tauri_plugin_shell::init::<Wry>(), "shell"),
             accepts(&tauri_plugin_dialog::init::<Wry>(), "dialog"),
             accepts(&tauri_plugin_opener::init::<Wry>(), "opener"),
             accepts(&tauri_plugin_fs::init::<Wry>(), "fs"),
