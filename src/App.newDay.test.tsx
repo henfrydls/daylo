@@ -588,19 +588,49 @@ describe('what the new day leaves alone', () => {
     })
   })
 
+  // The day changing is not a reason to ask. Midnight passes with the window in front and
+  // the focus in it, no focus event arrives because nothing went away, and the question
+  // that was asked on opening is still the only one.
   it('does not ask for a newer version because the day changed', async () => {
+    vi.useRealTimers()
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    vi.setSystemTime(new Date(2026, 10, 13, 23, 50))
+    vi.spyOn(document, 'hasFocus').mockReturnValue(true)
     inTheApp.yes = true
     installFormat.mockResolvedValue('appimage')
     render(<App />)
     await act(async () => {})
     await act(async () => {})
-    const before = checkForUpdate.mock.calls.length
-    expect(before).toBe(1)
+    expect(checkForUpdate).toHaveBeenCalledOnce()
+
+    await act(async () => {
+      vi.advanceTimersByTime(13 * 60 * 1000)
+    })
+    await act(async () => {})
+
+    expect(isTodayIn('2026-11-14')).toBe(true)
+    expect(checkForUpdate).toHaveBeenCalledOnce()
+  })
+
+  // Coming back to the window is a reason, once an hour (useUpdates). The window taking the
+  // focus in the morning asks once more, and the next return within the hour does not.
+  it('asks once more when the window comes back in the morning', async () => {
+    inTheApp.yes = true
+    installFormat.mockResolvedValue('appimage')
+    render(<App />)
+    await act(async () => {})
+    await act(async () => {})
+    expect(checkForUpdate).toHaveBeenCalledOnce()
 
     await theNextMorningComes(2026, 10, 14)
     await act(async () => {})
+    expect(checkForUpdate).toHaveBeenCalledTimes(2)
 
-    expect(checkForUpdate).toHaveBeenCalledTimes(before)
+    await act(async () => {
+      window.dispatchEvent(new Event('focus'))
+    })
+    await act(async () => {})
+    expect(checkForUpdate).toHaveBeenCalledTimes(2)
   })
 
   it('does not bring back a question that was closed yesterday', async () => {
