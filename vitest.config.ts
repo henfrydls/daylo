@@ -16,6 +16,7 @@ export default defineConfig({
     __APP_VERSION__: JSON.stringify(packageJson.version),
     __RELEASE_NOTE__: JSON.stringify(release.note),
     __RELEASE_IS_QUIET__: JSON.stringify(release.quiet),
+    __NEWS_OF__: JSON.stringify(release.newsOf),
   },
   test: {
     // Las pruebas corren donde vive la gente, no en UTC.

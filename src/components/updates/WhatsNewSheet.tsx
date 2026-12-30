@@ -1,7 +1,7 @@
 import { useMemo, useState, type MouseEvent } from 'react'
 import { isTauri } from '@tauri-apps/api/core'
 import { Button, Modal, RefreshIcon } from '../ui'
-import { CHANGES_URL } from '../../lib/whatsNew'
+import { changesUrlFor } from '../../lib/whatsNew'
 import { openLink } from '../../lib/openLink'
 import { newsFor } from '../../whatsNew/registry'
 import { ScenePlayer } from '../../whatsNew/Player'
@@ -77,12 +77,12 @@ export function WhatsNewSheet({
   const follow = (event: MouseEvent<HTMLAnchorElement>) => {
     if (!isTauri()) return
     event.preventDefault()
-    void openLink(CHANGES_URL)
+    void openLink(changesUrlFor(version))
   }
 
   const allChanges = (
     <a
-      href={CHANGES_URL}
+      href={changesUrlFor(version)}
       target="_blank"
       rel="noopener noreferrer"
       data-testid="whats-new-sheet-all"
@@ -132,7 +132,7 @@ export function WhatsNewSheet({
           <div className="flex gap-3">
             {/* A link that looks like the secondary button it replaces. */}
             <a
-              href={CHANGES_URL}
+              href={changesUrlFor(version)}
               target="_blank"
               rel="noopener noreferrer"
               data-testid="whats-new-sheet-all"

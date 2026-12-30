@@ -3,10 +3,15 @@ import { renderHook, act } from '@testing-library/react'
 import { useCalendarStore } from '../store'
 import { useWhatsNew } from './useWhatsNew'
 
-/** A build whose version changelog.d/SILENT names: it ships in silence. */
+/**
+ * A build whose version changelog.d/SILENT names, carrying no older news (no NEWS-OF): it
+ * ships in silence and tells nothing. One that carries them is App.quietNews.test.tsx.
+ */
 vi.mock('../lib/whatsNew', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../lib/whatsNew')>()),
   RELEASE_IS_QUIET: true,
+  NEWS: null,
+  NEWS_VERSION: __APP_VERSION__,
 }))
 
 beforeEach(() => {

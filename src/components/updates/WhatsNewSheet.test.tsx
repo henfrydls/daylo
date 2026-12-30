@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { act, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { WhatsNewSheet } from './WhatsNewSheet'
-import { CHANGES_URL } from '../../lib/whatsNew'
+import { changesUrlFor } from '../../lib/whatsNew'
 import type { Local, Scene } from '../../whatsNew/types'
 import type { News } from '../../whatsNew/registry'
 
@@ -152,7 +152,7 @@ describe('a version with something drawn', () => {
     const all = screen.getByTestId('whats-new-sheet-all')
     expect(all).toHaveRole('link')
     expect(all).toHaveAccessibleName('All changes')
-    expect(all).toHaveAttribute('href', CHANGES_URL)
+    expect(all).toHaveAttribute('href', changesUrlFor('1.6.6'))
     expect(screen.getByText(/^Also:/)).toContainElement(all)
   })
 
@@ -274,7 +274,10 @@ describe('more than one thing drawn', () => {
 
   it('has its All changes link even without a line of its own', () => {
     render(show('2.0.0'))
-    expect(screen.getByTestId('whats-new-sheet-all')).toHaveAttribute('href', CHANGES_URL)
+    expect(screen.getByTestId('whats-new-sheet-all')).toHaveAttribute(
+      'href',
+      changesUrlFor('2.0.0')
+    )
   })
 })
 
@@ -297,7 +300,7 @@ describe('All changes', () => {
     render(show(version))
     const all = screen.getByTestId('whats-new-sheet-all')
     expect(all).toHaveRole('link')
-    expect(all).toHaveAttribute('href', CHANGES_URL)
+    expect(all).toHaveAttribute('href', changesUrlFor(version))
     expect(all).toHaveAttribute('target', '_blank')
     expect(all).toHaveAttribute('rel', 'noopener noreferrer')
   })
@@ -321,6 +324,6 @@ describe('All changes', () => {
     render(show(version))
     const event = click(screen.getByTestId('whats-new-sheet-all'))
     expect(event.defaultPrevented).toBe(true)
-    expect(openLink).toHaveBeenCalledWith(CHANGES_URL)
+    expect(openLink).toHaveBeenCalledWith(changesUrlFor(version))
   })
 })
