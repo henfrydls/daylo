@@ -31,7 +31,11 @@ const BACKUP = JSON.stringify({
  * Drags something over `selector` and lets it go there: a backup file, a link, or plain
  * text. Says whether each event was prevented.
  */
-const dropOn = (page: Page, selector: string, what: 'file' | 'link' | 'text' = 'file') =>
+const dropOn = (
+  page: Page,
+  selector: string,
+  what: 'file' | 'link' | 'text' | 'linux-file' | 'linux-link' = 'file'
+) =>
   page.evaluate(
     ({ selector, text, what }) => {
       const target = document.querySelector(selector)
@@ -39,6 +43,15 @@ const dropOn = (page: Page, selector: string, what: 'file' | 'link' | 'text' = '
       const data = new DataTransfer()
       if (what === 'file') {
         data.items.add(new File([text], 'daylo-backup.json', { type: 'application/json' }))
+      } else if (what === 'linux-file' || what === 'linux-link') {
+        // What WebKitGTK hands the page for a file from the desktop: its address and no
+        // file (WebKit bugs 323277 and 320301).
+        const address =
+          what === 'linux-file' ? 'file:///home/someone/daylo-backup.json' : 'https://example.com/'
+        data.setData('text/uri-list', address)
+        data.setData('text/html', `<a href="${address}">daylo-backup.json</a>`)
+        // A link carries text as well; a file never does (measured with a real X11 drag).
+        if (what === 'linux-link') data.setData('text/plain', address)
       } else if (what === 'link') {
         data.setData('text/uri-list', 'https://example.com/')
         data.setData('text/plain', 'https://example.com/')
@@ -123,4 +136,69 @@ test('a link let go on the calendar opens nothing', async ({ page }) => {
   expect(over).toEqual({ prevented: true, effect: 'none' })
   expect(drop.prevented).toBe(true)
   expect(page.url()).toBe(address)
+})
+
+/**
+ * A backup from a Linux desktop. WebKitGTK gives the page its address and not the file,
+ * and only a file input's own default takes it, so the input covers the zone and is left
+ * that default. What the engine then does with it follows only a real drag, which a test
+ * cannot make (it was measured on WebKitGTK 2.52.3 with a real X11 drag); what decides it
+ * is that nothing prevents the drop, and that is what is read here.
+ */
+test.describe('a backup from a Linux desktop', () => {
+  const INPUT = `${DIALOG} input[type="file"]`
+
+  test.beforeEach(async ({ page }) => {
+    await page.getByRole('button', { name: 'Import your backup' }).click()
+    await expect(page.locator(DIALOG)).toBeVisible()
+  })
+
+  test('is let go on the file input, which covers the whole zone', async ({ page }) => {
+    // Measured together and once the dialog has stopped growing in.
+    await page.waitForFunction(() =>
+      document.getAnimations().every((animation) => animation.playState !== 'running')
+    )
+    const { zone, input, under } = await page.evaluate(() => {
+      const label = document.querySelector('[role="dialog"] label:has(input[type="file"])')!
+      const box = label.getBoundingClientRect()
+      const own = label.querySelector('input[type="file"]')!.getBoundingClientRect()
+      const hit = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2)
+      const edge = (r: DOMRect) => [r.left, r.top, r.right, r.bottom].map(Math.round)
+      return {
+        zone: edge(box),
+        input: edge(own),
+        under: hit instanceof HTMLInputElement ? hit.type : hit?.tagName,
+      }
+    })
+    // Its border included: a drop on the border is the input's too.
+    expect(input).toEqual(zone)
+    // What is under the middle of the zone is the input.
+    expect(under).toBe('file')
+  })
+
+  test('is left to that input, dragged and let go', async ({ page }) => {
+    const { over, drop } = await dropOn(page, INPUT, 'linux-file')
+    expect(over.prevented).toBe(false)
+    expect(drop.prevented).toBe(false)
+  })
+
+  test('but a link let go there opens nothing', async ({ page }) => {
+    const address = page.url()
+    const { over, drop } = await dropOn(page, INPUT, 'linux-link')
+    expect(over).toEqual({ prevented: true, effect: 'none' })
+    expect(drop.prevented).toBe(true)
+    expect(page.url()).toBe(address)
+  })
+
+  test('and a backup that carries its file is read by the zone, as before', async ({ page }) => {
+    const { drop } = await dropOn(page, INPUT, 'file')
+    expect(drop.prevented).toBe(true)
+    await expect(page.locator(DIALOG)).toContainText('1 activity')
+  })
+
+  test('and outside the zone it is still kept out', async ({ page }) => {
+    const { over, drop } = await dropOn(page, `${DIALOG} h2`, 'linux-file')
+    expect(over).toEqual({ prevented: true, effect: 'none' })
+    expect(drop.prevented).toBe(true)
+  })
 })

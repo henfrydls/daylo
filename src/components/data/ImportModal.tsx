@@ -1,4 +1,5 @@
 import { useState, useCallback, useRef } from 'react'
+import { isLeftToTheBackupInput } from '../../lib/strayDrops'
 import { Modal, Button, ConfirmDialog, useToast } from '../ui'
 import { useCalendarStore } from '../../store'
 import {
@@ -121,8 +122,11 @@ export function ImportModal({ isOpen, onClose }: ImportModalProps) {
     reader.readAsText(file)
   }, [])
 
+  // A file from a Linux desktop comes with no file in it, only its address (see
+  // lib/strayDrops.ts): it is left to the file input under the pointer, whose own default
+  // takes it and says so with a change. Lit all the same while it is over the zone.
   const handleDragOver = useCallback((e: React.DragEvent) => {
-    e.preventDefault()
+    if (!isLeftToTheBackupInput(e.nativeEvent)) e.preventDefault()
     e.stopPropagation()
     setIsDragging(true)
   }, [])
@@ -135,9 +139,10 @@ export function ImportModal({ isOpen, onClose }: ImportModalProps) {
 
   const handleDrop = useCallback(
     (e: React.DragEvent) => {
+      setIsDragging(false)
+      if (isLeftToTheBackupInput(e.nativeEvent)) return
       e.preventDefault()
       e.stopPropagation()
-      setIsDragging(false)
 
       const file = e.dataTransfer.files[0]
       if (file) {
@@ -153,6 +158,9 @@ export function ImportModal({ isOpen, onClose }: ImportModalProps) {
       if (file) {
         processFile(file)
       }
+      // Emptied once read: an engine sends no change for a file the input already holds,
+      // so the same backup dropped or chosen again would do nothing.
+      e.target.value = ''
     },
     [processFile]
   )
@@ -373,15 +381,22 @@ export function ImportModal({ isOpen, onClose }: ImportModalProps) {
               }
             `}
           >
-            {/* sr-only and not hidden: it has to stay focusable and stay in the
-                accessibility tree. The ring above is drawn on the zone instead, because
-                the input itself is a pixel nobody can see. */}
+            {/* Over the whole zone and unseen, and not hidden: it has to stay focusable
+                and stay in the accessibility tree. The ring above is drawn on the zone,
+                because the input itself is never seen. It covers the zone so that a file
+                from a Linux desktop is let go on it, the one thing that takes such a file
+                (see lib/strayDrops.ts); a click on it opens the picker, as a click on the
+                label did. Over the zone's 2px border too, which is the label's and would
+                take the drop otherwise. An empty title, or Chromium names the file chosen
+                on hover. */}
             <input
               ref={fileInputRef}
               type="file"
               accept={onAndroidApp() ? BACKUP_TYPES_ON_ANDROID : '.json'}
               onChange={handleFileChange}
-              className="sr-only"
+              data-backup-drop=""
+              title=""
+              className="absolute -inset-0.5 cursor-pointer opacity-0"
             />
 
             {parsedData ? (
