@@ -131,6 +131,7 @@ describe('text dragged into a field', () => {
 describe('a file from a Linux desktop, let go on the backup input', () => {
   let input: HTMLInputElement
   const AS_LINUX = ['text/uri-list', 'text/html']
+  const LINK = ['text/plain', 'text/html', 'text/uri-list']
   const BACKUP = 'file:///home/someone/daylo-backup.json'
 
   beforeEach(() => {
@@ -148,13 +149,37 @@ describe('a file from a Linux desktop, let go on the backup input', () => {
     expect(dataTransfer.dropEffect).toBe('copy')
   })
 
-  it('is left to the input when it is let go', () => {
+  // Measured with a real X11 drag on WebKitGTK 2.52.3: once let go, the address cannot be
+  // read either. A file is told from a link by its kinds alone.
+  it('is left to the input when it is let go, its address unreadable', () => {
+    const { event } = drag('drop', AS_LINUX, '')
+    input.dispatchEvent(event)
+    expect(event.defaultPrevented).toBe(false)
+  })
+
+  it('is left to the input when it is let go, its address a file', () => {
     const { event } = drag('drop', AS_LINUX, `${BACKUP}\r\n`)
     input.dispatchEvent(event)
     expect(event.defaultPrevented).toBe(false)
   })
 
+  // A link dragged from a browser carries text/plain as well, and a file never does: the
+  // engine gives a file only its address and its markup (measured, as above). Left to the
+  // input, a link opens in place of the app, which the same drag showed.
   it('but a link let go there is kept out, since it would open in place of the app', () => {
+    const { event } = drag('drop', LINK, '')
+    input.dispatchEvent(event)
+    expect(event.defaultPrevented).toBe(true)
+  })
+
+  it('and while it is dragged, a link is not left to the input either', () => {
+    const { event, dataTransfer } = drag('dragover', LINK)
+    input.dispatchEvent(event)
+    expect(event.defaultPrevented).toBe(true)
+    expect(dataTransfer.dropEffect).toBe('none')
+  })
+
+  it('and a link whose address can be read is kept out, even without text/plain', () => {
     const { event } = drag('drop', AS_LINUX, 'https://example.com/')
     input.dispatchEvent(event)
     expect(event.defaultPrevented).toBe(true)

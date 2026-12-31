@@ -503,7 +503,8 @@ describe('a backup dropped on the zone', () => {
     // Lit while it is over the zone, as it is with the file in hand.
     await waitFor(() => expect(zone()).toHaveClass('border-emerald-500'))
 
-    const drop = drag('drop', { types, uris: `${BACKUP}\r\n` })
+    // Its address unreadable too, as WebKitGTK gives it.
+    const drop = drag('drop', { types })
     expect(drop.defaultPrevented).toBe(false)
     await waitFor(() => expect(zone()).not.toHaveClass('border-emerald-500'))
     expect(reads).not.toHaveBeenCalled()
@@ -516,9 +517,9 @@ describe('a backup dropped on the zone', () => {
 
   it('a link let go there is kept from opening, and read as nothing', () => {
     render(<ImportModal isOpen onClose={vi.fn()} />)
-    const types = ['text/uri-list', 'text/html']
-    drag('dragover', { types })
-    expect(drag('drop', { types, uris: 'https://example.com/' }).defaultPrevented).toBe(true)
+    const types = ['text/plain', 'text/html', 'text/uri-list']
+    expect(drag('dragover', { types }).defaultPrevented).toBe(true)
+    expect(drag('drop', { types }).defaultPrevented).toBe(true)
     expect(reads).not.toHaveBeenCalled()
   })
 

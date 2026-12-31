@@ -45,11 +45,13 @@ const dropOn = (
         data.items.add(new File([text], 'daylo-backup.json', { type: 'application/json' }))
       } else if (what === 'linux-file' || what === 'linux-link') {
         // What WebKitGTK hands the page for a file from the desktop: its address and no
-        // file (WebKit bugs 323277 and 320301). A link dragged from a browser looks the same.
+        // file (WebKit bugs 323277 and 320301).
         const address =
           what === 'linux-file' ? 'file:///home/someone/daylo-backup.json' : 'https://example.com/'
         data.setData('text/uri-list', address)
         data.setData('text/html', `<a href="${address}">daylo-backup.json</a>`)
+        // A link carries text as well; a file never does (measured with a real X11 drag).
+        if (what === 'linux-link') data.setData('text/plain', address)
       } else if (what === 'link') {
         data.setData('text/uri-list', 'https://example.com/')
         data.setData('text/plain', 'https://example.com/')
@@ -182,7 +184,8 @@ test.describe('a backup from a Linux desktop', () => {
 
   test('but a link let go there opens nothing', async ({ page }) => {
     const address = page.url()
-    const { drop } = await dropOn(page, INPUT, 'linux-link')
+    const { over, drop } = await dropOn(page, INPUT, 'linux-link')
+    expect(over).toEqual({ prevented: true, effect: 'none' })
     expect(drop.prevented).toBe(true)
     expect(page.url()).toBe(address)
   })
