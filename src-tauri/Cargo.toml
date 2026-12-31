@@ -211,6 +211,14 @@ strip = false
 # - From Android 13, asking for the notification permission while it is already granted
 #   replies "granted". It replied nothing, and the switch stayed busy for good.
 #
+# The fourth (#357, branch daylo/notification-2.3.3-reminder-357, on top of the third):
+# the next day's reminder alerts. Every notification is built with setOnlyAlertOnce and
+# the reminder is posted under the same id each day, so one posted over the day before's,
+# still in the tray, was an update and made no sound. The one in the tray is now taken off
+# first when it was posted on another day; one posted again the same day is left to the
+# flag. Measured on the emulator with the clock moved a day (measure_reminder_alert in
+# test-build.yml).
+#
 # Pinned to a commit and not to a branch: a moving branch is a build that changes under
 # us, and this one has to be the same bytes in CI, on a tag, and on the machine that
 # measured it. The branch is based on notification-v2.3.3 and keeps that version number,
@@ -219,7 +227,7 @@ strip = false
 #
 # It goes upstream once it has been measured on a phone over two nights.
 [patch.crates-io]
-tauri-plugin-notification = { git = "https://github.com/henfrydls/plugins-workspace", rev = "7276d808db001e343470e9ac0245062dfbf75667" }
+tauri-plugin-notification = { git = "https://github.com/henfrydls/plugins-workspace", rev = "5ab6db78d206b663c519c3dd94f3e30dd79b8abc" }
 
 # wry and tauri-runtime-wry, for #201: on Android Daylo could close by itself about ten
 # seconds after opening. At startup tauri asks the webview its version; the question is
