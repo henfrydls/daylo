@@ -5,7 +5,7 @@ import App from './App'
 import { useCalendarStore } from './store'
 import { useOpenDialogs } from './hooks'
 import { formatDate } from './lib/dates'
-import { RELEASE_NOTE, THIS_VERSION } from './lib/whatsNew'
+import { changesUrlFor, RELEASE_NOTE, THIS_VERSION } from './lib/whatsNew'
 import { newsFor } from './whatsNew/registry'
 import { useSaveNotice } from './store/saveNotice'
 
@@ -228,7 +228,7 @@ describe('the pill that says what changed', () => {
 
     await waitFor(() =>
       expect(invoked).toHaveBeenCalledWith('plugin:opener|open_url', {
-        url: 'https://github.com/henfrydls/daylo/blob/main/CHANGELOG.md',
+        url: changesUrlFor(THIS_VERSION),
       })
     )
   })

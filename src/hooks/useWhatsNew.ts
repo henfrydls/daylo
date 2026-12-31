@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useCalendarStore } from '../store'
 import { useSaveNotice } from '../store/saveNotice'
 import { isNewer } from '../lib/updater'
-import { justUpdated, RELEASE_IS_QUIET, RELEASE_NOTE, THIS_VERSION } from '../lib/whatsNew'
+import { NEWS, NEWS_VERSION, newsOnLaunch, THIS_VERSION } from '../lib/whatsNew'
 import { newsPillDue, ownNews } from '../lib/news'
 
 /**
@@ -53,36 +53,34 @@ export function useWhatsNew({ offer, updating, hasActivities }: Around): WhatsNe
   const saveNoticeShown = useSaveNotice((s) => s.shown)
   const decided = useRef(false)
 
-  // Once the store is read: this version's news start if this launch is the first after an
-  // update, and the version is written down either way, so a new installation, or a version
-  // that ships in silence, is not told about itself on the next launch. Only ever upwards:
-  // going back to 1.6.3 for a while and then to 1.6.4 again must not tell 1.6.4's news twice.
+  // Once the store is read: the news this build carries start if this launch is the first
+  // after an update from before them, or close if they were told in the version this one was
+  // updated from (lib/whatsNew.ts, newsOnLaunch). The version is written down either way, so
+  // a new installation, or a version that ships in silence, is not told about itself on the
+  // next launch. Only ever upwards: going back to 1.6.3 for a while and then to 1.6.4 again
+  // must not tell 1.6.4's news twice.
   useEffect(() => {
     if (!hasHydrated || decided.current) return
     decided.current = true
     const { _checkinStart, lastVersionRan } = useCalendarStore.getState()
-    if (
-      RELEASE_NOTE !== '' &&
-      !RELEASE_IS_QUIET &&
-      justUpdated(_checkinStart, lastVersionRan, THIS_VERSION)
-    ) {
-      startNews()
-    }
+    const decision = newsOnLaunch({
+      start: _checkinStart,
+      lastVersionRan,
+      thisVersion: THIS_VERSION,
+      news: NEWS,
+    })
+    if (decision === 'start') startNews()
+    if (decision === 'close') closeNews()
     if (lastVersionRan === null || isNewer(THIS_VERSION, lastVersionRan)) {
       markVersionRan(THIS_VERSION)
     }
-  }, [hasHydrated, startNews, markVersionRan])
+  }, [hasHydrated, startNews, closeNews, markVersionRan])
 
-  const own = ownNews(stored, THIS_VERSION)
+  const own = ownNews(stored, NEWS_VERSION)
   // With an update offered, the first visit that counted was this pill's, and any later one
   // belongs to the update pill.
   const givenWay = own !== null && offer && own.visits > 0 && countedIn !== visit
-  const due =
-    own !== null &&
-    RELEASE_NOTE !== '' &&
-    !RELEASE_IS_QUIET &&
-    newsPillDue(own, countedIn, visit) &&
-    !givenWay
+  const due = own !== null && NEWS !== null && newsPillDue(own, countedIn, visit) && !givenWay
   const hidden = updating || saveNoticeShown
   const up = due && hasActivities && !hidden
 
@@ -121,8 +119,8 @@ export function useWhatsNew({ offer, updating, hasActivities }: Around): WhatsNe
   return {
     up,
     thisVisit: upIn === visit,
-    version: THIS_VERSION,
-    note: RELEASE_NOTE,
+    version: NEWS_VERSION,
+    note: NEWS?.note ?? '',
     close,
   }
 }

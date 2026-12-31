@@ -11,7 +11,7 @@ import {
   seeNews as seeNewsOf,
   startNews as startNewsFor,
 } from '../lib/news'
-import { THIS_VERSION } from '../lib/whatsNew'
+import { NEWS_VERSION } from '../lib/whatsNew'
 import { formatDate, generateId, parseDateString } from '../lib/dates'
 import { DEFAULT_DONE_COLOR, firstFreeColor } from '../lib/colors'
 import { activityFault, isPlainObject, isValidDateFormat, logFault } from '../lib/recordShape'
@@ -919,26 +919,26 @@ export const useCalendarStore = create<CalendarState>()(
 
       startNews: () =>
         set((state) => {
-          const news = startNewsFor(state.news, THIS_VERSION)
+          const news = startNewsFor(state.news, NEWS_VERSION)
           return news === state.news ? {} : { news }
         }),
 
       countNewsVisit: () =>
         set((state) => {
-          const own = ownNews(state.news, THIS_VERSION)
+          const own = ownNews(state.news, NEWS_VERSION)
           const counted = own && countVisitOfNews(own, state._newsCountedIn, state._visit)
           return counted ? { news: counted.news, _newsCountedIn: counted.countedIn } : {}
         }),
 
       closeNews: () =>
         set((state) => {
-          const own = ownNews(state.news, THIS_VERSION)
+          const own = ownNews(state.news, NEWS_VERSION)
           return own && !own.done ? { news: closeNewsOf(own) } : {}
         }),
 
       seeNews: (id) =>
         set((state) => {
-          const own = ownNews(state.news, THIS_VERSION)
+          const own = ownNews(state.news, NEWS_VERSION)
           if (!own) return {}
           const seen = seeNewsOf(own, id)
           return seen === own ? {} : { news: seen }
@@ -1329,7 +1329,7 @@ export const useCalendarStore = create<CalendarState>()(
         // The what's new kept here (lib/news.ts): a value this build cannot read opens as no
         // news, never as the rescue screen, and one from a newer version is kept as it is.
         if ('news' in stored) {
-          stored.news = keptNews(stored.news, THIS_VERSION)
+          stored.news = keptNews(stored.news, NEWS_VERSION)
         }
         return {
           ...current,

@@ -78,3 +78,81 @@ describe('while a release is being prepared', () => {
     expect(verdictOnScenes({ version: '1.0.0', tag: null, files: ['1.0.0.tsx'] }).ok).toBe(true)
   })
 })
+
+/**
+ * A version in silence that carries the last news (changelog.d/NEWS-OF): its folder holds
+ * that version's file and only it, and the next version with news of its own has to take
+ * NEWS-OF out.
+ */
+describe('while a version in silence that carries older news is prepared', () => {
+  const carrying = { version: '1.6.6', note: 'You can now start the week on Monday.' }
+
+  it("passes with exactly the carried version's file", () => {
+    const verdict = verdictOnScenes({
+      version: '1.6.7',
+      tag: 'v1.6.6',
+      files: ['1.6.6.tsx'],
+      quiet: true,
+      newsOf: carrying,
+    })
+    expect(verdict.ok).toBe(true)
+    expect(verdict.says).toMatch(/1\.6\.6\.tsx.*NEWS-OF/)
+  })
+
+  it("fails with this version's file instead, or beside it", () => {
+    for (const files of [['1.6.7.tsx'], ['1.6.6.tsx', '1.6.7.tsx']]) {
+      expect(
+        verdictOnScenes({ version: '1.6.7', tag: 'v1.6.6', files, quiet: true, newsOf: carrying })
+          .ok
+      ).toBe(false)
+    }
+  })
+
+  it('fails when NEWS-OF is there and this version is not in silence', () => {
+    const verdict = verdictOnScenes({
+      version: '1.6.8',
+      tag: 'v1.6.7',
+      files: ['1.6.8.tsx'],
+      quiet: false,
+      newsOf: carrying,
+    })
+    expect(verdict.ok).toBe(false)
+    expect(verdict.says).toMatch(/Delete changelog\.d\/NEWS-OF/)
+  })
+
+  it('fails when NEWS-OF cannot be read, and says why', () => {
+    const verdict = verdictOnScenes({
+      version: '1.6.7',
+      tag: 'v1.6.6',
+      files: ['1.6.6.tsx'],
+      quiet: true,
+      newsOf: { problem: 'its first line is not a version' },
+    })
+    expect(verdict.ok).toBe(false)
+    expect(verdict.says).toMatch(/first line is not a version/)
+  })
+
+  it('fails when the carried version is not older than this one', () => {
+    expect(
+      verdictOnScenes({
+        version: '1.6.7',
+        tag: 'v1.6.6',
+        files: ['1.6.7.tsx'],
+        quiet: true,
+        newsOf: { version: '1.6.7', note: 'x' },
+      }).ok
+    ).toBe(false)
+  })
+
+  it("asks for this version's own file when it is in silence and carries nothing", () => {
+    expect(
+      verdictOnScenes({
+        version: '1.6.7',
+        tag: 'v1.6.6',
+        files: ['1.6.7.tsx'],
+        quiet: true,
+        newsOf: null,
+      }).ok
+    ).toBe(true)
+  })
+})

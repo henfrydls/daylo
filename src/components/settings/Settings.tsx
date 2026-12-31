@@ -15,7 +15,7 @@ import { WhatGetsSent } from './WhatGetsSent'
 import { turnOffCheckin, turnOnCheckin } from '../../lib/checkin'
 import { isTauri } from '@tauri-apps/api/core'
 import { openLink } from '../../lib/openLink'
-import { CHANGES_URL, RELEASE_NOTE, THIS_VERSION } from '../../lib/whatsNew'
+import { changesUrlFor, NEWS_VERSION, RELEASE_NOTE, THIS_VERSION } from '../../lib/whatsNew'
 import { FEEDBACK_MAILTO } from '../../lib/feedbackInvite'
 import type { UpdateStatus } from '../../hooks/useUpdates'
 import { count } from '../../lib/plural'
@@ -249,8 +249,10 @@ export function Settings({
   const local = useLocal()
   const storedNews = useCalendarStore((s) => s.news)
   const seeNews = useCalendarStore((s) => s.seeNews)
-  const drawn = newsFor(THIS_VERSION, local).scenes.map((scene) => scene.id)
-  const own = ownNews(storedNews, THIS_VERSION)
+  // Of the news this build carries: in a version in silence, the last version's that had
+  // some, so the marks are where that version made things new (lib/whatsNew.ts, NEWS).
+  const drawn = newsFor(NEWS_VERSION, local).scenes.map((scene) => scene.id)
+  const own = ownNews(storedNews, NEWS_VERSION)
   const newHere = (id: NewsTarget) => own !== null && drawn.includes(id) && !own.seen.includes(id)
   const viewed = useRef(new Set<NewsTarget>())
   useEffect(() => {
@@ -529,7 +531,7 @@ export function Settings({
               </button>
             ) : (
               <a
-                href={CHANGES_URL}
+                href={changesUrlFor(THIS_VERSION)}
                 target="_blank"
                 rel="noopener noreferrer"
                 data-testid="settings-whats-new"
@@ -537,7 +539,7 @@ export function Settings({
                   // As in Away below: decided now, before the webview follows the link.
                   if (!isTauri()) return
                   event.preventDefault()
-                  void openLink(CHANGES_URL)
+                  void openLink(changesUrlFor(THIS_VERSION))
                 }}
                 className="flex min-h-[48px] w-full items-center justify-between gap-3 py-3 text-gray-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
               >

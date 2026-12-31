@@ -57,6 +57,7 @@ import { UpdateSheet } from './components/updates/UpdateSheet'
 import { NoticePill } from './components/updates/NoticePill'
 import { WhatsNewSheet } from './components/updates/WhatsNewSheet'
 import { useWhatsNew } from './hooks/useWhatsNew'
+import { RELEASE_NOTE, THIS_VERSION } from './lib/whatsNew'
 import { useLocal } from './whatsNew/useLocal'
 import type { NewsTarget } from './whatsNew/types'
 import { HeaderStreak } from './components/streak/HeaderStreak'
@@ -227,6 +228,10 @@ function App() {
   // Only ever opened by a press on their pill.
   const [updateSheetOpen, setUpdateSheetOpen] = useState(false)
   const [whatsNewOpen, setWhatsNewOpen] = useState(false)
+  // Which news its sheet says: the pill's, or this version's, from Settings' row. The same in
+  // every version but one in silence carrying the last news (lib/whatsNew.ts, NEWS): its
+  // pill says what 1.6.6 brought and its row what 1.6.7 does.
+  const [whatsNewOfThis, setWhatsNewOfThis] = useState(false)
   // Whether DailyReminder has its offer on screen: it decides that itself, and says so.
   const [reminderOfferUp, setReminderOfferUp] = useState(false)
   const streakSheetOpen = streakOpenOn !== null
@@ -753,6 +758,7 @@ function App() {
         visit={visit}
         // Opened, it has been read: it leaves the header as its sheet comes up.
         onOpen={() => {
+          setWhatsNewOfThis(false)
           setWhatsNewOpen(true)
           whatsNew.close()
         }}
@@ -1148,8 +1154,8 @@ function App() {
           )}
           <WhatsNewSheet
             isOpen={whatsNewOpen}
-            version={whatsNew.version}
-            note={whatsNew.note}
+            version={whatsNewOfThis ? THIS_VERSION : whatsNew.version}
+            note={whatsNewOfThis ? RELEASE_NOTE : whatsNew.note}
             local={local}
             onClose={() => setWhatsNewOpen(false)}
             // Show me: Settings, open where the new thing is (Settings' `at`).
@@ -1238,7 +1244,10 @@ function App() {
             // About's What's new row opens the same sheet the pill does, over the page.
             onWhatsNew={() => {
               setSettings('closed')
-              if (whatsNew.up) whatsNew.close()
+              // The row says this version's news: the pill's are read with it when they are
+              // the same, and stay when the pill carries an older version's.
+              if (whatsNew.up && whatsNew.version === THIS_VERSION) whatsNew.close()
+              setWhatsNewOfThis(true)
               setWhatsNewOpen(true)
             }}
             onExport={openExport}
