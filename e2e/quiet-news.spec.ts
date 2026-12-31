@@ -37,7 +37,12 @@ async function updatedFrom(page: Page, lastVersionRan: string) {
 /** A capture for the pull request, when CAPTURE_DIR asks for one. */
 async function capture(page: Page, name: string) {
   const dir = process.env.CAPTURE_DIR
-  if (dir) await page.screenshot({ path: `${dir}/${name}.png` })
+  if (!dir) return
+  // Once the screen is still: a shot taken while the view fades in comes out washed out.
+  await page.waitForFunction(() =>
+    document.getAnimations().every((animation) => animation.playState !== 'running')
+  )
+  await page.screenshot({ path: `${dir}/${name}.png` })
 }
 
 for (const viewport of [
