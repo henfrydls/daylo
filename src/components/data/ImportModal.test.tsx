@@ -439,3 +439,106 @@ describe('what the file picker is asked for', () => {
     expect(accepted()).toEqual(['.json'])
   })
 })
+
+/**
+ * A backup dropped from a Linux desktop. WebKitGTK hands the page such a file with no
+ * file in it, only its address (WebKit bugs 323277 and 320301), so the zone cannot read
+ * it; a file input still takes it by the engine's own default. The input covers the zone,
+ * unseen, and the zone leaves it that default for a file. Windows and the Mac carry the
+ * file and keep the zone's own reading. jsdom has no DragEvent: plain cancelable events
+ * with a dataTransfer.
+ */
+describe('a backup dropped on the zone', () => {
+  const theInput = () => document.querySelector('input[type="file"]') as HTMLInputElement
+  const zone = () => theInput().closest('label') as HTMLLabelElement
+
+  const drag = (
+    type: 'dragover' | 'drop',
+    { types, files = [], uris = '' }: { types: string[]; files?: File[]; uris?: string }
+  ) => {
+    const event = new Event(type, { bubbles: true, cancelable: true })
+    Object.defineProperty(event, 'dataTransfer', {
+      value: {
+        dropEffect: 'copy',
+        types,
+        files,
+        getData: (format: string) => (format === 'text/uri-list' ? uris : ''),
+      },
+    })
+    theInput().dispatchEvent(event)
+    return event
+  }
+
+  let reads: ReturnType<typeof vi.spyOn>
+  beforeEach(() => {
+    reads = vi.spyOn(FileReader.prototype, 'readAsText')
+  })
+  afterEach(() => reads.mockRestore())
+
+  it('covers the whole zone with the file input, unseen and with no tooltip', () => {
+    render(<ImportModal isOpen onClose={vi.fn()} />)
+    expect(theInput()).toHaveClass('absolute', '-inset-0.5', 'opacity-0')
+    expect(theInput()).toHaveAttribute('title', '')
+    expect(theInput()).toHaveAttribute('data-backup-drop')
+    expect(theInput().parentElement).toBe(zone())
+  })
+
+  it('from Windows or the Mac, carrying the file, is read by the zone once', async () => {
+    render(<ImportModal isOpen onClose={vi.fn()} />)
+    const types = ['Files']
+    expect(drag('dragover', { types }).defaultPrevented).toBe(true)
+    const drop = drag('drop', { types, files: [backup()] })
+    expect(drop.defaultPrevented).toBe(true)
+    expect(await screen.findByText('File validated')).toBeInTheDocument()
+    expect(reads).toHaveBeenCalledTimes(1)
+  })
+
+  it('from a Linux desktop, is left to the input, which reads it once', async () => {
+    render(<ImportModal isOpen onClose={vi.fn()} />)
+    const types = ['text/uri-list', 'text/html']
+
+    const over = drag('dragover', { types })
+    expect(over.defaultPrevented).toBe(false)
+    // Lit while it is over the zone, as it is with the file in hand.
+    await waitFor(() => expect(zone()).toHaveClass('border-emerald-500'))
+
+    // Its address unreadable too, as WebKitGTK gives it.
+    const drop = drag('drop', { types })
+    expect(drop.defaultPrevented).toBe(false)
+    await waitFor(() => expect(zone()).not.toHaveClass('border-emerald-500'))
+    expect(reads).not.toHaveBeenCalled()
+
+    // What the engine does next with the input's default.
+    fireEvent.change(theInput(), { target: { files: [backup()] } })
+    expect(await screen.findByText('File validated')).toBeInTheDocument()
+    expect(reads).toHaveBeenCalledTimes(1)
+  })
+
+  it('a link let go there is kept from opening, and read as nothing', () => {
+    render(<ImportModal isOpen onClose={vi.fn()} />)
+    const types = ['text/plain', 'text/html', 'text/uri-list']
+    expect(drag('dragover', { types }).defaultPrevented).toBe(true)
+    expect(drag('drop', { types }).defaultPrevented).toBe(true)
+    expect(reads).not.toHaveBeenCalled()
+  })
+
+  it('the same file twice is read twice', async () => {
+    render(<ImportModal isOpen onClose={vi.fn()} />)
+    fireEvent.change(theInput(), { target: { files: [backup()] } })
+    await screen.findByText('File validated')
+    // Emptied once read: an engine sends no change for a file the input already holds.
+    // jsdom keeps no value for a file input, so this one reads clear either way; what
+    // keeps it honest is the e2e in a real engine.
+    fireEvent.change(theInput(), { target: { files: [backup()] } })
+    await waitFor(() => expect(reads).toHaveBeenCalledTimes(2))
+  })
+
+  it('still says something that is not JSON cannot be imported', async () => {
+    render(<ImportModal isOpen onClose={vi.fn()} />)
+    fireEvent.change(theInput(), {
+      target: { files: [new File(['a,b'], 'daylo.csv', { type: 'text/csv' })] },
+    })
+    expect(await screen.findByText(/A CSV export cannot be imported/)).toBeInTheDocument()
+    expect(screen.queryByText('File validated')).not.toBeInTheDocument()
+  })
+})
