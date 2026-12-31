@@ -451,7 +451,6 @@ describe('what the file picker is asked for', () => {
 describe('a backup dropped on the zone', () => {
   const theInput = () => document.querySelector('input[type="file"]') as HTMLInputElement
   const zone = () => theInput().closest('label') as HTMLLabelElement
-  const BACKUP = 'file:///home/someone/daylo-backup.json'
 
   const drag = (
     type: 'dragover' | 'drop',
