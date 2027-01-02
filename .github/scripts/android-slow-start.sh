@@ -59,7 +59,9 @@ for run in $(seq 1 "$total"); do
 
   [ "$arm" = loaded ] && busy
 
-  if SMOKE_LOG="slow-start-$run-$arm.txt" SMOKE_SHOT="slow-start-$run-$arm.png" \
+  # The emulator's boot is waited for once, in the first run; see android-smoke.sh.
+  if SMOKE_BOOT_ALREADY_WAITED=$([ "$run" -gt 1 ] && echo 1) \
+       SMOKE_LOG="slow-start-$run-$arm.txt" SMOKE_SHOT="slow-start-$run-$arm.png" \
        bash .github/scripts/android-smoke.sh; then
     echo "run $run ($arm): it stayed up"
   else
