@@ -75,6 +75,12 @@ const all = { inWindow: true, card: true, exportButton: true, cross: true }
 test('with the Year view scrolled to the bottom, it is on screen and nothing moves', async ({
   page,
 }) => {
+  // A year is not always as tall as the one before it: 2027 is drawn 12 px taller than
+  // 2026, with or without the card. Going back from 2027, the page got shorter and the
+  // scroll at the bottom came up with it, the card or not. So the year is held, at one whose
+  // previous year is no shorter.
+  await page.clock.setFixedTime(new Date('2026-06-15T12:00:00'))
+  await page.reload()
   await page.getByRole('button', { name: 'Year', exact: true }).first().click()
   await expect(page.locator('[data-testid="month-card-name"]:visible').first()).toBeVisible()
   await page.waitForTimeout(600)

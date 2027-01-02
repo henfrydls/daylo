@@ -13,12 +13,12 @@ import { formatDate } from '../../lib/dates'
  * create one. The sheet now lets presses through only once it has had time to arrive.
  */
 
-const today = new Date()
-// A day of the month on screen that is not today: today's sheet with no activities opens
-// on the form by itself, and that is not what is being looked at here.
-const dayOfThisMonth = formatDate(
-  new Date(today.getFullYear(), today.getMonth(), today.getDate() === 10 ? 11 : 10)
-)
+// The clock is held in the middle of a month. On the real date, the 10th was still to come
+// from the 1st to the 9th, and a day to come cannot be ticked.
+const today = new Date(2026, 5, 17, 12)
+// A day of the month on screen, already past and not today: today's sheet with no
+// activities opens on the form by itself, and that is not what is being looked at here.
+const dayOfThisMonth = formatDate(new Date(2026, 5, 10))
 
 const habits = [
   {
@@ -41,7 +41,7 @@ const habits = [
 const BETWEEN_THE_CLICKS = 120
 
 beforeEach(() => {
-  vi.useFakeTimers({ shouldAdvanceTime: true })
+  vi.useFakeTimers({ shouldAdvanceTime: true, now: today })
   useCalendarStore.setState({
     activities: habits,
     logs: [],
