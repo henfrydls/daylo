@@ -406,13 +406,17 @@ function App() {
   // system's dialog was answered. Not the activity form or the delete confirmation the
   // sidebar opens: those hold something typed or a decision half made, and stay where they
   // are. (On a phone the form and the confirmation live in the activities panel, which
-  // goes.)
+  // goes.) What's new and Update, the sheets the pill in the header opens, go as well
+  // (#358). What's new as its cross closes it. Update without being put off, unlike its
+  // cross or Later: nobody answered it, so the pill goes on offering it.
   const clearTheWayForToday = useCallback(() => {
     setSettings('closed')
     setIsBottomSheetOpen(false)
     setStreakOpenOn(null)
     setIsExportOpen(false)
     setIsImportOpen(false)
+    setWhatsNewOpen(false)
+    setUpdateSheetOpen(false)
   }, [])
   useReminderOpensToday(shownDay, hasHydrated, clearTheWayForToday)
 
