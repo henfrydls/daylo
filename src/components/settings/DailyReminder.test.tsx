@@ -748,6 +748,24 @@ describe('opening the app', () => {
     expect(reconcileReminder).toHaveBeenCalledWith(0)
   })
 
+  // Coming back to the front, on a new day, is the other moment it arms again: not with
+  // nothing to be reminded about either.
+  it('arms nothing on coming back, or on a new day, while there is nothing to be reminded about', async () => {
+    remindersAvailable.mockResolvedValue(true)
+    useCalendarStore.setState({ activities: [], reminderEnabled: true, reminderOffered: true })
+    render(<DailyReminder canAsk />)
+    await settle()
+
+    act(() => {
+      document.dispatchEvent(new Event('visibilitychange'))
+      window.dispatchEvent(new Event('focus'))
+    })
+    act(() => useCalendarStore.getState().startNewDay('2026-10-10'))
+    await settle()
+
+    expect(refreshReminder).not.toHaveBeenCalled()
+  })
+
   it('arms again when a habit comes back', async () => {
     remindersAvailable.mockResolvedValue(true)
     useCalendarStore.setState({ activities: [], reminderEnabled: true, reminderOffered: true })
