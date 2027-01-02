@@ -128,9 +128,10 @@ export function DailyReminder({ canAsk, onOfferUp }: DailyReminderProps) {
       showToast('Daylo could not set the reminder on this phone', 'error')
       return
     }
-    // Not an answer either: the phone said reminders do not exist here after all. Said, so
-    // that "Turn on" does not close on nothing, and left owed.
-    if (outcome === 'unavailable') {
+    // Not an answer either: the phone said reminders do not exist here after all, or did
+    // not say in time whether notifications are allowed (#275). Said, so that "Turn on"
+    // does not close on nothing, and left owed: it is made again in a later visit.
+    if (outcome === 'unavailable' || outcome === 'unanswered') {
       showToast('Daylo could not set the reminder on this phone', 'error')
       return
     }

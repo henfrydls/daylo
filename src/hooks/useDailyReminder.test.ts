@@ -10,6 +10,7 @@ const askForExactAlarms = vi.hoisted(() => vi.fn())
 const notificationPermission = vi.hoisted(() => vi.fn())
 const openNotificationSettings = vi.hoisted(() => vi.fn())
 const remindersAvailable = vi.hoisted(() => vi.fn())
+const reconcileReminder = vi.hoisted(() => vi.fn())
 
 vi.mock('../lib/reminders', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../lib/reminders')>()),
@@ -20,6 +21,7 @@ vi.mock('../lib/reminders', async (importOriginal) => ({
   notificationPermission,
   openNotificationSettings,
   remindersAvailable,
+  reconcileReminder,
 }))
 
 const showToast = vi.fn()
@@ -41,6 +43,7 @@ beforeEach(() => {
   // The Android app, where the permission is read. Where reminders do not exist it is not.
   remindersAvailable.mockReset().mockResolvedValue(true)
   disableReminder.mockReset().mockResolvedValue(undefined)
+  reconcileReminder.mockReset().mockResolvedValue(undefined)
   showToast.mockReset()
   useCalendarStore.setState({ reminderEnabled: false, reminderHour: 21, reminderMinute: 0 })
 })
@@ -222,7 +225,57 @@ describe('turning it on', () => {
   })
 })
 
+// The switch is a wish, and the alarm is for when there is something to be reminded about
+// (#358): the same rule DailyReminder keeps when the last activity goes.
+describe('with no activities', () => {
+  it('turns on, and takes down what it scheduled', async () => {
+    useCalendarStore.setState({ activities: [] })
+    const { result } = renderHook(() => useDailyReminder())
+
+    await act(async () => {
+      await result.current.turnOn(21, 0)
+    })
+
+    expect(reminder().reminderEnabled).toBe(true)
+    expect(enableReminder).toHaveBeenCalledWith(21, 0)
+    expect(reconcileReminder).toHaveBeenCalledWith(0)
+  })
+
+  it('leaves the alarm alone when there is an activity', async () => {
+    useCalendarStore.setState({
+      activities: [{ id: 'a', name: 'A', color: '#3B82F6', createdAt: 'x', updatedAt: 'x' }],
+    })
+    const { result } = renderHook(() => useDailyReminder())
+
+    await act(async () => {
+      await result.current.turnOn(21, 0)
+    })
+
+    expect(reminder().reminderEnabled).toBe(true)
+    expect(reconcileReminder).not.toHaveBeenCalled()
+  })
+})
+
 describe('turning it off', () => {
+  // The alarm is still on the phone, so the switch says so, and somebody is told why it
+  // did not move (64 in the list after 1.6.7).
+  it('stays on, and says so, when the phone will not take it down', async () => {
+    useCalendarStore.setState({ reminderEnabled: true })
+    disableReminder.mockRejectedValue(new Error('cancel refused'))
+    const { result } = renderHook(() => useDailyReminder())
+
+    await act(async () => {
+      await result.current.turnOff()
+    })
+
+    expect(reminder().reminderEnabled).toBe(true)
+    expect(showToast).toHaveBeenCalledWith(
+      'Daylo could not turn off the reminder on this phone',
+      'error'
+    )
+    expect(result.current.busy).toBe(false)
+  })
+
   it('cancels it and goes back to off', async () => {
     useCalendarStore.setState({ reminderEnabled: true })
     const { result } = renderHook(() => useDailyReminder())
@@ -248,6 +301,30 @@ describe('the time', () => {
 
     expect(enableReminder).toHaveBeenCalledWith(7, 15)
     expect(reminder().reminderHour).toBe(7)
+  })
+
+  // A phone slow to say whether notifications are allowed (67 in the list after 1.6.7).
+  // Nothing was scheduled at the new time, and the reminder at the old one is still on the
+  // phone: it is not cancelled, the switch stays on, and the time stays the old one.
+  it('leaves the reminder at its old time when the phone does not answer', async () => {
+    useCalendarStore.setState({ reminderEnabled: true, reminderHour: 21, reminderMinute: 0 })
+    enableReminder.mockResolvedValue({ outcome: 'unanswered' })
+    const { result } = renderHook(() => useDailyReminder())
+
+    await act(async () => {
+      result.current.changeTime(20, 30)
+    })
+
+    await waitFor(() => expect(showToast).toHaveBeenCalled())
+    expect(showToast).toHaveBeenCalledWith(
+      'Daylo could not change the time. Your reminder is still at 9:00 PM.',
+      'error'
+    )
+    expect(disableReminder).not.toHaveBeenCalled()
+    expect(reminder().reminderEnabled).toBe(true)
+    expect(reminder().reminderHour).toBe(21)
+    expect(reminder().reminderMinute).toBe(0)
+    expect(result.current.failure).toBeNull()
   })
 
   it('is only remembered while the reminder is off', async () => {

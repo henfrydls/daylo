@@ -10,6 +10,7 @@ import {
   notificationPermission,
   type NotificationPermission,
   openNotificationSettings,
+  reconcileReminder,
 } from '../lib/reminders'
 import { useToast } from '../components/ui'
 import { useRemindersAvailable } from './useRemindersAvailable'
@@ -173,13 +174,33 @@ export function useDailyReminder(): DailyReminder {
   // Changes take effect as they are made, the way a phone's own settings behave.
   const turnOn = async (nextHour: number, nextMinute: number): Promise<boolean> => {
     setBusy(true)
+    // Read now and not from the render: a new time picked while it is on is this same call.
+    const {
+      reminderEnabled: wasOn,
+      reminderHour: oldHour,
+      reminderMinute: oldMinute,
+    } = useCalendarStore.getState()
     try {
       const { outcome, reason } = await enableReminder(nextHour, nextMinute)
       if (outcome === 'on') {
         setFailure(null)
         setReminder(true, nextHour, nextMinute)
         markOffered()
+        // With nothing to be reminded about, the switch is a wish and no alarm is left on
+        // the phone (#358), the rule DailyReminder keeps when the last activity goes. The
+        // permission was asked all the same, so the first activity arms it without asking.
+        if (useCalendarStore.getState().activities.length === 0) await reconcileReminder(0)
         return true
+      }
+      // A new time, on a phone slow to say whether notifications are allowed. Nothing was
+      // scheduled, and the reminder at the old time is still on the phone: it stays, the
+      // switch says so, and somebody is told which time it is (67 in the list after 1.6.7).
+      if (outcome === 'unanswered' && wasOn) {
+        showToast(
+          `Daylo could not change the time. Your reminder is still at ${formatReminderTime(oldHour, oldMinute)}.`,
+          'error'
+        )
+        return false
       }
       if (outcome === 'permission-denied') {
         showToast('Daylo needs permission to send notifications', 'error')
@@ -247,7 +268,14 @@ export function useDailyReminder(): DailyReminder {
   const turnOff = async (): Promise<void> => {
     setBusy(true)
     try {
-      await disableReminder()
+      // The alarm is still on the phone if this fails, so the switch stays on and says why
+      // it did not move (64 in the list after 1.6.7).
+      try {
+        await disableReminder()
+      } catch {
+        showToast('Daylo could not turn off the reminder on this phone', 'error')
+        return
+      }
       setFailure(null)
       setReminder(false, hour, minute)
       // Already marked when it was turned on here, except on a copy that turned it on
