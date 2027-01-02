@@ -13,7 +13,9 @@ import { asTheAndroidApp } from './large-text'
  * only read the class.
  */
 
-const today = new Date()
+// Held in the middle of a year. On the real date, in the first weeks of January the year on
+// screen had only today's days in it, all at one level, and nothing to tell apart.
+const today = new Date(2026, 5, 15, 12)
 const pad = (n: number) => String(n).padStart(2, '0')
 const iso = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
 const daysAgo = (n: number) =>
@@ -27,6 +29,7 @@ const DONE = {
 }
 
 async function twoActivities(page: Page) {
+  await page.clock.setFixedTime(today)
   const logs = Object.entries(DONE).flatMap(([activityId, ago]) =>
     ago.map((n) => ({
       id: `${activityId}-${n}`,
