@@ -75,6 +75,20 @@ export function DropdownMenu({
     return onAndroidBack(() => setIsOpen(false))
   }, [isOpen])
 
+  // Closed when its button stops being drawn (68 in the list after 1.6.7). The header holds
+  // one menu for a phone held upright and another for a wider window, and only one is
+  // drawn: turning a phone with the menu open hid the open one, which stayed open out of
+  // sight and on the back stack, so the next back closed it and nothing seen changed.
+  useEffect(() => {
+    if (!isOpen) return
+    const stillDrawn = () => {
+      const trigger = triggerRef.current
+      if (trigger !== null && trigger.getClientRects().length === 0) setIsOpen(false)
+    }
+    window.addEventListener('resize', stillDrawn)
+    return () => window.removeEventListener('resize', stillDrawn)
+  }, [isOpen])
+
   // Close on click outside
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
