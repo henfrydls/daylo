@@ -39,6 +39,12 @@
   </branding>
   <content_rating type="oars-1.1" />
   <releases>
+    <release version="1.6.8" date="2027-01-02">
+      <url>https://github.com/henfrydls/daylo/releases/tag/v1.6.8</url>
+      <description>
+        <p>Fixes to the daily reminder and the ⋮ menu on Android. On the computer, the only change is that the ⋮ menu closes when resizing the window rearranges the header. Whoever skipped 1.6.6 is shown what it brought.</p>
+      </description>
+    </release>
     <release version="1.6.7" date="2027-01-02">
       <url>https://github.com/henfrydls/daylo/releases/tag/v1.6.7</url>
       <description>

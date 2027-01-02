@@ -1,1 +1,1 @@
-The daily reminder rings every day and a tap opens today. A backup can be dropped on Import, links open once, and Daylo reads well in Windows' high contrast.
+On Android, the daily reminder is set as soon as you allow it, keeps its time when you travel, and Daylo tells you when your phone stops it or will not let you change it.
