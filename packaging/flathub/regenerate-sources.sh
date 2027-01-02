@@ -1,10 +1,16 @@
 #!/usr/bin/env bash
 #
 # Regenerates the vendored source lists that let the Flatpak build run offline, which
-# Flathub requires. Run it from the repository root after any change to Cargo.lock or
-# package-lock.json, and commit the result alongside the lockfiles.
+# Flathub requires.
 #
-#   packaging/flathub/regenerate-sources.sh
+# The lists belong to the tag the manifest builds (io.github.henfrydls.daylo.yml, `tag:`
+# and `commit:`), not to main. The three move together, in one change, on the day Flathub
+# is updated, and only to a tag already published: check out that tag, run this from the
+# repository root, and point the manifest at the same tag and its commit. Regenerated from
+# main instead, they describe lockfiles the manifest does not build, and "Build Flatpak"
+# fails on the first crate that differs (1.6.7: tauri-plugin-shell, still in v1.3.0).
+#
+#   git checkout vX.Y.Z && packaging/flathub/regenerate-sources.sh
 #
 # Needs 'uv' and nothing else: both generators declare their own dependencies, so this
 # does not install anything into the system Python.
