@@ -3784,8 +3784,7 @@ dependencies = [
 [[package]]
 name = "tao"
 version = "0.34.5"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f3a753bdc39c07b192151523a3f77cd0394aa75413802c883a0f6f6a0e5ee2e7"
+source = "git+https://github.com/henfrydls/tao?rev=b35b1506b421bcdc40f8eba063d35637c05e8629#b35b1506b421bcdc40f8eba063d35637c05e8629"
 dependencies = [
  "bitflags 2.13.2",
  "block2",

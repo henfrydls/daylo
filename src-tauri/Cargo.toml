@@ -263,3 +263,17 @@ tauri-plugin-notification = { git = "https://github.com/henfrydls/plugins-worksp
 # numbers (0.54.1 and 2.10.0), pinned by commit for the reason given above.
 wry = { git = "https://github.com/henfrydls/wry", rev = "aa912399a3ae04d19663a17332d9f1c0cf997cae" }
 tauri-runtime-wry = { git = "https://github.com/henfrydls/tauri", rev = "b59b732160546274e370fb911d76173a758278ad" }
+
+# tao, for the reminder that was not armed after Allow (1.6.8). On Android every answer to
+# an invoke reaches the page through tao's event loop, which drained that queue only when
+# the looper said it was woken. The looper drops that word when one of its fds is ready in
+# the same poll, and coming back from Android's permission question is exactly that: the
+# activity's Resume lands with the answer. The answer then waited for the next call to the
+# native side, a tap of a button or the app coming back to the front, and somebody who
+# allowed and left had no reminder. Seen on a Galaxy S24+ in 5 of 10 clean installs.
+#
+# Upstream fixed it in tao 0.37.0 (#1304), which needs tauri-runtime-wry 2.12 and wry
+# 0.57. The fork is 0.34.5 with that one change backported (branch
+# daylo/tao-0.34.5-drain-1304), and tao-macros from crates.io so that it is not doubled. It
+# keeps its version number, pinned by commit for the reason given above.
+tao = { git = "https://github.com/henfrydls/tao", rev = "b35b1506b421bcdc40f8eba063d35637c05e8629" }
