@@ -83,12 +83,58 @@ export function compose({ version, pubDate, notes, signatures, downloadUrl }) {
     )
   }
 
+  // Every signature has to be for the version the manifest announces. Since updater 2.14
+  // an installed copy compares the two and refuses the update when they differ, and since
+  // tauri-cli 2.13 every signature names its version. One that names none was made by an
+  // older CLI, or by hand, and is refused too: it would mean this release was not built
+  // the way the check above assumes.
+  const wrong = []
+  for (const { name, signature } of found.values()) {
+    const signedFor = signedVersionOf(signature)
+    if (signedFor === null) {
+      wrong.push(`${name} names no version in its trusted comment.`)
+    } else if (signedFor.replace(/^v/, '') !== version) {
+      wrong.push(`${name} was signed for ${signedFor}, and the manifest says ${version}.`)
+    }
+  }
+  if (wrong.length > 0) {
+    throw new Error(
+      `${wrong.join('\n')}\n` +
+        'Every installed copy from 1.6.9 on would refuse this update. The tag and the ' +
+        'version in package.json have to be the same number when the release is built.'
+    )
+  }
+
   const platforms = {}
   for (const [platform, { name, signature }] of found) {
     platforms[platform] = { signature, url: downloadUrl(name.replace(/\.sig$/, '')) }
   }
 
   return { version, notes, pub_date: pubDate, platforms }
+}
+
+/**
+ * The version a `.sig` was made for, or null when it names none.
+ *
+ * A `.sig` is base64 of minisign's text, whose third line is `trusted comment: ` followed
+ * by tab separated `key:value` pairs; since tauri-cli 2.13 one of them is `version:`. The
+ * trusted comment is covered by the signature, which is why the updater can rely on it.
+ * Read the same way the updater reads it (`signed_version` in tauri-plugin-updater 2.14).
+ */
+export function signedVersionOf(signature) {
+  let text
+  try {
+    text = Buffer.from(signature.trim(), 'base64').toString('utf8')
+  } catch {
+    return null
+  }
+  const line = text.split('\n').find((l) => l.startsWith('trusted comment: '))
+  if (line === undefined) return null
+  const field = line
+    .slice('trusted comment: '.length)
+    .split('\t')
+    .find((f) => f.startsWith('version:'))
+  return field === undefined ? null : field.slice('version:'.length)
 }
 
 /**

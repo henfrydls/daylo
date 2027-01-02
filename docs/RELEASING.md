@@ -140,6 +140,13 @@ is what each failure means.
 the way the manifest expects. Publishing without it would leave that platform's people never
 offered an update again, with nothing going red, which is why it stops instead.
 
+**"The tag vX and package.json's Y are not the same number"** stops the tag before anything
+is built. **"… was signed for X, and the manifest says Y"** or **"… names no version"** stops
+the manifest after the builds. Both are the same question: `tauri build` signs every
+artifact for the version in `package.json`, the manifest announces the tag's, and since the
+updater 2.14 (Daylo 1.6.9) an installed copy refuses an update whose two numbers differ.
+Delete the tag, make the two agree, and tag again.
+
 **"The release note is …"**: see step 1b.
 
 **"/releases/latest already gives back X while the release is still a prerelease"** means
