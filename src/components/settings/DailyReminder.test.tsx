@@ -649,6 +649,44 @@ describe('answering the offer', () => {
     expect(useCalendarStore.getState().reminderOffered).toBe(false)
   })
 
+  // A phone slow to say whether notifications are allowed (#275). Nothing was answered, so
+  // the offer stays owed, and it says so instead of closing on nothing. It goes for this
+  // visit, as after any answer, and is made again in a later one.
+  it('says so, and keeps it owed for a later visit, when the phone does not answer', async () => {
+    tickedOnAndroid()
+    enableReminder.mockResolvedValue({ outcome: 'unanswered' })
+    const { unmount } = render(<DailyReminder canAsk />)
+    await theOffer()
+
+    await userEvent.click(screen.getByText('Turn on'))
+
+    await waitFor(() => expect(showToast).toHaveBeenCalled())
+    expect(showToast).toHaveBeenCalledWith(
+      'Daylo could not set the reminder on this phone',
+      'error'
+    )
+    expect(useCalendarStore.getState().reminderOffered).toBe(false)
+    expect(useCalendarStore.getState().reminderEnabled).toBe(false)
+    await waitFor(noOffer)
+
+    // Not again in this visit, whatever is ticked.
+    act(() => useCalendarStore.getState().toggleLog('a', '2026-10-08'))
+    await settle()
+    noOffer()
+
+    // A later visit: the session's own marks start over, and something is ticked.
+    unmount()
+    act(() =>
+      useCalendarStore.setState({
+        _reminderOfferClosed: false,
+        _offerThisSession: null,
+        _tickedThisSession: true,
+      })
+    )
+    render(<DailyReminder canAsk />)
+    expect(await theOffer()).toBeInTheDocument()
+  })
+
   it('counts a refused schedule as answered', async () => {
     tickedOnAndroid()
     enableReminder.mockResolvedValue({ outcome: 'failed', reason: 'no' })
@@ -708,6 +746,24 @@ describe('opening the app', () => {
     await settle()
     expect(refreshReminder).not.toHaveBeenCalled()
     expect(reconcileReminder).toHaveBeenCalledWith(0)
+  })
+
+  // Coming back to the front, on a new day, is the other moment it arms again: not with
+  // nothing to be reminded about either.
+  it('arms nothing on coming back, or on a new day, while there is nothing to be reminded about', async () => {
+    remindersAvailable.mockResolvedValue(true)
+    useCalendarStore.setState({ activities: [], reminderEnabled: true, reminderOffered: true })
+    render(<DailyReminder canAsk />)
+    await settle()
+
+    act(() => {
+      document.dispatchEvent(new Event('visibilitychange'))
+      window.dispatchEvent(new Event('focus'))
+    })
+    act(() => useCalendarStore.getState().startNewDay('2026-10-10'))
+    await settle()
+
+    expect(refreshReminder).not.toHaveBeenCalled()
   })
 
   it('arms again when a habit comes back', async () => {

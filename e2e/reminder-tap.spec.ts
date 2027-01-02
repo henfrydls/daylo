@@ -13,91 +13,106 @@ import { test, expect, devices, type Page } from './test'
  * the page registered for it. Every native call answers here, in the page, so nothing
  * leaves it, the check-in included.
  */
-async function asTheAndroidApp(page: Page) {
+async function asTheAndroidApp(
+  page: Page,
+  { lastVersionRan, newest }: { lastVersionRan?: string; newest?: string } = {}
+) {
   // Belt and braces: the check-in has no fields here and so sends nothing, and if it ever
   // tried, it would not get out.
   await page.route(/checkin\.henfrydls\.com/, (route) => route.abort())
-  await page.addInitScript(() => {
-    const callbacks = new Map<number, (message: unknown) => void>()
-    const listeners: Array<{ event: string; channel: number }> = []
-    let nextCallback = 1
-    let nextIndex = 0
-    Object.assign(window, {
-      isTauri: true,
-      __TAURI_INTERNALS__: {
-        transformCallback: (callback: (message: unknown) => void) => {
-          const id = nextCallback++
-          callbacks.set(id, callback)
-          return id
+  await page.addInitScript(
+    ([last, latest]) => {
+      const callbacks = new Map<number, (message: unknown) => void>()
+      const listeners: Array<{ event: string; channel: number }> = []
+      let nextCallback = 1
+      let nextIndex = 0
+      Object.assign(window, {
+        isTauri: true,
+        __TAURI_INTERNALS__: {
+          transformCallback: (callback: (message: unknown) => void) => {
+            const id = nextCallback++
+            callbacks.set(id, callback)
+            return id
+          },
+          unregisterCallback: (id: number) => callbacks.delete(id),
+          invoke: (command: string, args?: { event?: string; handler?: { id: number } }) => {
+            if (command === 'plugin:notification|register_listener') {
+              listeners.push({ event: args?.event ?? '', channel: args?.handler?.id ?? -1 })
+              return Promise.resolve()
+            }
+            if (command === 'launch_notification' || command === 'checkin_fields') {
+              return Promise.resolve(null)
+            }
+            if (command === 'exact_alarms') {
+              return Promise.resolve({ requested: false, allowed: false, sdk: 34 })
+            }
+            // A newer version out, as the APK hears of one: from the release, not the updater.
+            if (latest !== null) {
+              if (command === 'install_format') return Promise.reject('not registered here')
+              if (command === 'install_source') return Promise.resolve('apk')
+              if (command === 'latest_version') return Promise.resolve(latest)
+              if (command === 'plugin:app|version') return Promise.resolve('0.0.1')
+            }
+            return Promise.resolve(
+              command === 'reminders_available' ||
+                command === 'plugin:notification|is_permission_granted'
+            )
+          },
         },
-        unregisterCallback: (id: number) => callbacks.delete(id),
-        invoke: (command: string, args?: { event?: string; handler?: { id: number } }) => {
-          if (command === 'plugin:notification|register_listener') {
-            listeners.push({ event: args?.event ?? '', channel: args?.handler?.id ?? -1 })
-            return Promise.resolve()
+        __tapTheReminder: () => {
+          let heard = 0
+          for (const { event, channel } of listeners) {
+            const callback = callbacks.get(channel)
+            if (event !== 'actionPerformed' || callback === undefined) continue
+            callback({
+              index: nextIndex++,
+              message: { actionId: 'tap', notification: { id: 1 } },
+            })
+            heard++
           }
-          if (command === 'launch_notification' || command === 'checkin_fields') {
-            return Promise.resolve(null)
-          }
-          if (command === 'exact_alarms') {
-            return Promise.resolve({ requested: false, allowed: false, sdk: 34 })
-          }
-          return Promise.resolve(
-            command === 'reminders_available' ||
-              command === 'plugin:notification|is_permission_granted'
-          )
+          return heard
         },
-      },
-      __tapTheReminder: () => {
-        let heard = 0
-        for (const { event, channel } of listeners) {
-          const callback = callbacks.get(channel)
-          if (event !== 'actionPerformed' || callback === undefined) continue
-          callback({
-            index: nextIndex++,
-            message: { actionId: 'tap', notification: { id: 1 } },
-          })
-          heard++
-        }
-        return heard
-      },
-    })
-    Object.defineProperty(window, 'Notification', {
-      configurable: true,
-      value: { permission: 'granted' },
-    })
-    const log = (date: string) => ({
-      id: `l-${date}`,
-      activityId: 'a1',
-      date,
-      completed: true,
-      createdAt: `${date}T09:00:00.000Z`,
-    })
-    localStorage.setItem(
-      'simple-calendar-storage',
-      JSON.stringify({
-        state: {
-          activities: [
-            {
-              id: 'a1',
-              name: 'Read',
-              color: '#10B981',
-              createdAt: '2026-01-01T00:00:00.000Z',
-              updatedAt: '2026-01-01T00:00:00.000Z',
-            },
-          ],
-          // Yesterday and the day before: a run of two, with today still to log.
-          logs: [log('2026-11-11'), log('2026-11-12')],
-          reminderEnabled: true,
-          reminderHour: 21,
-          reminderMinute: 0,
-          // Or the one-time offer opens on its own and takes the keys.
-          reminderOffered: true,
-        },
-        version: 0,
       })
-    )
-  })
+      Object.defineProperty(window, 'Notification', {
+        configurable: true,
+        value: { permission: 'granted' },
+      })
+      const log = (date: string) => ({
+        id: `l-${date}`,
+        activityId: 'a1',
+        date,
+        completed: true,
+        createdAt: `${date}T09:00:00.000Z`,
+      })
+      localStorage.setItem(
+        'simple-calendar-storage',
+        JSON.stringify({
+          state: {
+            activities: [
+              {
+                id: 'a1',
+                name: 'Read',
+                color: '#10B981',
+                createdAt: '2026-01-01T00:00:00.000Z',
+                updatedAt: '2026-01-01T00:00:00.000Z',
+              },
+            ],
+            // Yesterday and the day before: a run of two, with today still to log.
+            logs: [log('2026-11-11'), log('2026-11-12')],
+            reminderEnabled: true,
+            reminderHour: 21,
+            reminderMinute: 0,
+            // Or the one-time offer opens on its own and takes the keys.
+            reminderOffered: true,
+            // Only when asked for: without it, the version is taken as having run already.
+            ...(last === null ? {} : { lastVersionRan: last }),
+          },
+          version: 0,
+        })
+      )
+    },
+    [lastVersionRan ?? null, newest ?? null] as const
+  )
   await page.clock.install({ time: new Date('2026-11-13T10:00:00') })
   await page.goto('/')
 }
@@ -157,6 +172,50 @@ test.describe('a tap on the reminder with the streak sheet open, on a phone', ()
     await expect(page.locator(CHIP)).toHaveAttribute('aria-expanded', 'false')
   })
 })
+
+/**
+ * What's new and Update (#358). They are App's own sheets, opened from the pill in the
+ * header, and they were left open: today's sheet opened under them, and the first back
+ * closed the one on top, with nothing seen to change.
+ */
+for (const { name, seed, pill, sheet } of [
+  {
+    name: "What's new",
+    seed: { lastVersionRan: '1.6.5' },
+    pill: 'whats-new-pill',
+    sheet: (page: Page) => page.getByTestId('whats-new-sheet'),
+  },
+  {
+    name: 'Update',
+    seed: { newest: '99.0.0' },
+    pill: 'update-pill',
+    sheet: (page: Page) => page.getByRole('dialog', { name: 'Daylo 99.0.0 is out' }),
+  },
+]) {
+  test.describe(`a tap on the reminder with ${name} open, on a phone`, () => {
+    const { userAgent, viewport, deviceScaleFactor } = devices['Pixel 7']
+    test.use({ userAgent, viewport, deviceScaleFactor, isMobile: true, hasTouch: true })
+
+    test(`closes ${name} and leaves today's sheet on top`, async ({ page }) => {
+      await asTheAndroidApp(page, seed)
+      await page.locator(`[data-testid="${pill}"]:visible`).click()
+      await expect(sheet(page)).toBeVisible()
+      await settle(page)
+
+      await tapTheReminder(page)
+
+      await expect(sheet(page)).toHaveCount(0)
+      await expect(page.locator(DAY_SHEET)).toBeVisible()
+      await expect(page.locator('#quicklog-title')).toHaveText('Today · Nov 13')
+      await settle(page)
+      expect(await daySheetOnTop(page)).toBe(true)
+
+      await page.keyboard.press('Escape')
+      await expect(page.locator(DAY_SHEET)).toHaveCount(0)
+      await expect(sheet(page)).toHaveCount(0)
+    })
+  })
+}
 
 /**
  * Export and Import (#277). Left open, they sat over today's sheet and the first back
