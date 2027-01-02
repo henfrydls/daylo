@@ -268,5 +268,3 @@ tauri-plugin-notification = { git = "https://github.com/henfrydls/plugins-worksp
 #
 # tao is no longer patched: its fork backported tao #1304 (the reminder that was not armed
 # after Allow, 1.6.8), which upstream has had since 0.37.0.
-wry = { git = "https://github.com/henfrydls/wry", rev = "82cef7315d9e7953ade499c4fbe409748e46609b" }
-tauri-runtime-wry = { git = "https://github.com/henfrydls/tauri", rev = "40846c8a79ab91606f67a3b803c789b38e86c808" }
