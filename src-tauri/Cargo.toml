@@ -238,7 +238,7 @@ strip = false
 #
 # It goes upstream once it has been measured on a phone over two nights.
 [patch.crates-io]
-tauri-plugin-notification = { git = "https://github.com/henfrydls/plugins-workspace", rev = "8f4c60000b39326561a0a3583a73ac77326cc26e" }
+tauri-plugin-notification = { git = "https://github.com/henfrydls/plugins-workspace", rev = "d7dd44dc547576bc89752d22e932097a273032c0" }
 
 # wry and tauri-runtime-wry, for #201: on Android Daylo could close by itself about ten
 # seconds after opening. At startup tauri asks the webview its version; the question is
