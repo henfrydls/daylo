@@ -27,6 +27,9 @@
 #   C1  A clean install with the permission granted, first start: true.
 #   C2  The "Daily reminder" channel turned off in Android's settings for it: false with
 #       the fix, true without it (the fault).
+#   C4  Still off, Daylo's own way back: Settings, the reminder row says notifications are
+#       off, and tapping its switch opens what Daylo opens. RIGHT when that screen has the
+#       "Daily reminder" category with a switch, i.e. somewhere it can really be turned on.
 #   C3  Turned on again there, and back to Daylo: true.
 #
 # Exits 0 when it ran and the network guard held, whatever it found.
@@ -218,6 +221,44 @@ sleep 3
 c2=$(granted)
 result C2 "$([ "$c2" = false ] && echo RIGHT || echo WRONG)  (channel turned off, $flipped: channel $(importance c2), is_permission_granted=$c2)"
 sh_ screencap -p /sdcard/s.png && adb pull /sdcard/s.png "$OUT/daylo-after-c2.png" >/dev/null 2>&1
+
+# C4: Daylo's way back to the setting, with the channel still off.
+C4_FLOW='(async () => {
+  const wait = async (find, what, ms = 10000) => {
+    const end = Date.now() + ms
+    for (;;) {
+      const el = find()
+      if (el) return el
+      if (Date.now() > end) throw new Error("no " + what)
+      await new Promise((r) => setTimeout(r, 100))
+    }
+  }
+  const visible = (sel) => [...document.querySelectorAll(sel)].find((e) => e.offsetParent !== null)
+  const gear = visible("[data-testid=settings-button]")
+  if (gear) gear.click()
+  else {
+    ;(await wait(() => visible("[aria-label=\"More options\"]"), "More options")).click()
+    const item = await wait(() => [...document.querySelectorAll("[role=menu] *")]
+      .find((e) => e.textContent.trim() === "Settings" && e.offsetParent !== null), "Settings in the menu")
+    item.click()
+  }
+  const sw = await wait(() => visible("[data-testid=reminder-switch]"), "the reminder switch")
+  await new Promise((r) => setTimeout(r, 1500))
+  const row = sw.closest("label, div")
+  const line = (row && row.parentElement ? row.parentElement.textContent : "").replace(/\s+/g, " ").trim()
+  sw.click()
+  return "row: " + line.slice(0, 120)
+})()'
+attach >/dev/null 2>&1
+c4row=$(js "$C4_FLOW" 2>&1 | tr -d '"')
+sleep 3
+c4focus=$(sh_ dumpsys window | grep -m1 mCurrentFocus | tr -s ' ')
+sh_ uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
+adb pull /sdcard/ui.xml "$OUT/ui-c4.xml" >/dev/null 2>&1
+sh_ screencap -p /sdcard/s.png && adb pull /sdcard/s.png "$OUT/c4-where-daylo-sends.png" >/dev/null 2>&1
+if grep -q 'text="Daily reminder"' "$OUT/ui-c4.xml" 2>/dev/null && grep -q 'class="android.widget.Switch"' "$OUT/ui-c4.xml"; then c4=RIGHT; else c4=WRONG; fi
+result C4 "$c4  (Daylo $c4row; opened: $c4focus; \"Daily reminder\" on that screen: $(grep -c 'text="Daily reminder"' "$OUT/ui-c4.xml" 2>/dev/null || echo 0); see c4-where-daylo-sends.png)"
+sh_ input keyevent KEYCODE_HOME
 
 flipped=$(flip_channel c3-on) || flipped="no switch found"
 sh_ am start -W -n "$ACTIVITY" >/dev/null

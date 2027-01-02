@@ -21,6 +21,7 @@
 # Each line of rounds.txt:
 #   KEPT     the tick is there after reopening.
 #   LOST     it is not. The fault.
+#   MISSED   the swipe did not take the task out of recents: not counted.
 #   ALIVE    the swipe left the process running, so reopening reads the page's memory,
 #            not the disk: the round says nothing about losing the tick. Counted apart.
 #   NOT RUN  a step before the swipe did not happen: not counted.
@@ -106,11 +107,26 @@ TICK='(async () => {
 
 read -r W H < <(sh_ wm size | grep -oE '[0-9]+x[0-9]+' | tail -1 | tr x ' ')
 
-# The recents key, then the card in the middle swiped up and off.
+# Daylo's task in the recents list: 1 while it is there, 0 once swiped away.
+in_recents() { sh_ dumpsys activity recents | grep -cE "A=[0-9]+:$PKG" || true; }
+
+# The recents key, then, once the overview has the focus, the card in the middle swiped up
+# and off. The first run swiped after a fixed 0.8 s and most swipes found no card: the task
+# was removed in 16 rounds of 77. Says "removed" only when the task is gone from recents, with the time of the swipe.
 swipe_away() {
   sh_ input keyevent KEYCODE_APP_SWITCH
-  sleep 0.8
+  for _ in $(seq 1 30); do
+    sh_ dumpsys window | grep -m1 mCurrentFocus | grep -qiE "launcher|recents|overview" && break
+    sleep 0.1
+  done
+  sleep 0.4
+  swiped=$(date +%s%3N)
   sh_ input swipe $((W / 2)) $((H * 55 / 100)) $((W / 2)) $((H * 5 / 100)) 150
+  for _ in $(seq 1 30); do
+    [ "$(in_recents)" -eq 0 ] && { echo "removed $swiped"; return; }
+    sleep 0.1
+  done
+  echo "missed $swiped"
 }
 
 device_ready || exit 1
@@ -126,7 +142,7 @@ log "screen ${W}x${H}"
 
 : >"$OUT/rounds.txt"
 declare -A kept lost
-notrun=0 alive=0
+notrun=0 alive=0 missed=0
 for d in $DELAYS; do
   kept[$d]=0 lost[$d]=0
   for i in $(seq 1 "$ROUNDS"); do
@@ -148,14 +164,20 @@ for d in $DELAYS; do
       sh_ screencap -p /sdcard/s.png && adb pull /sdcard/s.png "$OUT/$tag-not-run.png" >/dev/null 2>&1
       continue
     fi
+    ticked_at=$(date +%s%3N)
     [ "$d" -gt 0 ] && sleep "$(awk -v ms="$d" 'BEGIN { printf "%.3f", ms / 1000 }')"
-    swiped=$(date +%T.%N | cut -c1-12)
-    swipe_away
+    read -r gone swiped < <(swipe_away)
+    after=$(( swiped - ticked_at ))
+    if [ "$gone" != removed ]; then
+      echo "$tag MISSED  (the swipe did not take the task out of recents; not counted)" | tee -a "$OUT/rounds.txt"
+      sh_ screencap -p /sdcard/s.png && adb pull /sdcard/s.png "$OUT/$tag-missed.png" >/dev/null 2>&1
+      missed=$((missed + 1)); sh_ input keyevent KEYCODE_HOME; continue
+    fi
     sleep 3
     pid=$(sh_ pidof "$PKG")
     sh_ input keyevent KEYCODE_HOME
     if [ -n "$pid" ]; then
-      echo "$tag ALIVE  (swiped $d ms after the tick, at $swiped; process $pid still running)" | tee -a "$OUT/rounds.txt"
+      echo "$tag ALIVE  (asked $d ms, swiped ${after} ms after the tick; task removed, process $pid still running)" | tee -a "$OUT/rounds.txt"
       alive=$((alive + 1)); continue
     fi
     sleep 1
@@ -168,7 +190,7 @@ for d in $DELAYS; do
     if [ "$r" = ticked ]; then v=KEPT; kept[$d]=$((kept[$d] + 1))
     elif [ "$r" = "not ticked" ]; then v=LOST; lost[$d]=$((lost[$d] + 1))
     else echo "$tag NOT RUN  (could not read: $r)" | tee -a "$OUT/rounds.txt"; notrun=$((notrun + 1)); continue; fi
-    echo "$tag $v  (swiped $d ms after the tick, at $swiped; process gone)" | tee -a "$OUT/rounds.txt"
+    echo "$tag $v  (asked $d ms, swiped ${after} ms after the tick; task removed, process gone)" | tee -a "$OUT/rounds.txt"
   done
 done
 
@@ -183,7 +205,8 @@ total_lost=0 counted=0
   cat "$OUT/device.txt"
   sed "s/^/  /" apks/daylo-test.txt 2>/dev/null || true
   echo "network guard: $($guard_ok && echo held || echo BROKEN)"
-  echo "the swipe left the process running (ALIVE, not counted): $alive"
+  echo "swipes that did not remove the task (MISSED, not counted): $missed"
+  echo "task removed but the process kept running (ALIVE, not counted): $alive"
   echo
   for d in $DELAYS; do
     echo "swiped $d ms after the tick: KEPT ${kept[$d]}   LOST ${lost[$d]}"
