@@ -114,8 +114,10 @@ sh_ am force-stop "$PKG"
 before=$(open_and_read)
 sleep 3
 sh_ input keyevent KEYCODE_HOME
-sleep 3
-sh_ am force-stop "$PKG"
+# Home, and left alone, not force-stopped: Android does not back up an app in the stopped
+# state that force-stop leaves it in ("Backup is not allowed", the first run). The wait is
+# for the WebView to write localStorage to disk on going to the back.
+sleep 8
 
 sh_ bmgr backupnow "$PKG" >"$OUT/backupnow.txt" 2>&1
 sh_ find /data/cache/backup -type f -exec ls -l {} \; >"$OUT/transport-files.txt" 2>&1 || true
@@ -131,7 +133,9 @@ result B2 "after uninstalling and installing again: $b2"
 if [[ "$b2" != *" 5 logs"* ]]; then
   sh_ am force-stop "$PKG"
   sh_ pm clear "$PKG" >/dev/null 2>&1
-  sh_ bmgr restore "$PKG" >"$OUT/restore.txt" 2>&1
+  # bmgr restore wants the backup set's token now, from bmgr list sets.
+  token=$(sh_ bmgr list sets | grep -m1 -oE '^ *[0-9a-f]+' | tr -d ' ')
+  { sh_ bmgr list sets; echo "token: $token"; sh_ bmgr restore "$token" "$PKG"; } >"$OUT/restore.txt" 2>&1
   sleep 5
   b3=$(open_and_read)
   result B3 "restore asked for by hand: $b3; bmgr says: $(tr '\n' ' ' <"$OUT/restore.txt" | cut -c1-300)"
