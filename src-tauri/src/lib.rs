@@ -466,7 +466,9 @@ pub fn run() {
         // the reason goes to stderr, which a desktop launch leaves in the journal.
         #[cfg(not(any(target_os = "android", target_os = "ios")))]
         if the_running_copy_did_not_answer(&error) {
-            eprintln!("Daylo is already open and did not answer; not opening a second copy. {error}");
+            eprintln!(
+                "Daylo is already open and did not answer; not opening a second copy. {error}"
+            );
             std::process::exit(0);
         }
         panic!("error while running tauri application: {error:?}");
@@ -643,7 +645,9 @@ mod single_instance {
 
     #[test]
     fn any_other_error_still_ends_the_launch_as_before() {
-        assert!(!the_running_copy_did_not_answer(&tauri::Error::FailedToReceiveMessage));
+        assert!(!the_running_copy_did_not_answer(
+            &tauri::Error::FailedToReceiveMessage
+        ));
     }
 
     #[test]
