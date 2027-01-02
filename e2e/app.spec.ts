@@ -24,6 +24,16 @@ async function openSettings(page: import('@playwright/test').Page) {
 }
 
 /**
+ * The page's clock held in the middle of a month, so the first day of the year on screen is
+ * a day gone by. On the real date it is today on the 1st of January, and today is already
+ * ticked: the activity form logs the day it was made on.
+ */
+async function aDayGoneByIsFirst(page: import('@playwright/test').Page) {
+  await page.clock.setFixedTime(new Date('2026-06-15T12:00:00'))
+  await page.reload()
+}
+
+/**
  * Take the app to the year view.
  *
  * Daylo opens on the month now, so every test that works with the year grid has to say
@@ -186,6 +196,7 @@ test.describe('Activity Tracker App', () => {
   })
 
   test('should toggle activity completion in QuickLog', async ({ page }) => {
+    await aDayGoneByIsFirst(page)
     await createActivity(page, 'Meditation')
 
     await openYearView(page)
@@ -223,6 +234,7 @@ test.describe('Activity Tracker App', () => {
   })
 
   test('should create activity from QuickLog empty state', async ({ page }) => {
+    await aDayGoneByIsFirst(page)
     // Open QuickLog with no activities
     await openYearView(page)
     const dayCell = page.getByTestId('day-cell').first()
@@ -249,6 +261,7 @@ test.describe('Activity Tracker App', () => {
   })
 
   test('should show heatmap color after marking activity as completed', async ({ page }) => {
+    await aDayGoneByIsFirst(page)
     await createActivity(page, 'Reading')
 
     await openYearView(page)
@@ -491,6 +504,7 @@ test.describe('Activity Tracker App', () => {
   })
 
   test('should persist activity logs across page reloads', async ({ page }) => {
+    await aDayGoneByIsFirst(page)
     await createActivity(page, 'Logged Activity')
 
     // Log activity for a day
