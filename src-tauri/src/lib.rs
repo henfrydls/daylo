@@ -324,6 +324,19 @@ fn single_instance_can_start(bus_id: &str) -> bool {
     }
 }
 
+/// Whether `run` failed because a second launch found the first copy and could not hand it
+/// over: the name is taken and the copy that owns it did not answer, hung or closing.
+///
+/// Until single-instance 2.5 the plugin ignored that and left with code 0. Since 2.5 it is
+/// a setup error, and the `expect` after `run`, with `panic = "abort"`, made it a SIGABRT:
+/// a crash report for a launch that had nothing wrong with it. This one error ends quietly
+/// instead, and without a window of its own, because two copies on the same days is what
+/// the plugin is there to prevent. Every other error ends the launch as it always did.
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+fn the_running_copy_did_not_answer(error: &tauri::Error) -> bool {
+    matches!(error, tauri::Error::PluginInitialization(plugin, _) if plugin == "single-instance")
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     // Before anything else, because everything else assumes a window can exist. Without
@@ -448,9 +461,16 @@ pub fn run() {
     #[cfg(target_os = "ios")]
     let builder = builder.invoke_handler(tauri::generate_handler![greet]);
 
-    builder
-        .run(context)
-        .expect("error while running tauri application");
+    if let Err(error) = builder.run(context) {
+        // Nothing has set up a logger by now, the single instance is the first plugin, so
+        // the reason goes to stderr, which a desktop launch leaves in the journal.
+        #[cfg(not(any(target_os = "android", target_os = "ios")))]
+        if the_running_copy_did_not_answer(&error) {
+            eprintln!("Daylo is already open and did not answer; not opening a second copy. {error}");
+            std::process::exit(0);
+        }
+        panic!("error while running tauri application: {error:?}");
+    }
 }
 
 /// What `plugins` in tauri.conf.json is checked against, and why getting it wrong is a
@@ -601,7 +621,30 @@ mod plugin_config {
 /// changed the environment would race the others running beside it.
 #[cfg(all(test, not(any(target_os = "android", target_os = "ios"))))]
 mod single_instance {
-    use super::single_instance_bus_id;
+    use super::{single_instance_bus_id, the_running_copy_did_not_answer};
+
+    // Since single-instance 2.5 a second launch whose first copy does not answer (hung, or
+    // closing) gets a setup error instead of leaving quietly. With `panic = "abort"` the
+    // `expect` after `run` turned that into a SIGABRT. Only that error ends quietly.
+    #[test]
+    fn a_first_copy_that_does_not_answer_ends_the_second_quietly() {
+        let error = tauri::Error::PluginInitialization(
+            "single-instance".into(),
+            "failed to forward arguments to the running instance: timeout".into(),
+        );
+        assert!(the_running_copy_did_not_answer(&error));
+    }
+
+    #[test]
+    fn another_plugin_failing_still_ends_the_launch_as_before() {
+        let error = tauri::Error::PluginInitialization("dialog".into(), "anything".into());
+        assert!(!the_running_copy_did_not_answer(&error));
+    }
+
+    #[test]
+    fn any_other_error_still_ends_the_launch_as_before() {
+        assert!(!the_running_copy_did_not_answer(&tauri::Error::FailedToReceiveMessage));
+    }
 
     #[test]
     fn the_released_copy_owns_a_name_the_flatpak_may_own_without_a_permission() {
