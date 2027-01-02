@@ -3,6 +3,51 @@
 What changed in each release, for the people who use Daylo. Earlier versions are not
 listed: this file starts at 1.1.2, when the first change worth warning about arrived.
 
+## 1.6.7
+
+**A link in Daylo opens one browser tab, not two.** On the desktop, a link to a web page,
+such as "All changes" in what a version brought, opened the same page twice with one
+click. Now it opens once.
+
+**Dropping a backup file on the import window works on the desktop.** The window said "Drop
+your backup file here", but letting a file go there did nothing, and the only way in was to
+choose the file. Now the backup is read when it is dropped. A file let go anywhere else in
+Daylo is ignored, so it can no longer open in Daylo's place.
+
+**A Daylo left open on the desktop notices new versions again.** It looked for one when it
+opened and when its window came back from being minimised, but not when the window had only
+been hidden behind another one. A copy left running for days could miss an update until the
+next time it was started. Now bringing the window forward counts too, still at most once an
+hour.
+
+**Daylo can be read with Windows' high contrast on.** The year's calendar became a single
+colour, the colours to choose for an activity all looked the same, and the switches in
+Settings did not show whether they were on. Now the days, the colours and the switches keep
+their own colours there.
+
+**The year opens on today in a window where it does not fit.** In a medium-sized window
+the year is wider than its card and scrolls sideways, and it always opened on January, so
+late in the year today was out of sight. Now it opens with today in view and the weeks
+before it on the left. Another year still opens on January, and wherever you scroll stays
+where you left it. The letters of the days now stay at the left edge while it scrolls.
+
+**Choosing a backup works on older Android phones.** On Android 9, tapping to choose the
+backup file in Import closed Daylo before the file list appeared. Now the list opens,
+shows the backup, and Daylo reads it.
+
+**The reminder opens today every time.** On Android, tapping the daily reminder sometimes
+opened Daylo without today's sheet, and opening Daylo later could show today's sheet when
+nobody had asked for it. Now a tap on the reminder always opens today, and opening Daylo
+from its icon no longer opens it by itself.
+
+**The daily reminder rings every day.** On Android, if yesterday's reminder was still in
+the notifications, today's arrived in silence. Now it makes its sound each day.
+
+**If you skip a version, you still hear what it brought.** A version without news of its
+own used to say nothing after the update, so whoever jumped over the one before it never
+learned what that one changed. Now it shows the last version's news, and says which
+version they are from. If you already saw them, nothing comes up.
+
 ## 1.6.6
 
 **The week can start on Monday.** Settings has a new choice under Completed days, Week
