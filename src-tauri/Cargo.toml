@@ -72,7 +72,7 @@ tauri-plugin-process = "~2.4"
 # them adds nothing to the build. They are here to ask the desktop portal directly whether
 # it is running, which is the only way to tell a cancelled dialog from one that never
 # opened. See save_dialog_available in src/lib.rs. zbus also checks, before the single
-# instance starts, that the plugin will not panic on the bus address or on its own names;
+# instance starts, that the plugin will not fail on the bus address or on its own names;
 # see single_instance_can_start.
 [target.'cfg(target_os = "linux")'.dependencies]
 zbus = "5"

@@ -270,9 +270,11 @@ fn single_instance_bus_id(identifier: &str) -> &str {
 
 /// Whether the plugin's names on the Linux session bus are ones zbus accepts, built exactly
 /// as the plugin builds them: `<bus id>.SingleInstance` as the well-known name, and the same
-/// with dots turned into slashes and dashes into underscores as the object path. The plugin
-/// unwraps both, and with `panic = "abort"` an identifier that does not fit, one with an
-/// element starting with a digit for instance, would end every launch.
+/// with dots turned into slashes and dashes into underscores as the object path. Since 2.5
+/// the plugin no longer unwraps them, but it still returns the error from its setup with
+/// `?`, and Tauri hands that to `run()`, whose `expect` ends the launch (`panic = "abort"`).
+/// So an identifier that does not fit, one with an element starting with a digit for
+/// instance, would still end every launch.
 #[cfg(target_os = "linux")]
 fn single_instance_names_valid(bus_id: &str) -> bool {
     let name = format!("{bus_id}.SingleInstance");
@@ -287,12 +289,18 @@ fn single_instance_names_valid(bus_id: &str) -> bool {
 /// Whether the plugin can be started without taking the app down with it. Daylo opened
 /// before the plugin for everybody, and it still has to.
 ///
-/// On Linux the plugin opens the session bus with `Builder::session().unwrap()`, which is
+/// On Linux the plugin opens the session bus with `Builder::session()`, which is
 /// `zbus::Address::session()` and nothing else: DBUS_SESSION_BUS_ADDRESS when it is set
 /// and valid Unicode, `unix:path=` under XDG_RUNTIME_DIR (or /run/user/<uid>) when it is
 /// not. It fails only when the variable holds something zbus cannot read, `disabled:` or a
-/// transport it does not know, and this asks the same function first. A bus that can be
-/// read but not reached is fine: the plugin treats that as an error and carries on.
+/// transport it does not know. Until 2.5 the plugin unwrapped it and that ended the
+/// launch; since 2.5 it warns and the app opens without the single instance, which is what
+/// this check answers too. The check stays, asking the same function first, so that Daylo
+/// opening does not rest on the plugin keeping that. A bus that can be read but not
+/// reached is fine either way: the plugin warns and carries on.
+///
+/// The names are different: the plugin still returns their error from its setup, and that
+/// ends the launch, so the second check is still needed. See single_instance_names_valid.
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 fn single_instance_can_start(bus_id: &str) -> bool {
     #[cfg(target_os = "linux")]
