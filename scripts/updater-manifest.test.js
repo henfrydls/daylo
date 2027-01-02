@@ -6,12 +6,40 @@ import {
   compose,
   platformOf,
   previousNoteFrom,
+  signedVersionOf,
 } from './updater-manifest.js'
 
 /** The names the bundler really produces, and the ones for 1.3.0 were measured, not typed
  * from memory: `Daylo_1.3.0_amd64.AppImage` and `Daylo_1.3.0_amd64.deb`, each with a `.sig`
  * beside it. The rest follow the same shape. */
-const signatureFor = (name) => ({ name: `${name}.sig`, signature: `signature of ${name}` })
+const signatureFor = (name, version = '1.4.0') => ({
+  name: `${name}.sig`,
+  signature: signed(name, version),
+})
+
+/** A `.sig` as the Tauri CLI writes it: base64 of minisign's four lines, the third being
+ * the trusted comment, tab separated, with `version:` since CLI 2.13. The shape was taken
+ * from a real `tauri signer sign --app-version` with a throwaway key; only the two lines of
+ * signature bytes are stand-ins, and nothing here verifies them. `version` null is a
+ * signature from before 2.13, which carries none. */
+function signed(file, version) {
+  const trusted = `timestamp:1798874102\tfile:${file}` + (version === null ? '' : `\tversion:${version}`)
+  const text =
+    'untrusted comment: signature from tauri secret key\n' +
+    'RUSUpGL1vzc8KVRmYNs1z6XB5ErmkSehJ+zDejvU7wyIlA5/Yiu/tH9D2oONFvNasJ+QdApE0M0/fJmKlCMzechJEJhmcg7P0ws=\n' +
+    `trusted comment: ${trusted}\n` +
+    'MkaDIIn812sRwYnni3uqel09JCj8SJhtFqwnZKhAQWjfPw/7nS3rZhHPTMFiePbKyrqN48QCJcpqFo5gaY7NBw==\n'
+  return Buffer.from(text).toString('base64')
+}
+
+/** A real one, whole: `tauri signer sign --app-version 1.6.9` with a throwaway key, on
+ * 2027-01-02, with tauri-cli 2.13.1. */
+const REAL_SIGNATURE_FOR_1_6_9 =
+  'dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVTVXBHTDF2emM4S1ZSbVlOczF6NlhCNUVybWtTZWhKK3pEZWp2VTd3eUlsQTUvWWl1L3RIOUQyb09ORnZOYXNKK1FkQXBFME0wL2ZKbUtsQ016ZWNoSkVKaG1jZzdQMHdzPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4ODc0MTAyCWZpbGU6RGF5bG9fMS42LjkuQXBwSW1hZ2UJdmVyc2lvbjoxLjYuOQpNa2FESUluODEyc1J3WW5uaTN1cWVsMDlKQ2o4U0podEZxd25aS2hBUVdqZlB3LzduUzNyWmhIUFRNRmllUGJLeXJxTjQ4UUNKY3BxRm81Z2FZN05Cdz09Cg=='
+
+/** The same, signed without `--app-version`, which is what every CLI before 2.13 wrote. */
+const REAL_SIGNATURE_WITHOUT_VERSION =
+  'dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVTVXBHTDF2emM4S1Y0OS92OTJKQTUrUHoxL0hYbGdRZ043aDJwUnBFcmMxWDM4OHprRTdpQnoxbVBuNXlQQ0JWeG1sU0V1c3RhRG00YzFuRDkxbTRTSk14ZXpGeVFpWXdZPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4ODc0MTAyCWZpbGU6RGF5bG9fbm9uZS5BcHBJbWFnZQpYSTl3aFAvWkJYNkNGZ0RqZnNlUjRLZjZIZkovWjY3Y3lzaUZ1eXZlWWdUek5PemRtMmd6ZkZLUGNmZ3kvOVBQbEV4a2R0cFVyeVRvbCs1RDNsMlZEZz09Cg=='
 
 const everyPlatform = [
   signatureFor('Daylo_1.4.0_x64-setup.exe'),
@@ -61,7 +89,7 @@ describe('the manifest', () => {
 
     expect(Object.keys(built.platforms).sort()).toEqual(Object.keys(PLATFORMS).sort())
     expect(built.platforms['linux-x86_64']).toEqual({
-      signature: 'signature of Daylo_1.4.0_amd64.AppImage',
+      signature: signed('Daylo_1.4.0_amd64.AppImage', '1.4.0'),
       url: url('Daylo_1.4.0_amd64.AppImage'),
     })
     expect(built.version).toBe('1.4.0')
@@ -165,5 +193,45 @@ describe('what the previous version said', () => {
   it('is nothing when the manifest carries no note', () => {
     expect(previousNoteFrom({ status: 200, body: '{"version":"1.4.0"}' })).toBeNull()
     expect(previousNoteFrom({ status: 200, body: '{"notes":"  "}' })).toBeNull()
+  })
+})
+
+// Since tauri-cli 2.13 every .sig names the version it was signed for, and since updater 2.14
+// an installed copy compares it with the manifest's `version` and refuses the update when
+// they differ. A manifest whose number is not the one the artifacts were signed for would
+// leave every copy from 1.6.9 on without updates, and nothing would go red anywhere.
+describe('the version each signature was made for', () => {
+  it('is read from a real signature', () => {
+    expect(signedVersionOf(REAL_SIGNATURE_FOR_1_6_9)).toBe('1.6.9')
+    expect(signedVersionOf(REAL_SIGNATURE_WITHOUT_VERSION)).toBeNull()
+  })
+
+  it('lets the manifest through when every signature names its version', () => {
+    expect(manifest().version).toBe('1.4.0')
+  })
+
+  it('refuses a signature made for another version, naming it', () => {
+    const one = everyPlatform.map((s) =>
+      s.name.includes('AppImage') ? signatureFor('Daylo_1.4.0_amd64.AppImage', '1.3.9') : s
+    )
+    expect(() => manifest(one)).toThrowError(
+      /Daylo_1\.4\.0_amd64\.AppImage\.sig was signed for 1\.3\.9, and the manifest says 1\.4\.0/
+    )
+  })
+
+  it('refuses a signature that names no version', () => {
+    const one = everyPlatform.map((s) =>
+      s.name.includes('x64-setup') ? signatureFor('Daylo_1.4.0_x64-setup.exe', null) : s
+    )
+    expect(() => manifest(one)).toThrowError(
+      /Daylo_1\.4\.0_x64-setup\.exe\.sig names no version/
+    )
+  })
+
+  it('refuses what is not a signature at all', () => {
+    const one = everyPlatform.map((s) =>
+      s.name.includes('aarch64.app') ? { name: s.name, signature: 'not base64 of anything' } : s
+    )
+    expect(() => manifest(one)).toThrowError(/Daylo_1\.4\.0_aarch64\.app\.tar\.gz\.sig names no version/)
   })
 })

@@ -64,6 +64,14 @@ jobs:
         with:
           node-version: 20
 
+      # First of all. `tauri build` signs every artifact for package.json's version, the
+      # manifest announces the tag's, and since the updater 2.14 an installed copy refuses an
+      # update whose two numbers differ. A tag that is not exactly v<package.json> would
+      # publish a release no copy from 1.6.9 on can install. To see it red on a lab tag: tag
+      # a commit whose package.json says another version.
+      - name: The tag is the version in package.json
+        run: node scripts/tag-matches-version.js "${{ github.ref_name }}"
+
       - name: The Android manifests ask for what each build should
         run: |
           set -uo pipefail
@@ -729,7 +737,8 @@ jobs:
         with:
           node-version: 20
 
-      # Refuses if a platform is missing, if two artifacts claim one platform, if the
+      # Refuses if a platform is missing, if two artifacts claim one platform, if a
+      # signature was made for another version than the tag's or names none, if the
       # release note is absent, too long, or word for word the one the previous version
       # shipped with. A manifest written without every platform publishes cleanly and
       # leaves one platform's worth of people never offered an update again.
