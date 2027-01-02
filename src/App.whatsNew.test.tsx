@@ -5,7 +5,7 @@ import App from './App'
 import { useCalendarStore } from './store'
 import { useOpenDialogs } from './hooks'
 import { formatDate } from './lib/dates'
-import { changesUrlFor, RELEASE_NOTE, THIS_VERSION } from './lib/whatsNew'
+import { changesUrlFor, NEWS, NEWS_VERSION, RELEASE_NOTE, THIS_VERSION } from './lib/whatsNew'
 import { newsFor } from './whatsNew/registry'
 import { useSaveNotice } from './store/saveNotice'
 
@@ -162,19 +162,26 @@ async function awayFor(minutes: number) {
   await settle()
 }
 
+// The news this build carries (lib/whatsNew.ts, NEWS): its own, or in a version in silence
+// the last version's (changelog.d/NEWS-OF). The pill, its sheet and the news kept are of
+// that version; the version written down is this one.
 describe('the pill that says what changed', () => {
   it("has a note to say: the build carries this version's", () => {
     expect(RELEASE_NOTE.length).toBeGreaterThan(0)
   })
 
+  it('carries news to tell: its own, or the last version that had some', () => {
+    expect(NEWS?.note.length).toBeGreaterThan(0)
+  })
+
   it('comes up in the first launch after an update, and the version is written down', async () => {
     const { unmount } = render(<App />)
     await settle()
-    expect(pill()).toHaveAccessibleName(`See what's new in Daylo ${THIS_VERSION}`)
+    expect(pill()).toHaveAccessibleName(`See what's new in Daylo ${NEWS_VERSION}`)
     expect(pill()).toHaveTextContent("What's new")
     expect(useCalendarStore.getState().lastVersionRan).toBe(THIS_VERSION)
     expect(useCalendarStore.getState().news).toEqual({
-      version: THIS_VERSION,
+      version: NEWS_VERSION,
       visits: 0,
       done: false,
       seen: [],
@@ -198,9 +205,9 @@ describe('the pill that says what changed', () => {
 
     // A version that draws what it changed shows the drawing and its title; one that draws
     // nothing shows its sentence. The same test for both, whichever this build is.
-    const opened = await screen.findByRole('dialog', { name: `What's new in ${THIS_VERSION}` })
+    const opened = await screen.findByRole('dialog', { name: `What's new in ${NEWS_VERSION}` })
     if (within(opened).queryByTestId('whats-new-scene')) {
-      const titles = newsFor(THIS_VERSION, {
+      const titles = newsFor(NEWS_VERSION, {
         platform: 'web',
         wide: false,
         weekStart: 'sunday',
@@ -211,7 +218,7 @@ describe('the pill that says what changed', () => {
       }).scenes.map((scene) => scene.title)
       expect(titles).toContain(within(opened).getByRole('heading', { level: 3 }).textContent)
     } else {
-      expect(opened).toHaveTextContent(RELEASE_NOTE)
+      expect(opened).toHaveTextContent(NEWS!.note)
     }
     expect(pill()).not.toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Got it' }))
@@ -228,7 +235,7 @@ describe('the pill that says what changed', () => {
 
     await waitFor(() =>
       expect(invoked).toHaveBeenCalledWith('plugin:opener|open_url', {
-        url: changesUrlFor(THIS_VERSION),
+        url: changesUrlFor(NEWS_VERSION),
       })
     )
   })

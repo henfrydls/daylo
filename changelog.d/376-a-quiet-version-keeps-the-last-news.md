@@ -1,1 +1,0 @@
-**If you skip a version, you still hear what it brought.** A version without news of its own used to say nothing after the update, so whoever jumped over the one before it never learned what that one changed. Now it shows the last version's news, and says which version they are from. If you already saw them, nothing comes up.
