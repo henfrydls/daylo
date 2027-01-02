@@ -31,6 +31,10 @@ pub fn installed_as(bundle: Option<BundleType>) -> Option<&'static str> {
         BundleType::Msi => Some("msi"),
         BundleType::Nsis => Some("nsis"),
         BundleType::App | BundleType::Dmg => Some("macos"),
+        // New in tauri 2.13. Daylo publishes no pacman package, so a copy that says this was
+        // packaged by somebody else. The screen points to the downloads page, as for any
+        // word it does not know, and the check-in counts it as unknown.
+        BundleType::Pacman => Some("pacman"),
     }
 }
 
@@ -433,6 +437,8 @@ mod tests {
         assert_eq!(installed_as(Some(BundleType::Nsis)), Some("nsis"));
         assert_eq!(installed_as(Some(BundleType::App)), Some("macos"));
         assert_eq!(installed_as(Some(BundleType::Dmg)), Some("macos"));
+        assert_eq!(installed_as(Some(BundleType::Pacman)), Some("pacman"));
+        assert_eq!(installed_from(Some("pacman"), None, None), "unknown");
     }
 
     /// The Store's copy is not one of the words above and is not the absence of one

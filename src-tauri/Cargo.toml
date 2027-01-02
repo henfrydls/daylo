@@ -13,12 +13,11 @@ crate-type = ["lib", "cdylib", "staticlib"]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-# Held to 2.10 rather than left on a caret. `tauri build` refuses to run when this crate
-# and @tauri-apps/api disagree on major.minor, the npm side is pinned to 2.10.1, and 2.10.2
-# is the newest this crate has: a `cargo update` that moved it to 2.11 would break the
-# build for a reason that looks unrelated to whatever prompted the update. The pair moves
-# together or not at all.
-tauri = { version = "~2.10", features = [] }
+# Held to 2.13 rather than left on a caret. `tauri build` refuses to run when this crate
+# and @tauri-apps/api disagree on major.minor, and the npm side is pinned to 2.13.0: a
+# `cargo update` that moved it to 2.14 would break the build for a reason that looks
+# unrelated to whatever prompted the update. The pair moves together or not at all.
+tauri = { version = "~2.13", features = [] }
 # For the anonymous check-in, and chosen over reqwest for two measured reasons. reqwest is
 # already in the lock as somebody else's dependency, but there is no TLS backend in the
 # tree at all — no rustls, no native-tls, no openssl — so either way the whole stack gets
@@ -43,9 +42,9 @@ serde_json = "1"
 # the dialog at all, and the app says so instead of hiding the file. The feature is inert
 # off Linux, because rfd is not built for Windows dialogs, Android or iOS.
 #
-# Held to 2.7 for the same reason as tauri itself: @tauri-apps/plugin-dialog is pinned to
-# 2.7.0, and 2.7.1 upwards require @tauri-apps/api 2.11, which has no matching tauri crate.
-tauri-plugin-dialog = { version = "~2.7", default-features = false, features = ["xdg-portal"] }
+# Held to 2.9 for the same reason as tauri itself: @tauri-apps/plugin-dialog is pinned to
+# 2.9.0, and the pair has to agree on major.minor.
+tauri-plugin-dialog = { version = "~2.9", default-features = false, features = ["xdg-portal"] }
 
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
 tauri-plugin-opener = "2"
@@ -54,22 +53,19 @@ tauri-plugin-opener = "2"
 # is already open instead of opening another one over the same data. See run() in
 # src/lib.rs.
 #
-# Held to 2.4 because 2.5 asks for tauri ^2.12 and this crate is held to 2.10; 2.4.5 asks
-# for ^2.10. There is no npm side to line up: the plugin has no JavaScript package, so
-# `tauri build` has no pair to check for it. Every crate it needs was already in the lock.
-tauri-plugin-single-instance = "~2.4"
+# Held to 2.5, which asks for tauri ^2.12. There is no npm side to line up: the plugin has
+# no JavaScript package, so `tauri build` has no pair to check for it.
+tauri-plugin-single-instance = "~2.5"
 
 # The updater, and the relaunch that finishes it. Desktop only, and not by preference:
 # Tauri's updater does not exist on Android or iOS, where the store is the only route.
 #
-# Both are held to a tilde for the same reason as tauri itself, and the constraint that
-# decides is the npm side rather than this one. Measured on 2026-09-26: the crate
-# tauri-plugin-updater 2.12 still asks only for tauri ^2.10, but @tauri-apps/plugin-updater
-# 2.12.0 requires @tauri-apps/api ^2.11, and this repository is pinned to 2.10.1 because
-# that is the newest api the 2.10 tauri crate accepts. Taking the newest plugin would break
-# `tauri build` at the version check, with an error about the api and not about the plugin.
-tauri-plugin-updater = "~2.10"
-tauri-plugin-process = "~2.3"
+# Both are held to a tilde for the same reason as tauri itself: each has an npm package
+# pinned in package.json, and `tauri build` checks every pair on major.minor. A newer
+# plugin can also ask for a newer @tauri-apps/api than the one that matches the tauri
+# crate, and then the version check fails with an error about the api, not the plugin.
+tauri-plugin-updater = "~2.14"
+tauri-plugin-process = "~2.4"
 
 # Both of these are already compiled on Linux as dependencies of the dialog plugin (zbus
 # arrives through ashpd and through tauri-plugin-opener, tokio through rfd), so declaring
@@ -86,9 +82,9 @@ tokio = { version = "1", features = ["time"] }
 # std::fs cannot write to one; this plugin resolves it through the platform. The desktop
 # writes with the app's own command and has no use for this.
 #
-# Held to 2.5 like the others. The version check covers every plugin pair, not only tauri
+# Held to 2.8 like the others. The version check covers every plugin pair, not only tauri
 # and @tauri-apps/api: this crate arrives on every platform anyway as a dependency of the
-# dialog plugin, so a 2.4 npm package against a 2.5 crate failed the desktop builds too.
+# dialog plugin, so an npm package a minor behind the crate fails the desktop builds too.
 # Adding a plugin here: its Kotlin models are built by Jackson through reflection, and the
 # release build minifies, so they survive only because proguard-rules.pro keeps
 # app.tauri.** with its members. Test on a release APK; a debug one does not minify and
@@ -97,11 +93,10 @@ tokio = { version = "1", features = ["time"] }
 # The mailto: of the feedback invitation needs this here: the shell plugin's open reaches
 # for xdg-open through the `open` crate, and Android has none. See the comment in lib.rs.
 tauri-plugin-opener = "2"
-tauri-plugin-fs = "~2.5"
-# Held to 2.3 and not left to resolve: the crate's 2.4.0 is fine against tauri 2.10, but
-# its npm counterpart wants @tauri-apps/api 2.11, which has no matching tauri crate. 2.3.3
-# on npm asks for ^2.8.0 and the pair lines up.
-tauri-plugin-notification = "~2.3"
+tauri-plugin-fs = "~2.8"
+# Held to 2.8, beside @tauri-apps/plugin-notification 2.8.1 on npm. The crate itself comes
+# from Daylo's fork: see [patch.crates-io] below.
+tauri-plugin-notification = "~2.8"
 # Neither of these adds anything to the build: tao already compiles both on Android, and
 # the versions here are the ones the lockfile already had. They are named so that src/
 # can ask the phone a question directly. ndk-context is where tao leaves the JavaVM and
@@ -134,15 +129,15 @@ rfd = { version = "0.16", features = ["common-controls-v6"] }
 # version requirements as the real dependencies above, or the test would be checking a
 # type the app does not ship.
 [dev-dependencies]
-tauri-plugin-fs = "~2.5"
-tauri-plugin-notification = "~2.3"
+tauri-plugin-fs = "~2.8"
+tauri-plugin-notification = "~2.8"
 # Only for the tests: it brings tauri::test::mock_app, which is what lets the commands be
 # called for real instead of testing a helper next to them and hoping they use it.
-tauri = { version = "~2.10", features = ["test"] }
+tauri = { version = "~2.13", features = ["test"] }
 # The integration test drives the updater directly. An integration test links only
 # against the library and the dev-dependencies, so the plugin has to be named here as
 # well as in the target section above.
-tauri-plugin-updater = "~2.10"
+tauri-plugin-updater = "~2.14"
 
 [profile.dev]
 incremental = true
@@ -233,47 +228,45 @@ strip = false
 #   flying west does not bring the reminder back the same evening (right for zones less
 #   than 12 hours apart; see startAfterAMove in the fork).
 #
+# 1.6.9: all of the above moved onto upstream notification-v2.8.1 (branch
+# daylo/notification-2.8.1), which Daylo needs for tauri 2.13. Upstream had fixed the
+# "already granted" request on its own (#3758), in the same way as the third change here;
+# the fork keeps its version of it, which has a test. It also says now that the start moved
+# after a change of time zone is not stored: a restart before the first ring brings back
+# that evening's reminder once.
+#
 # Pinned to a commit and not to a branch: a moving branch is a build that changes under
 # us, and this one has to be the same bytes in CI, on a tag, and on the machine that
-# measured it. The branch is based on notification-v2.3.3 and keeps that version number,
-# which is what `~2.3` above and the 2.3.3 npm package both require: a patch whose
-# version does not satisfy the requirement is silently not applied.
+# measured it. The branch keeps upstream's version number, 2.8.1, which is what `~2.8`
+# above and the 2.8.1 npm package both require: a patch whose version does not satisfy the
+# requirement is silently not applied.
 #
 # It goes upstream once it has been measured on a phone over two nights.
 [patch.crates-io]
-tauri-plugin-notification = { git = "https://github.com/henfrydls/plugins-workspace", rev = "dd805bf8f79dc046c95f14f447c82682ac6bd250" }
+tauri-plugin-notification = { git = "https://github.com/henfrydls/plugins-workspace", rev = "ac0f4874885735f4de049a0b84f7b475af6395cc" }
 
 # wry and tauri-runtime-wry, for #201: on Android Daylo could close by itself about ten
 # seconds after opening. At startup tauri asks the webview its version; the question is
-# asked from the Rust main thread and answered on the UI thread, and wry 0.54.1 waits ten
-# seconds and then unwraps, so a UI thread busy for longer during a cold start aborted the
-# process. Seen on the emulator, on the slowest starts only. It takes three changes
-# together, two in wry and one in tauri-runtime-wry:
+# asked from the Rust main thread and answered on the UI thread, and a UI thread busy for
+# longer than wry's ten seconds during a cold start ended the process. Seen on the
+# emulator, on the slowest starts only. It took three changes together:
 #
-# 1. wry, asking side: the timeout comes back as an error instead of a panic.
+# 1. wry, asking side: the timeout comes back as an error instead of a panic. Upstream
+#    since wry 0.56; no longer patched.
 # 2. wry, answering side: an answer that arrives after the question gave up is dropped.
-#    Without this, once (1) stops the abort, the late answer panics on the UI thread.
+#    Still an unwrap upstream in 0.58.3, so once (1) stops the abort, the late answer
+#    panics on the UI thread. Branch daylo/wry-0.58.3-late-answer.
 # 3. tauri-runtime-wry: on Android an error there no longer means "no webview runtime".
-#    Without this, (1) turns the crash into a window with no webview, which is worse
-#    because nobody hears about it. macOS was already exempt the same way.
+#    Still refused upstream in 2.14.0, where (1) turns the crash into a window with no
+#    webview, which is worse because nobody hears about it. macOS was already exempt the
+#    same way. Branch daylo/runtime-wry-2.14.0-android-version.
 #
 # The fork of tauri-runtime-wry takes tauri-runtime and tauri-utils from crates.io instead
 # of from its own repository, or this patch would bring a second copy of each and stop
 # matching the tauri crate from crates.io. Both branches keep their upstream version
-# numbers (0.54.1 and 2.10.0), pinned by commit for the reason given above.
-wry = { git = "https://github.com/henfrydls/wry", rev = "aa912399a3ae04d19663a17332d9f1c0cf997cae" }
-tauri-runtime-wry = { git = "https://github.com/henfrydls/tauri", rev = "b59b732160546274e370fb911d76173a758278ad" }
-
-# tao, for the reminder that was not armed after Allow (1.6.8). On Android every answer to
-# an invoke reaches the page through tao's event loop, which drained that queue only when
-# the looper said it was woken. The looper drops that word when one of its fds is ready in
-# the same poll, and coming back from Android's permission question is exactly that: the
-# activity's Resume lands with the answer. The answer then waited for the next call to the
-# native side, a tap of a button or the app coming back to the front, and somebody who
-# allowed and left had no reminder. Seen on a Galaxy S24+ in 5 of 10 clean installs.
+# numbers (0.58.3 and 2.14.0), pinned by commit for the reason given above.
 #
-# Upstream fixed it in tao 0.37.0 (#1304), which needs tauri-runtime-wry 2.12 and wry
-# 0.57. The fork is 0.34.5 with that one change backported (branch
-# daylo/tao-0.34.5-drain-1304), and tao-macros from crates.io so that it is not doubled. It
-# keeps its version number, pinned by commit for the reason given above.
-tao = { git = "https://github.com/henfrydls/tao", rev = "b35b1506b421bcdc40f8eba063d35637c05e8629" }
+# tao is no longer patched: its fork backported tao #1304 (the reminder that was not armed
+# after Allow, 1.6.8), which upstream has had since 0.37.0.
+wry = { git = "https://github.com/henfrydls/wry", rev = "82cef7315d9e7953ade499c4fbe409748e46609b" }
+tauri-runtime-wry = { git = "https://github.com/henfrydls/tauri", rev = "40846c8a79ab91606f67a3b803c789b38e86c808" }
