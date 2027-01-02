@@ -42,7 +42,7 @@
     <release version="1.6.8" date="2027-01-02">
       <url>https://github.com/henfrydls/daylo/releases/tag/v1.6.8</url>
       <description>
-        <p>On Android, the daily reminder is set as soon as notifications are allowed, comes at its time after a change of time zone, and Daylo says so when the phone does not let it set, change or turn off the reminder. If the reminder is turned off from the notification itself, Settings says so and shows where to turn it back on. Tapping the reminder always shows today, even with What's new open, and the menu closes when the phone is turned. Whoever skipped 1.6.6 is shown what it brought.</p>
+        <p>Fixes to the daily reminder and the ⋮ menu on Android. On the computer, the only change is that the ⋮ menu closes when resizing the window rearranges the header. Whoever skipped 1.6.6 is shown what it brought.</p>
       </description>
     </release>
     <release version="1.6.7" date="2027-01-02">

@@ -1,1 +1,1 @@
-On Android, the daily reminder is set as soon as you allow it, comes at its time when you travel, and Daylo tells you when the phone does not let it set or change the reminder.
+On Android, the daily reminder is set as soon as you allow it, keeps its time when you travel, and Daylo tells you when your phone stops it or will not let you change it.
