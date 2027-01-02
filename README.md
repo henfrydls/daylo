@@ -132,7 +132,7 @@ Daylo from Google Play and the APK below are two separate apps on your phone. Ne
 If you prefer the APK, download [`Daylo-android-arm64.apk`](../../releases/latest/download/Daylo-android-arm64.apk) and open it on your phone. Android will ask you to allow installs from this source the first time. Google Play Protect will then most likely block it with "App blocked to protect your device". **The big button dismisses the install; the small "Install anyway" link below it continues.** Play Protect shows this for any app whose signing key it has not seen before, which is every app installed from outside the Play Store.
 
 - Runs on **arm64 devices**, practically every phone and tablet made since 2017. It will not install on 32-bit devices or on Android Studio emulators.
-- Your data lives in the app's local storage on the device. **Use Export Data inside the app before uninstalling**: uninstalling deletes the data.
+- Your data lives in the app's local storage on the device. **Use Export Data inside the app before uninstalling.** If your phone's own backup is on, Android may bring your data back when you reinstall Daylo or change phones, but that is up to your phone, so do not count on it.
 - **Updating from v1.1.0:** that build was signed with a key that no longer exists, so newer versions cannot install over it. One-time step: Export Data, uninstall v1.1.0, install the current release, Import Data. Every version after v1.1.0 updates in place.
 
 ### Docker
