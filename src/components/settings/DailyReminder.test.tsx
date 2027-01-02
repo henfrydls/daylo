@@ -649,6 +649,44 @@ describe('answering the offer', () => {
     expect(useCalendarStore.getState().reminderOffered).toBe(false)
   })
 
+  // A phone slow to say whether notifications are allowed (#275). Nothing was answered, so
+  // the offer stays owed, and it says so instead of closing on nothing. It goes for this
+  // visit, as after any answer, and is made again in a later one.
+  it('says so, and keeps it owed for a later visit, when the phone does not answer', async () => {
+    tickedOnAndroid()
+    enableReminder.mockResolvedValue({ outcome: 'unanswered' })
+    const { unmount } = render(<DailyReminder canAsk />)
+    await theOffer()
+
+    await userEvent.click(screen.getByText('Turn on'))
+
+    await waitFor(() => expect(showToast).toHaveBeenCalled())
+    expect(showToast).toHaveBeenCalledWith(
+      'Daylo could not set the reminder on this phone',
+      'error'
+    )
+    expect(useCalendarStore.getState().reminderOffered).toBe(false)
+    expect(useCalendarStore.getState().reminderEnabled).toBe(false)
+    await waitFor(noOffer)
+
+    // Not again in this visit, whatever is ticked.
+    act(() => useCalendarStore.getState().toggleLog('a', '2026-10-08'))
+    await settle()
+    noOffer()
+
+    // A later visit: the session's own marks start over, and something is ticked.
+    unmount()
+    act(() =>
+      useCalendarStore.setState({
+        _reminderOfferClosed: false,
+        _offerThisSession: null,
+        _tickedThisSession: true,
+      })
+    )
+    render(<DailyReminder canAsk />)
+    expect(await theOffer()).toBeInTheDocument()
+  })
+
   it('counts a refused schedule as answered', async () => {
     tickedOnAndroid()
     enableReminder.mockResolvedValue({ outcome: 'failed', reason: 'no' })
