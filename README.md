@@ -9,6 +9,7 @@
 
 <p align="center">
   <a href="https://apps.microsoft.com/detail/9NJM37WMMC5Z?mode=direct"><img src="https://get.microsoft.com/images/en-us%20dark.svg" alt="Get it from Microsoft" width="200" /></a>
+  <a href="https://play.google.com/store/apps/details?id=com.dlslabs.daylo"><img src="https://play.google.com/intl/en_us/badges/static/images/badges/en_badge_web_generic.png" alt="Get it on Google Play" width="230" /></a>
 </p>
 
 <p align="center">
@@ -27,7 +28,7 @@
 Your data stays on your device. No account, and nothing you track is ever uploaded. What the app sends, and how to turn it off, is in the [privacy policy](https://daylo.henfrydls.com/privacy/).
 
 - **[Desktop app](#desktop-app)** (Windows, macOS, Linux): On Windows, [get it from the Microsoft Store](https://apps.microsoft.com/detail/9NJM37WMMC5Z). Otherwise download from GitHub Releases
-- **[Android app](#android-app)** (arm64 phones and tablets): Download the APK from GitHub Releases
+- **[Android app](#android-app)**: [Get it on Google Play](https://play.google.com/store/apps/details?id=com.dlslabs.daylo). Otherwise download the APK from GitHub Releases (arm64 phones and tablets)
 - **[Docker](#docker)**: Self-hosted via `docker compose`
 - **[From source](#from-source)**: Clone and build
 
@@ -109,7 +110,7 @@ Just install and open: no setup, no accounts, no internet required.
 
 #### Updates
 
-From version 1.4.0, Daylo tells you when a newer version is out. On Windows, on macOS and on the Linux AppImage it downloads the new version, installs it and opens itself again. The Debian package needs your administrator password to install, which Daylo does not ask anyone for, so there it points you to the [downloads page](https://daylo.henfrydls.com/#download) instead. Copies from the Microsoft Store are updated by the Store, so they say nothing at all.
+From version 1.4.0, Daylo tells you when a newer version is out. On Windows, on macOS and on the Linux AppImage it downloads the new version, installs it and opens itself again. The Debian package needs your administrator password to install, which Daylo does not ask anyone for, so there it points you to the [downloads page](https://daylo.henfrydls.com/#download) instead. Copies from the Microsoft Store are updated by the Store, and copies from Google Play by Play, so they say nothing at all.
 
 You can check by hand, or stop the automatic check, from the menu under **Check for new versions**. The check asks GitHub for one small file that lists the latest release and sends nothing about you; the [privacy policy](https://daylo.henfrydls.com/privacy/) has the details.
 
@@ -124,7 +125,11 @@ On macOS, the warning means "unknown publisher", not "unsafe". Every release is 
 
 ### Android App
 
-Download [`Daylo-android-arm64.apk`](../../releases/latest/download/Daylo-android-arm64.apk) and open it on your phone. Android will ask you to allow installs from this source the first time. Google Play Protect will then most likely block it with "App blocked to protect your device". **The big button dismisses the install; the small "Install anyway" link below it continues.** Play Protect shows this for any app whose signing key it has not seen before, which is every app installed from outside the Play Store.
+The easiest way is **[Google Play](https://play.google.com/store/apps/details?id=com.dlslabs.daylo)**: it installs and updates Daylo with no warning.
+
+Daylo from Google Play and the APK below are two separate apps on your phone. Neither updates the other, and each keeps its own days: to move them from one to the other, use Export in one and Import in the other.
+
+If you prefer the APK, download [`Daylo-android-arm64.apk`](../../releases/latest/download/Daylo-android-arm64.apk) and open it on your phone. Android will ask you to allow installs from this source the first time. Google Play Protect will then most likely block it with "App blocked to protect your device". **The big button dismisses the install; the small "Install anyway" link below it continues.** Play Protect shows this for any app whose signing key it has not seen before, which is every app installed from outside the Play Store.
 
 - Runs on **arm64 devices**, practically every phone and tablet made since 2017. It will not install on 32-bit devices or on Android Studio emulators.
 - Your data lives in the app's local storage on the device. **Use Export Data inside the app before uninstalling**: uninstalling deletes the data.
