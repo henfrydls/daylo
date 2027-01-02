@@ -83,6 +83,18 @@ on:
         description: 'Measure whether the daily reminder alerts again the next day, on an emulator, instead of the installers'
         type: boolean
         default: false
+      measure_channel_zone:
+        description: 'Measure the reminder''s channel turned off and a change of time zone (1.6.8), on an emulator, instead of the installers'
+        type: boolean
+        default: false
+      measure_swipe_away:
+        description: 'Measure whether a tick survives swiping Daylo away from recents at once (#203), on an emulator, instead of the installers'
+        type: boolean
+        default: false
+      measure_backup:
+        description: 'Measure what Android''s backup brings back on a reinstall (#327), on an emulator, instead of the installers'
+        type: boolean
+        default: false
 
 # Declared for the whole workflow rather than per job, so a job added later cannot quietly
 # inherit the repository defaults. Nothing here publishes: it reads the code, builds it,
@@ -114,6 +126,9 @@ jobs:
       && !inputs.measure_reminder_tap
       && !inputs.measure_import_picker
       && !inputs.measure_reminder_alert
+      && !inputs.measure_channel_zone
+      && !inputs.measure_swipe_away
+      && !inputs.measure_backup
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -201,6 +216,9 @@ jobs:
       && !inputs.measure_reminder_tap
       && !inputs.measure_import_picker
       && !inputs.measure_reminder_alert
+      && !inputs.measure_channel_zone
+      && !inputs.measure_swipe_away
+      && !inputs.measure_backup
     strategy:
       fail-fast: false
       matrix:
@@ -326,6 +344,9 @@ jobs:
       && !inputs.measure_reminder_tap
       && !inputs.measure_import_picker
       && !inputs.measure_reminder_alert
+      && !inputs.measure_channel_zone
+      && !inputs.measure_swipe_away
+      && !inputs.measure_backup
     runs-on: ubuntu-latest
     timeout-minutes: 60
 
@@ -829,6 +850,9 @@ jobs:
       && !inputs.measure_reminder_tap
       && !inputs.measure_import_picker
       && !inputs.measure_reminder_alert
+      && !inputs.measure_channel_zone
+      && !inputs.measure_swipe_away
+      && !inputs.measure_backup
     runs-on: ubuntu-24.04
     name: Test build (snap)
     timeout-minutes: 30
@@ -924,7 +948,7 @@ jobs:
   # when it runs alone only the test leg is built.
   build-measure-apks:
     name: Measurement APK (${{ matrix.which }})
-    if: github.event_name == 'workflow_dispatch' && (inputs.measure_reminder || inputs.measure_sheet_gestures || inputs.measure_insets || inputs.measure_reminder_tap || inputs.measure_import_picker || inputs.measure_reminder_alert)
+    if: github.event_name == 'workflow_dispatch' && (inputs.measure_reminder || inputs.measure_sheet_gestures || inputs.measure_insets || inputs.measure_reminder_tap || inputs.measure_import_picker || inputs.measure_reminder_alert || inputs.measure_channel_zone || inputs.measure_swipe_away || inputs.measure_backup)
     runs-on: ubuntu-latest
     timeout-minutes: 60
     strategy:
@@ -1542,5 +1566,155 @@ jobs:
         with:
           name: play-build-measurement-api${{ matrix.api }}
           path: measure-play/
+          retention-days: 7
+          if-no-files-found: warn
+
+  # ── The reminder's channel, and a change of time zone (1.6.8) ───────────────────
+  #
+  # WHY IT EXISTS: items 65 and 66 of the list after 1.6.7, in the notification plugin.
+  # The "Daily reminder" category turned off from the notification left the switch on with
+  # nothing arriving, and after a flight the next reminder rang at the old zone's time.
+  # What each line of summary.txt reads is at the top of android-measure-channel-zone.sh.
+  #
+  # Run it with:
+  #
+  #   gh workflow run "Test build" --ref <branch> -f measure_channel_zone=true
+  #
+  # WHAT IT IS NOT: a check. It runs only when asked for and publishes nothing.
+  measure-channel-zone:
+    name: Channel and time zone measurement (emulator)
+    needs: build-measure-apks
+    if: github.event_name == 'workflow_dispatch' && inputs.measure_channel_zone
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Fetch the test APK
+        uses: actions/download-artifact@v4
+        with:
+          name: measure-apk-test
+          path: apks
+
+      # 22 for the global WebSocket cdp-eval.mjs talks to the WebView with.
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Measure
+        uses: ./.github/actions/android-emulator-measure
+        with:
+          script: bash .github/scripts/android-measure-channel-zone.sh apks/daylo-test.apk measure-channel-zone
+          out: measure-channel-zone
+
+      - name: Upload what was measured
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: channel-zone-measurement
+          path: measure-channel-zone/
+          retention-days: 7
+          if-no-files-found: warn
+
+  # ── A tick, and Daylo swiped away from recents at once (#203) ────────────────────
+  #
+  # WHY IT EXISTS: the store writes a tick up to a second later, and the WebView commits
+  # localStorage to disk with its own delay. Ticking and swiping the app away straight
+  # after, the natural gesture after a reminder, might lose the tick. What each line of
+  # summary.txt reads is at the top of android-measure-swipe-away.sh.
+  #
+  # Run it with:
+  #
+  #   gh workflow run "Test build" --ref <branch> -f measure_swipe_away=true
+  #
+  # WHAT IT IS NOT: a check. It runs only when asked for and publishes nothing.
+  measure-swipe-away:
+    name: Swipe away measurement (emulator)
+    needs: build-measure-apks
+    if: github.event_name == 'workflow_dispatch' && inputs.measure_swipe_away
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Fetch the test APK
+        uses: actions/download-artifact@v4
+        with:
+          name: measure-apk-test
+          path: apks
+
+      # 22 for the global WebSocket cdp-eval.mjs talks to the WebView with.
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Measure
+        uses: ./.github/actions/android-emulator-measure
+        with:
+          script: bash .github/scripts/android-measure-swipe-away.sh apks/daylo-test.apk measure-swipe-away
+          out: measure-swipe-away
+
+      - name: Upload what was measured
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: swipe-away-measurement
+          path: measure-swipe-away/
+          retention-days: 7
+          if-no-files-found: warn
+
+  # ── What Android's backup brings back on a reinstall (#327) ────────────────────
+  #
+  # WHY IT EXISTS: Daylo keeps everything in the WebView's localStorage and the manifest
+  # does not say whether Android may back it up, so it may, by default. Whether it comes
+  # back on a reinstall decides what Play's data section says. What each line of
+  # summary.txt reads is at the top of android-measure-backup.sh.
+  #
+  # Run it with:
+  #
+  #   gh workflow run "Test build" --ref <branch> -f measure_backup=true
+  #
+  # WHAT IT IS NOT: a check. It runs only when asked for and publishes nothing.
+  measure-backup:
+    name: Backup on reinstall measurement (emulator)
+    needs: build-measure-apks
+    if: github.event_name == 'workflow_dispatch' && inputs.measure_backup
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Fetch the test APK
+        uses: actions/download-artifact@v4
+        with:
+          name: measure-apk-test
+          path: apks
+
+      # 22 for the global WebSocket cdp-eval.mjs talks to the WebView with.
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Measure
+        uses: ./.github/actions/android-emulator-measure
+        with:
+          script: bash .github/scripts/android-measure-backup.sh apks/daylo-test.apk measure-backup
+          out: measure-backup
+
+      - name: Upload what was measured
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: backup-measurement
+          path: measure-backup/
           retention-days: 7
           if-no-files-found: warn
