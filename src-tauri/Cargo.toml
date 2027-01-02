@@ -219,6 +219,17 @@ strip = false
 # flag. Measured on the emulator with the clock moved a day (measure_reminder_alert in
 # test-build.yml).
 #
+# The fifth (1.6.8, branch daylo/notification-2.3.3-channel-and-zone, on top of the fourth),
+# in two commits so that either can be taken back alone:
+# - The reminder's channel turned off counts as denied. Android lets a person turn the
+#   "Daily reminder" category off from the notification itself; the app as a whole stayed
+#   allowed, the permission read granted, and the switch went on showing the reminder as on
+#   with nothing arriving. A channel not created yet, before the first reminder, is not
+#   denied.
+# - The reminder is armed again when the time zone changes. An alarm is a fixed instant, so
+#   after a flight the next reminder rang at the old zone's time. TIME_SET is left out on
+#   purpose: the network correcting the clock sends it too.
+#
 # Pinned to a commit and not to a branch: a moving branch is a build that changes under
 # us, and this one has to be the same bytes in CI, on a tag, and on the machine that
 # measured it. The branch is based on notification-v2.3.3 and keeps that version number,
@@ -227,7 +238,7 @@ strip = false
 #
 # It goes upstream once it has been measured on a phone over two nights.
 [patch.crates-io]
-tauri-plugin-notification = { git = "https://github.com/henfrydls/plugins-workspace", rev = "5ab6db78d206b663c519c3dd94f3e30dd79b8abc" }
+tauri-plugin-notification = { git = "https://github.com/henfrydls/plugins-workspace", rev = "8f4c60000b39326561a0a3583a73ac77326cc26e" }
 
 # wry and tauri-runtime-wry, for #201: on Android Daylo could close by itself about ten
 # seconds after opening. At startup tauri asks the webview its version; the question is
