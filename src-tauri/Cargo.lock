@@ -4025,7 +4025,7 @@ dependencies = [
 [[package]]
 name = "tauri-plugin-notification"
 version = "2.3.3"
-source = "git+https://github.com/henfrydls/plugins-workspace?rev=d7dd44dc547576bc89752d22e932097a273032c0#d7dd44dc547576bc89752d22e932097a273032c0"
+source = "git+https://github.com/henfrydls/plugins-workspace?rev=dd805bf8f79dc046c95f14f447c82682ac6bd250#dd805bf8f79dc046c95f14f447c82682ac6bd250"
 dependencies = [
  "log",
  "notify-rust",

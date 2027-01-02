@@ -228,7 +228,10 @@ strip = false
 #   denied.
 # - The reminder is armed again when the time zone changes. An alarm is a fixed instant, so
 #   after a flight the next reminder rang at the old zone's time. TIME_SET is left out on
-#   purpose: the network correcting the clock sends it too.
+#   purpose: the network correcting the clock sends it too. On that change only, the start
+#   of tomorrow asked for on a day already logged moves to the nearest local midnight, so
+#   flying west does not bring the reminder back the same evening (right for zones less
+#   than 12 hours apart; see startAfterAMove in the fork).
 #
 # Pinned to a commit and not to a branch: a moving branch is a build that changes under
 # us, and this one has to be the same bytes in CI, on a tag, and on the machine that
@@ -238,7 +241,7 @@ strip = false
 #
 # It goes upstream once it has been measured on a phone over two nights.
 [patch.crates-io]
-tauri-plugin-notification = { git = "https://github.com/henfrydls/plugins-workspace", rev = "d7dd44dc547576bc89752d22e932097a273032c0" }
+tauri-plugin-notification = { git = "https://github.com/henfrydls/plugins-workspace", rev = "dd805bf8f79dc046c95f14f447c82682ac6bd250" }
 
 # wry and tauri-runtime-wry, for #201: on Android Daylo could close by itself about ten
 # seconds after opening. At startup tauri asks the webview its version; the question is
