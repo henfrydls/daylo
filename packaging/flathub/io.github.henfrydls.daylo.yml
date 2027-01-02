@@ -135,8 +135,8 @@ modules:
       # a lockfile moved.
       - type: git
         url: https://github.com/henfrydls/daylo.git
-        tag: v1.3.0
-        commit: 2769f990a3f1d91d8df9477f4c58f5c98c09c5c1
+        # Measurement only: main with #379, not a tag.
+        commit: 4b81ddf83bced4a760ecc37f07a1af8c51365b78
       - type: file
         path: io.github.henfrydls.daylo.desktop
       - type: file
