@@ -1,1 +1,1 @@
-You can now start the week on Monday, and What's new shows you what changed with a short picture. Importing a backup no longer duplicates activities you already have.
+The daily reminder rings every day and a tap opens today. A backup can be dropped on Import, links open once, and Daylo reads well in Windows' high contrast.

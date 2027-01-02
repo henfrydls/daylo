@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { useCalendarStore, STORAGE_KEY } from './index'
 import { useRescueStore } from './rescue'
-import { THIS_VERSION } from '../lib/whatsNew'
+import { NEWS_VERSION } from '../lib/whatsNew'
 
 const reopen = vi.hoisted(() => vi.fn())
 vi.mock('../lib/reopen', () => ({ reopen }))
@@ -9,6 +9,8 @@ vi.mock('../lib/reopen', () => ({ reopen }))
 /**
  * The what's new kept here (lib/news.ts), read the three ways it can be: of a version this
  * build knows and readable, of a newer version, or not readable. Never the rescue screen.
+ * Kept under the version of the news this build carries (NEWS_VERSION): its own, or in a
+ * version in silence the last version's.
  */
 const settle = () => new Promise((done) => setTimeout(done, 20))
 const newer = (version: string) => {
@@ -36,7 +38,7 @@ describe('the stored what is new, when Daylo opens', () => {
   })
 
   it('opens readable news of this version as they are', async () => {
-    const news = { version: THIS_VERSION, visits: 2, done: false, seen: ['week-start'] }
+    const news = { version: NEWS_VERSION, visits: 2, done: false, seen: ['week-start'] }
     await open(news)
     expect(useRescueStore.getState().failure).toBeNull()
     expect(useCalendarStore.getState().news).toEqual(news)
@@ -46,7 +48,7 @@ describe('the stored what is new, when Daylo opens', () => {
     for (const wrong of [
       { visits: 1 },
       { version: 166, visits: 1, done: false, seen: [] },
-      { version: THIS_VERSION, visits: 'two', done: false, seen: [] },
+      { version: NEWS_VERSION, visits: 'two', done: false, seen: [] },
       'news',
       [1, 2],
     ]) {
@@ -59,7 +61,7 @@ describe('the stored what is new, when Daylo opens', () => {
   })
 
   it('keeps news of a newer version, and writes them back byte for byte', async () => {
-    const later = { version: newer(THIS_VERSION), visits: 'kept', more: { a: [1, 2] } }
+    const later = { version: newer(NEWS_VERSION), visits: 'kept', more: { a: [1, 2] } }
     await open(later)
     expect(useRescueStore.getState().failure).toBeNull()
     expect(useCalendarStore.getState().news).toEqual(later)
@@ -85,7 +87,7 @@ describe('the news of this version, in the store', () => {
     const store = useCalendarStore.getState()
     store.startNews()
     expect(useCalendarStore.getState().news).toEqual({
-      version: THIS_VERSION,
+      version: NEWS_VERSION,
       visits: 0,
       done: false,
       seen: [],
