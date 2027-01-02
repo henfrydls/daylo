@@ -105,6 +105,12 @@ fail() {
 # from the phone's log, which at this point still holds the boot: the log is cleared only
 # after the install.
 READY_TIMEOUT="${SMOKE_READY_TIMEOUT:-120}"
+# A caller that starts the app several times on one boot (android-slow-start.sh) has
+# already waited once, and the line this wait reads is gone from the log after the first
+# run clears it: every later run timed out here and never started the app.
+if [ "${SMOKE_BOOT_ALREADY_WAITED:-}" = 1 ]; then
+  echo "The emulator finished starting before an earlier run; not waiting again."
+else
 echo "::group::Wait for Android to finish starting"
 ready_from=$SECONDS
 boot_state=""
@@ -171,6 +177,7 @@ adb logcat -d -b main,system 2>/dev/null \
 echo "WebView after the unlock: $(adb shell dumpsys webviewupdate 2>/dev/null \
   | grep -m1 "Current WebView package" | tr -d '\r' || true)"
 echo "::endgroup::"
+fi
 
 # No network for the emulator, before the app is ever started.
 #
